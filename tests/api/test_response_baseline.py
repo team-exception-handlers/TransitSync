@@ -2,9 +2,11 @@
 """Every strategy's API response stays byte-identical to a saved reference (#412).
 
 The references in ``fixtures/response_baseline`` were captured from ``main`` at
-commit 3976031, before any #412 performance change, on Windows (CPython 3.13)
-and Linux (``python:3.12-slim``). Both platforms produced identical bodies, and
-each case was run twice to confirm it repeats exactly.
+commit 9931bcb on Windows (CPython 3.13) and Linux (``python:3.12-slim``). Both
+platforms produced identical bodies, and each case was run twice to confirm it
+repeats exactly. That ``main`` includes #420 and #421, the first #412 changes,
+which were checked to keep every response byte for byte before they merged;
+they were recaptured because later PRs changed simulation output on purpose.
 
 Never regenerate these files from optimized code: that would only compare the
 optimization with itself. A change that alters responses on purpose needs a
