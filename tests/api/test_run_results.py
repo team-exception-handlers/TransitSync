@@ -69,6 +69,19 @@ def test_evicted_run_results_return_404(monkeypatch):
     assert client.get(f"/simulation/runs/{second['run_id']}/results").status_code == 200
 
 
+def test_results_include_export_metadata_from_the_manifest():
+    client = TestClient(create_app())
+    playback = create_run(client, "no_control")
+
+    results = client.get(f"/simulation/runs/{playback['run_id']}/results")
+    assert results.status_code == 200
+    payload = results.json()
+    assert payload["run_settings"]["connection_id"] == "mcgill-rem-green"
+    assert payload["run_settings"]["strategy"] == "no_control"
+    assert isinstance(payload["seed"], int)
+    assert payload["replication_count"] >= 1
+
+
 def test_results_reject_unknown_and_malformed_ids():
     client = TestClient(create_app())
     assert client.get("/simulation/runs/invalid/results").status_code == 422

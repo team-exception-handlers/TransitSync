@@ -961,8 +961,10 @@ Design-pattern documentation is on the [Design Patterns wiki page](https://githu
   Re-timing then broke the uneven-headways disruption ("Dispatch times must be
   strictly increasing") because both Green directions shared one dispatch
   sequence; each direction is now perturbed on its own.
+| 2026-11-29 | Export data on the run results endpoint | [#307](https://github.com/team-exception-handlers/TransitSync/issues/307) | TBD | 50% or more AI-generated | `api/run_results.py`, `api/station_view.py`, `api/simulation_run.py`, `tests/api/test_run_results.py` | `GET /simulation/runs/{run_id}/results` now returns `run_settings` (the validated request), `seed` (the scenario's master seed) and `replication_count` (the scenario's `repetitions`), all read from the run manifest (Task 1.1.7) so exports can show what produced a run. Verified with a new test asserting the three fields on a cached run's results, plus the existing results, simulation-run and station-view suites (47 passed). Ruff check and format passed. |
 
 ## Keeping this file up to date
+
 
 For every feature or fix pull request with AI-generated code:
 

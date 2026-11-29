@@ -270,6 +270,10 @@ class SimulationRunResponse(StationLayoutResponse):
     run_id: RunId
     start_clock_s: float = Field(ge=0, allow_inf_nan=False)
     duration_s: float = Field(gt=0, allow_inf_nan=False)
+    # Export metadata (#307), projected onward by RunResultsResponse.
+    run_settings: dict[str, object] = Field(default_factory=dict)
+    seed: int = Field(default=0, ge=0)
+    replication_count: int = Field(default=1, ge=1)
     passenger_tracks: list[PassengerTrackResponse]
     passenger_outcomes: list[PassengerOutcome] = Field(default_factory=list)
     passenger_metrics: PassengerMetrics = Field(
@@ -301,6 +305,7 @@ def build_station_view_response(
     decision_records: Sequence[dict[str, object]] = (),
     *,
     run_id: str,
+    run_settings: Mapping[str, object] | None = None,
 ) -> SimulationRunResponse:
     """Adapt static layout and simulator events to the station-view response.
 
@@ -308,6 +313,9 @@ def build_station_view_response(
     Passenger positions are interpolated along the selected connection corridor.
     ``decision_records`` are the run's decision-audit records; adaptive mode
     switches and the estimates behind each shown decision are read from them.
+    ``run_settings`` is the validated request that produced this run; the
+    scenario's master seed and repetition count come from the run manifest
+    (Task 1.1.7) so the results endpoint can return export metadata (#307).
     """
     platform_by_id = {platform.platform_id: platform for platform in layout.platforms}
     shown_platforms = {connection.from_platform_id, connection.to_platform_id}
@@ -340,6 +348,9 @@ def build_station_view_response(
             float(scenario.duration_s),
             shown_platforms,
         ),
+        run_settings=dict(run_settings) if run_settings is not None else {},
+        seed=scenario.master_seed,
+        replication_count=scenario.repetitions,
     )
     return response
 

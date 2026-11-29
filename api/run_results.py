@@ -14,6 +14,12 @@ class RunResultsResponse(BaseModel):
     run_id: RunId
     start_clock_s: float = Field(ge=0, allow_inf_nan=False)
     duration_s: float = Field(gt=0, allow_inf_nan=False)
+    # Export metadata (#307): the validated request settings, the scenario's
+    # master seed, and its configured repetition count, all read from the run
+    # manifest (Task 1.1.7) so exports can show what produced the results.
+    run_settings: dict[str, object]
+    seed: int = Field(ge=0)
+    replication_count: int = Field(ge=1)
     passenger_metrics: PassengerMetrics
     time_series: TimeSeriesResponse
     passenger_outcomes: list[PassengerOutcome]

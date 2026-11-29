@@ -366,6 +366,7 @@ class SimulationRunService:
                 run_state["transfers"],
                 decision_records,
                 run_id=request.run_id,
+                run_settings=request.model_dump(mode="json"),
             )
 
     def starting_conditions(self, connection_id: str) -> Scenario:
