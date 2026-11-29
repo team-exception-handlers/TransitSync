@@ -165,11 +165,11 @@ describe("buildRunRequest", () => {
   it("uses exactly the API's field names when every field is sent", () => {
     const body = buildRunRequest("c", {
       ...DEFAULT_RUN_SETTINGS, strategy: "adaptive", train_headway_s: 240,
-      preset: "weekday_morning",
+      preset: "weekday_morning", master_seed: 7,
     });
     const sent = Object.keys(body).toSorted((a, b) => a.localeCompare(b));
 
-    expect(backendRequestFields()).toHaveLength(14);
+    expect(backendRequestFields()).toHaveLength(15);
     expect(sent).toStrictEqual(backendRequestFields());
   });
 

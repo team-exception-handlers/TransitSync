@@ -63,6 +63,12 @@ export interface RunSettings {
   disruption_time_s?: number;
   /** Seconds for delay/suspension; coefficient of variation for uneven headways. */
   disruption_magnitude?: number;
+  /**
+   * Overrides the committed scenario's own seed for this run, so paired
+   * holding/no-holding runs can share one seed while varying it across runs
+   * (US-6.2, #438). null keeps the scenario's own seed.
+   */
+  master_seed?: number | null;
 }
 
 /** JSON body of one run request, exactly as the API schema defines it. */
