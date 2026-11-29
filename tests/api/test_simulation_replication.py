@@ -83,3 +83,68 @@ def test_replication_comparison_rejects_unknown_connection(client: TestClient):
         json={**SETTINGS, "connection_id": "not-a-real-connection"},
     )
     assert response.status_code == 404
+
+
+def test_replication_comparison_statistics_match_section_10_formula(
+    client: TestClient,
+):
+    """Mean, sample std and CI follow section 10's direct hand computation."""
+    response = client.post("/simulation/replication-comparison", json=SETTINGS)
+    assert response.status_code == 200
+    stats = response.json()["statistics"]
+    differences = [
+        summary["mean_difference_s"]
+        for summary in response.json()["summaries"]
+        if summary["mean_difference_s"] is not None
+    ]
+    n = len(differences)
+    mean = sum(differences) / n
+    sample_variance = sum((d - mean) ** 2 for d in differences) / (n - 1)
+    sample_std = sample_variance**0.5
+    standard_error = sample_std / n**0.5
+    assert stats["mean_difference_s"] == pytest.approx(mean)
+    assert stats["sample_std_s"] == pytest.approx(sample_std)
+    assert stats["standard_error_s"] == pytest.approx(standard_error)
+    low, high = stats["confidence_interval_s"]
+    assert low < mean < high
+    half_width = (high - low) / 2
+    # The CI half-width is a t critical value times the standard error; for
+    # n - 1 = 2 degrees of freedom the two-sided 95% critical value is well
+    # above the normal's 1.96, so this bounds it without duplicating
+    # _t_critical's own Cornish-Fisher expansion.
+    assert half_width > 1.96 * standard_error
+
+
+def test_replication_comparison_default_confidence_level_is_95_percent(
+    client: TestClient,
+):
+    response = client.post("/simulation/replication-comparison", json=SETTINGS)
+    assert response.json()["statistics"]["confidence_level"] == pytest.approx(0.95)
+
+
+def test_replication_comparison_accepts_custom_confidence_level(client: TestClient):
+    """A narrower confidence level yields a narrower confidence interval."""
+    narrow = client.post(
+        "/simulation/replication-comparison",
+        json={**SETTINGS, "confidence_level": 0.5},
+    ).json()
+    wide = client.post(
+        "/simulation/replication-comparison",
+        json={**SETTINGS, "confidence_level": 0.99},
+    ).json()
+    assert narrow["statistics"]["confidence_level"] == pytest.approx(0.5)
+    assert wide["statistics"]["confidence_level"] == pytest.approx(0.99)
+    narrow_low, narrow_high = narrow["statistics"]["confidence_interval_s"]
+    wide_low, wide_high = wide["statistics"]["confidence_interval_s"]
+    assert (narrow_high - narrow_low) < (wide_high - wide_low)
+
+
+def test_replication_comparison_rejects_out_of_range_confidence_level(
+    client: TestClient,
+):
+    for bad_value in (0, 1, -0.1, 1.5):
+        response = client.post(
+            "/simulation/replication-comparison",
+            json={**SETTINGS, "confidence_level": bad_value},
+        )
+        assert response.status_code == 422

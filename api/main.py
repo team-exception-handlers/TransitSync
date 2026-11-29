@@ -55,6 +55,9 @@ class ReplicationRequest(SimulationRunRequest):
     model_config = ConfigDict(extra="forbid")
 
     replications: int = Field(ge=1, le=MAX_REPLICATIONS)
+    # Section 10's two-sided confidence level for the paired-difference
+    # interval; defaults to run_replications' own default (95%) when unset.
+    confidence_level: float = Field(default=0.95, gt=0, lt=1)
 
 
 class HealthResponse(BaseModel):
@@ -288,7 +291,12 @@ def _add_simulation_routes(
         settings return 422, unknown connections 404 and simulator failures 500.
         """
         try:
-            return run_replications(simulation_runs, settings, settings.replications)
+            return run_replications(
+                simulation_runs,
+                settings,
+                settings.replications,
+                confidence_level=settings.confidence_level,
+            )
         except UnknownConnectionError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except (OSError, RunError, ValueError) as error:
