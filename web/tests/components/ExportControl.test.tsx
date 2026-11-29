@@ -89,7 +89,7 @@ describe("Results view export control (#304)", () => {
   });
 
   it("exports the chart's underlying data as CSV, with export metadata (#306, #307)", () => {
-    const createObjectURL = vi.fn((_blob: Blob) => "blob:mock-url");
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:mock-url");
     vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
