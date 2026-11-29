@@ -8,12 +8,31 @@ import { ExportControl } from "../../src/components/ExportControl";
 function FakeChart({ name }: Readonly<{ name: string }>) {
   return (
     <section aria-label={name} data-export-chart>
-      <svg />
+      <svg width="10" height="10" />
     </section>
   );
 }
 
-describe("Results view export control (#304)", () => {
+/** Stub canvas 2D context and toBlob so PNG export runs without a real renderer. */
+function stubCanvasRasterization() {
+  const fillRect = vi.fn();
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    fillStyle: "",
+    fillRect,
+    drawImage,
+  } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
+    callback(new Blob(["png-bytes"], { type: "image/png" }));
+  });
+  vi.spyOn(globalThis.Image.prototype, "src", "set").mockImplementation(function stubSrc() {
+    // Fire onload asynchronously, like a real image decode would.
+    queueMicrotask(() => this.onload?.(new Event("load")));
+  });
+  return { fillRect, drawImage };
+}
+
+describe("Results view export control (#304, #305)", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -49,7 +68,8 @@ describe("Results view export control (#304)", () => {
     expect(screen.getByRole("option", { name: "Replication comparison" })).toBeDefined();
   });
 
-  it("exports the selected chart's SVG as a downloadable file", () => {
+  it("exports the selected chart as a PNG by default", async () => {
+    stubCanvasRasterization();
     const objectUrl = "blob:mock-url";
     const createObjectURL = vi.fn((blob: Blob) => { expect(blob).toBeInstanceOf(Blob); return objectUrl; });
     const revokeObjectURL = vi.fn();
@@ -65,15 +85,41 @@ describe("Results view export control (#304)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
 
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    const [blob] = createObjectURL.mock.calls[0];
+    expect(blob.type).toBe("image/png");
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
+    await vi.waitFor(() => expect(screen.getByRole("status").textContent).toContain("Passenger delay over time"));
+  });
+
+  it("exports the selected chart's SVG when SVG format is chosen", async () => {
+    const objectUrl = "blob:mock-url";
+    const createObjectURL = vi.fn((blob: Blob) => { expect(blob).toBeInstanceOf(Blob); return objectUrl; });
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    render(
+      <>
+        <FakeChart name="Passenger delay over time" />
+        <ExportControl />
+      </>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Format"), { target: { value: "svg" } });
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
     const [blob] = createObjectURL.mock.calls[0];
     expect(blob.type).toBe("image/svg+xml");
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
-    expect(screen.getByRole("status").textContent).toContain("Passenger delay over time");
+    await vi.waitFor(() => expect(screen.getByRole("status").textContent).toContain("Passenger delay over time"));
   });
 
-  it("switches which chart is exported when a different one is selected", () => {
+  it("switches which chart is exported when a different one is selected", async () => {
+    stubCanvasRasterization();
     const createObjectURL = vi.fn(() => "blob:mock-url");
     vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -86,11 +132,11 @@ describe("Results view export control (#304)", () => {
       </>,
     );
 
-    fireEvent.change(screen.getByRole("combobox"), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Export chart" }), {
       target: { value: "Replication comparison" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
 
-    expect(screen.getByRole("status").textContent).toContain("Replication comparison");
+    await vi.waitFor(() => expect(screen.getByRole("status").textContent).toContain("Replication comparison"));
   });
 });
