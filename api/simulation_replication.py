@@ -98,6 +98,41 @@ def _t_critical(degrees_of_freedom: int, confidence_level: float) -> float:
     return z + g1 / df + g2 / df**2 + g3 / df**3 + g4 / df**4
 
 
+def required_replications(
+    sigma_d: float,
+    delta: float,
+    *,
+    alpha: float = 0.05,
+    power: float = 0.8,
+) -> int:
+    """Section 10's planning formula: replications to detect a `delta` effect.
+
+    `sigma_d` is a pilot estimate of the paired differences' standard
+    deviation (`ReplicationStatistics.sample_std_s` from a short pilot run of
+    `run_replications`). `delta` is the smallest paired-difference mean the
+    project wants the full run to be able to detect; it is a project
+    judgement call, not something this function derives.
+
+    Returns `ceil(((z_{1-alpha/2} + z_{1-power}) * sigma_d / delta) ** 2)`,
+    rounded up so the plan always meets or exceeds the target power.
+    """
+    if (
+        not isinstance(sigma_d, (int, float))
+        or isinstance(sigma_d, bool)
+        or sigma_d <= 0
+    ):
+        raise ValueError(f"sigma_d must be a positive number, got {sigma_d!r}")
+    if not isinstance(delta, (int, float)) or isinstance(delta, bool) or delta <= 0:
+        raise ValueError(f"delta must be a positive number, got {delta!r}")
+    if not 0 < alpha < 1:
+        raise ValueError(f"alpha must be between 0 and 1, got {alpha!r}")
+    if not 0 < power < 1:
+        raise ValueError(f"power must be between 0 and 1, got {power!r}")
+    z_alpha = _STANDARD_NORMAL.inv_cdf(1 - alpha / 2)
+    z_power = _STANDARD_NORMAL.inv_cdf(power)
+    return math.ceil(((z_alpha + z_power) * sigma_d / delta) ** 2)
+
+
 def spawn_seeds(master_seed: int, replications: int) -> list[int]:
     """Return `replications` seeds spawned from one `SeedSequence(master_seed)`.
 

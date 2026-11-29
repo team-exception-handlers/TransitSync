@@ -1,11 +1,13 @@
 # AI contribution: 50% or more AI-generated
 """R paired holding/no-holding replications, common random numbers (US-6.2, #438)."""
 
+import math
+
 import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
-from api.simulation_replication import spawn_seeds
+from api.simulation_replication import required_replications, spawn_seeds
 
 SETTINGS = {
     "connection_id": "edouard_montpetit-rem-blue",
@@ -148,3 +150,34 @@ def test_replication_comparison_rejects_out_of_range_confidence_level(
             json={**SETTINGS, "confidence_level": bad_value},
         )
         assert response.status_code == 422
+
+
+def test_required_replications_matches_section_10_formula():
+    """R = ceil(((z_alpha/2 + z_power) * sigma_d / delta) ** 2), hand-computed."""
+    from statistics import NormalDist
+
+    sigma_d, delta, alpha, power = 2.3449182172570997, 2.0, 0.05, 0.8
+    nd = NormalDist()
+    expected = math.ceil(
+        ((nd.inv_cdf(1 - alpha / 2) + nd.inv_cdf(power)) * sigma_d / delta) ** 2
+    )
+    assert required_replications(sigma_d, delta, alpha=alpha, power=power) == expected
+    assert expected == 11
+
+
+def test_required_replications_uses_standard_defaults():
+    """Default alpha=0.05, power=0.8 match explicit values."""
+    assert required_replications(2.3449182172570997, 2.0) == required_replications(
+        2.3449182172570997, 2.0, alpha=0.05, power=0.8
+    )
+
+
+def test_required_replications_rejects_bad_inputs():
+    with pytest.raises(ValueError):
+        required_replications(0, 2.0)
+    with pytest.raises(ValueError):
+        required_replications(2.0, 0)
+    with pytest.raises(ValueError):
+        required_replications(2.0, 2.0, alpha=0)
+    with pytest.raises(ValueError):
+        required_replications(2.0, 2.0, power=1)
