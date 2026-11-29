@@ -16,7 +16,11 @@ from typing import cast
 
 from simulator.control.bounded_search import plan_rank, search_grid
 from simulator.control.break_even import BreakEvenWeights, evaluate_hold
-from simulator.control.downstream import prepare_downstream, prepare_projection
+from simulator.control.downstream import (
+    MEMO_LIMIT,
+    prepare_downstream,
+    prepare_projection,
+)
 from simulator.control.expected_arrivals import TransferEstimate, total_expected_caught
 from simulator.control.hold_search import HoldSearchSettings
 from simulator.control.interface import ObservationSnapshot
@@ -117,7 +121,7 @@ class RollingHorizonPlanner:
         # Candidate grids revisit identical local values and projected visits.
         # Cache only pure results within this decision, retaining arithmetic
         # order and bounded storage; later observations always start fresh.
-        value_hold = lru_cache(maxsize=8192)(evaluate_hold)
+        value_hold = lru_cache(maxsize=MEMO_LIMIT)(evaluate_hold)
         # Fixed grid choices occur in thousands of combinations. Construct
         # each immutable decision once instead of once per scored candidate.
         grid_decisions = tuple(
@@ -125,7 +129,7 @@ class RollingHorizonPlanner:
             for p, grid in zip(points, choices, strict=True)
         )
 
-        @lru_cache(maxsize=8192)
+        @lru_cache(maxsize=MEMO_LIMIT)
         def shift(visit, due_s, hold_s):
             return PlannedDecision(replace(visit, departure_s=due_s), hold_s)
 

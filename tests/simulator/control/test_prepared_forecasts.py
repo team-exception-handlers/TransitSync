@@ -56,3 +56,23 @@ def test_reused_planner_starts_fresh_after_the_observation_changes():
     assert useful.hold_s == 10
     assert expensive.hold_s == 0
     assert expensive == planner().plan(snapshot(load=200))
+
+
+def test_full_caches_still_give_exact_results(monkeypatch):
+    """Past the entry limit results are recomputed, never wrong or stale."""
+    import simulator.control.downstream as downstream
+
+    monkeypatch.setattr(downstream, "MEMO_LIMIT", 1)
+    observation = harmful_snapshot()
+    end_s = 900
+    project = prepare_projection(observation, end_s)
+    baseline = project({})
+    weights = BreakEvenWeights(w_wait=1.3, w_onboard=0.7)
+    score = prepare_downstream(baseline, observation, weights, end_s, ordered=True)
+    for hold in (0, 45, 120, 45, 0):
+        holds = {("A", 0, 0): hold}
+        candidate = project(holds)
+        assert candidate == project_visits(observation, holds, end_s)
+        assert score(candidate) == evaluate_downstream(
+            baseline, candidate, observation, weights, end_s
+        )

@@ -9,7 +9,7 @@ train engine. Predictions never mutate trains or schedule actual events.
 
 import math
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from graphlib import CycleError, TopologicalSorter
@@ -19,6 +19,10 @@ from simulator.control.interface import ObservationSnapshot
 from simulator.control.planning import FutureVisit, VisitKey
 from simulator.control.validation import finite_number
 from simulator.trains.suspension import dispatch_ready_s
+
+# Entries kept by each per-decision cache: per visit in prepare_projection, and
+# per train in prepare_downstream. Past it, results are computed, not stored
+MEMO_LIMIT = 8192
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,9 +93,12 @@ def project_visits(
 
 
 def prepare_projection(
-    observation: ObservationSnapshot, end_s: float, *, validated_holds=False
-):
+    observation: ObservationSnapshot, end_s: float, *, validated_holds: bool = False
+) -> Callable[[Mapping[VisitKey, float]], tuple[ProjectedVisit, ...]]:
     """Prepare one immutable forecast's dependency order for repeated holds.
+
+    Returns ``project(holds)``, equal to ``project_visits(observation, holds,
+    end_s)`` for every ``holds`` mapping.
 
     The graph, line IDs and departure history cannot change between candidates
     of one decision. Keep them local to this call, never across observations.
@@ -99,6 +106,7 @@ def prepare_projection(
     no hold combination, constraint, or objective calculation is skipped.
     Each key includes the proposed hold and both parents' timing boundaries.
     Recovery, occupancy and skipped-departure flags remain fixed visit inputs.
+    Each visit stores at most ``MEMO_LIMIT`` results; later ones are recomputed.
     """
     end_s = finite_number("projection end_s", end_s, observation.time_s)
     visits = tuple(
@@ -108,9 +116,9 @@ def prepare_projection(
     keys = tuple(v.key for v in visits)
     last_departures = {p.platform_id: p.last_departure_s for p in observation.platforms}
     lines = {t.train_id: t.line_id for t in observation.trains}
-    memo = {key: {} for key in order}
+    memo: dict[VisitKey, dict[tuple, ProjectedVisit]] = {key: {} for key in order}
 
-    def project(holds):
+    def project(holds: Mapping[VisitKey, float]) -> tuple[ProjectedVisit, ...]:
         # Only the planner may supply its already validated HoldSearch grid.
         # Public project_visits still validates all external hold values.
         if not validated_holds:
@@ -127,8 +135,10 @@ def prepare_projection(
                 _boundary(prior_train),
                 _boundary(prior_platform),
             )
-            if boundary not in memo[key]:
-                memo[key][boundary] = _project_visit(
+            visit_memo = memo[key]
+            result = visit_memo.get(boundary)
+            if result is None:
+                result = _project_visit(
                     by_key[key],
                     prior_train,
                     prior_platform,
@@ -138,7 +148,9 @@ def prepare_projection(
                     last_departures,
                     lines,
                 )
-            projected[key] = memo[key][boundary]
+                if len(visit_memo) < MEMO_LIMIT:
+                    visit_memo[boundary] = result
+            projected[key] = result
         return tuple(projected[key] for key in keys)
 
     return project
@@ -259,8 +271,19 @@ def evaluate_downstream(
     return DownstreamCost(onboard_ps, waiting_ps)
 
 
-def prepare_downstream(baseline, observation, weights, end_s, *, ordered=False):
+def prepare_downstream(
+    baseline: Sequence[ProjectedVisit],
+    observation: ObservationSnapshot,
+    weights: BreakEvenWeights,
+    end_s: float,
+    *,
+    ordered: bool = False,
+) -> Callable[[Sequence[ProjectedVisit]], DownstreamCost]:
     """Prepare invariant cost inputs once for one decision's candidate search.
+
+    Returns ``evaluate(candidate)``, equal to ``evaluate_downstream(baseline,
+    candidate, observation, weights, end_s)``. With ``ordered=True`` every
+    candidate must list the baseline's visits in the same order.
 
     Cache each train's marginal contributions independently: its carried delay
     depends only on its own projected departures, holds and fixed recovery.
@@ -290,8 +313,10 @@ def prepare_downstream(baseline, observation, weights, end_s, *, ordered=False):
         services.append(base)
         served.add(visit.platform_id)
 
-    @lru_cache(maxsize=8192)
-    def train_costs(train_id, timings):
+    @lru_cache(maxsize=MEMO_LIMIT)
+    def train_costs(
+        train_id: str, timings: tuple[tuple[float, float], ...]
+    ) -> tuple[float, ...]:
         return _train_costs(
             by_train[train_id], timings, loads.get(train_id, 0), weights, end_s
         )
@@ -302,7 +327,7 @@ def prepare_downstream(baseline, observation, weights, end_s, *, ordered=False):
     )
     service_positions = tuple((base, positions[base.visit.key]) for base in services)
 
-    def evaluate(candidate):
+    def evaluate(candidate: Sequence[ProjectedVisit]) -> DownstreamCost:
         if not ordered:
             proposed = {p.visit.key: p for p in candidate}
             if any(base.visit.key not in proposed for base in baseline):
