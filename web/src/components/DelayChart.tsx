@@ -73,7 +73,7 @@ export function DelayChart() {
   if (!timeSeries || points.length === 0) return null;
 
   return (
-    <section className="panel delay-chart" aria-label="Passenger delay over time">
+    <section className="panel delay-chart" aria-label="Passenger delay over time" data-export-chart>
       <div className="delay-chart-heading">
         <h2>Passenger delay over time</h2>
         <span>Average waiting delay per passenger · 5-minute buckets</span>
