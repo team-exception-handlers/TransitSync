@@ -9,6 +9,7 @@ import { runValues } from "../../src/lib/parameter-sources";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import { usePlaybackStore } from "../../src/store/usePlaybackStore";
 import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
+import { useViewStore } from "../../src/store/useViewStore";
 import type { ParameterProvenanceMap } from "../../src/types/provenance";
 
 const PROVENANCE: ParameterProvenanceMap = {
@@ -27,6 +28,8 @@ beforeEach(() => {
     data: null, selectedConnectionId: null, availableConnections: null, simulatedConnectionIds: [],
   });
   useRunSettingsStore.setState({ applied: {} });
+  // The sidebar screen is global state, so each test starts on the station view.
+  useViewStore.setState({ activeView: "station" });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -51,6 +54,9 @@ describe("Opening the Sources screen", () => {
 
   it("opens Sources from the link in Run settings", async () => {
     renderApp();
+    // Run settings live on Scenario setup since #408, not on the station view.
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" }))
+      .getByRole("button", { name: "Scenario setup" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Where these values come from" }));
 
@@ -68,7 +74,7 @@ describe("SourcesView", () => {
     expect(rowOf("Maximum hold").getByText("Operational thresholds")).toBeDefined();
     expect(rowOf("Strategy").getByText("No control")).toBeDefined();
     // A run value with no backend entry still gets a row, marked as unsourced
-    expect(rowOf("Passenger flow").getByText("No source recorded yet")).toBeDefined();
+    expect(rowOf("Transfer volume").getByText("No source recorded yet")).toBeDefined();
   });
 
   it("marks inputs every run uses but Run settings cannot change as fixed, not blank", () => {
@@ -97,7 +103,7 @@ describe("SourcesView", () => {
 
     expect(screen.getByText(/Mock playback uses no run settings/)).toBeDefined();
     expect(rowOf("Maximum hold").getByText("—")).toBeDefined();
-    expect(screen.queryByRole("rowheader", { name: "Passenger flow" })).toBeNull();
+    expect(screen.queryByRole("rowheader", { name: "Transfer volume" })).toBeNull();
   });
 
   it("says so when no sources could be loaded", () => {

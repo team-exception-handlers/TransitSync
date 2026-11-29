@@ -1,25 +1,29 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Run settings panel of the station view (#45, #50, #60, #183, #182, #25):
- * choose a strategy, the maximum hold, the adaptive irregularity threshold,
- * the prediction-error magnitude, the passenger flow and whether the demo
- * disruption is on, then run the selected connection with those values.
+ * Run settings panel of the Scenario setup view (#45, #50, #60, #183, #182,
+ * #25): choose a strategy, the adaptive irregularity threshold, the
+ * prediction-error magnitude and the demo disruption, plus the scenario
+ * conditions (#251 to #257), then run the selected connection with those
+ * values.
+ *
+ * Typed values are checked before a run (#256): while any entry is invalid,
+ * "Run scenario" is disabled and the list above it names each bad setting.
  *
  * Controls only edit the draft in the run settings store. The simulator is
  * called when "Run scenario" is clicked, never on a change, because a run is
  * a full simulation and dragging a slider would queue dozens of them.
  */
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ERROR_MAGNITUDE_RANGE,
   DISRUPTION_MAGNITUDE_RANGE,
   DISRUPTION_PRESETS,
   DISRUPTION_TIME_RANGE,
-  MAX_HOLD_RANGE,
-  PASSENGER_FLOWS,
+  HEADWAY_IRREGULARITY_RANGE,
   STRATEGY_OPTIONS,
   THRESHOLD_RANGE,
   formatErrorMagnitude,
+  formatHeadwayIrregularity,
   formatSeconds,
   formatThreshold,
 } from "../lib/run-settings";
@@ -30,6 +34,7 @@ import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useRunSettingsStore } from "../store/useRunSettingsStore";
 import { SettingChoice } from "./setting-choice";
 import { SettingSlider } from "./setting-slider";
+import { ParameterControls } from "./parameter-controls";
 import { ProvenanceBadge } from "./provenance-badge";
 import "./run-settings.css";
 
@@ -37,17 +42,21 @@ const ERROR_MAGNITUDE_HELP =
   "How wrong the strategy's predictions are. At 0 it decides on the true values, "
   + "which gives the best result that strategy can reach.";
 const DISRUPTION_HELP =
-  "None leaves a baseline run. Platform delay delays the feeder train; line suspension "
-  + "halts Green line dispatch; uneven headways vary dispatch gaps.";
+  "None leaves a baseline run. Platform delay and line suspension use seconds; uneven "
+  + "headways uses a coefficient of variation (CV). Its start time begins irregular spacing.";
 const DISRUPTION_LABELS: Record<DisruptionPreset, string> = {
   none: "None",
   platform_delay: "Platform delay",
   line_suspension: "Line suspension",
   uneven_headways: "Uneven headways",
 };
-// Wording from the Scenario setup mockup's help popover.
-const MAX_HOLD_HELP =
-  "The longest any train may wait for transfers, whatever the strategy asks for.";
+
+/** Name the numeric control in units appropriate to the selected preset. */
+function disruptionMagnitudeLabel(preset: DisruptionPreset): string {
+  if (preset === "uneven_headways") return "Headway irregularity";
+  if (preset === "line_suspension") return "Suspension duration";
+  return "Disruption magnitude";
+}
 
 interface RunSettingsPanelProps {
   /** Sends one run to the API; null when no API is configured (mock runs only). */
@@ -72,6 +81,29 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
   const runStatus = usePlaybackStore((state) => state.runStatus);
   const runError = usePlaybackStore((state) => state.runError);
   const request = useRef<AbortController | null>(null);
+  // Typed-entry errors by control key; empty when every entry is valid.
+  const [entryErrors, setEntryErrors] = useState<Readonly<Record<string, string>>>({});
+  // Stable, and returns the same object when nothing changed, so a row
+  // reporting "still valid" on every render never re-renders the panel.
+  const reportEntryError = useCallback((key: string, error: string | null) => {
+    setEntryErrors((current) => {
+      if ((current[key] ?? null) === error) return current;
+      const next = { ...current };
+      if (error === null) delete next[key];
+      else next[key] = error;
+      return next;
+    });
+  }, []);
+  const errorList = Object.values(entryErrors);
+  // Bumped by "Reset to defaults" to remount the value rows. A bad typed
+  // entry never reaches the store, so when the stored value is already the
+  // default, Reset changes nothing a row could see; a fresh row drops it.
+  const [resetCount, setResetCount] = useState(0);
+  function resetToDefaults() {
+    reset();
+    setEntryErrors({});
+    setResetCount((count) => count + 1);
+  }
 
   // A run belongs to the connection it was started for: leaving that
   // connection (or the page) cancels it so it cannot replace a newer view.
@@ -80,7 +112,8 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
   // "loading" also covers the automatic load after a connection change, so
   // a scenario cannot start while another response is still on its way.
   const isRunning = runStatus === "loading";
-  const canRun = runner !== null && connectionId !== null && !isRunning;
+  const canRun = runner !== null && connectionId !== null && !isRunning
+    && errorList.length === 0;
 
   /** Send the current draft for the selected connection and label the result. */
   async function runScenario() {
@@ -111,7 +144,7 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
               Where these values come from
             </button>
           )}
-          <button type="button" className="playback-button" onClick={reset}>
+          <button type="button" className="playback-button" onClick={resetToDefaults}>
             Reset to defaults
           </button>
           <button type="button" className="playback-button primary" disabled={!canRun}
@@ -126,6 +159,13 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
           No simulation API is configured, so only mock playback is available.
           Set VITE_API_URL to run scenarios.
         </p>
+      )}
+      {/* Names every bad entry in one place, next to the disabled button. */}
+      {errorList.length > 0 && (
+        <div className="run-settings-error" role="alert">
+          Fix these values before running:
+          <ul>{errorList.map((error) => <li key={error}>{error}</li>)}</ul>
+        </div>
       )}
       {/* The previous run stays on screen; this only explains why it did not change. */}
       {runStatus === "error" && runError !== null && (
@@ -161,23 +201,14 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
             provenance={provenance?.irregularity_threshold} />
         </fieldset>
 
-        <div className="run-settings-values">
-          <SettingSlider label="Maximum hold" value={draft.max_hold_time}
-            range={MAX_HOLD_RANGE} format={formatSeconds} help={MAX_HOLD_HELP}
-            onChange={(value) => update({ max_hold_time: value })} />
-          <ProvenanceBadge parameterKey="max_hold_time" label="Maximum hold"
-            provenance={provenance?.max_hold_time} />
+        <div className="run-settings-values" key={resetCount}>
+          <ParameterControls provenance={provenance} onEntryError={reportEntryError} />
           <SettingSlider label="Error magnitude" value={draft.error_magnitude}
             range={ERROR_MAGNITUDE_RANGE} format={formatErrorMagnitude}
             help={ERROR_MAGNITUDE_HELP}
             onChange={(value) => update({ error_magnitude: value })} />
           <ProvenanceBadge parameterKey="error_magnitude" label="Error magnitude"
             provenance={provenance?.error_magnitude} />
-          <SettingChoice label="Passenger flow" options={PASSENGER_FLOWS}
-            value={draft.passenger_flow} format={(flow) => flow}
-            onChange={(flow) => update({ passenger_flow: flow })} />
-                    <ProvenanceBadge parameterKey="passenger_flow" label="Passenger flow"
-            provenance={provenance?.passenger_flow} />
           <SettingChoice label="Disruption" options={DISRUPTION_PRESETS}
             value={draft.disruption_preset ?? "none"} format={(preset) => DISRUPTION_LABELS[preset]}
             note={DISRUPTION_HELP}
@@ -194,12 +225,14 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
                 format={formatSeconds}
                 onChange={(value) => update({ disruption_time_s: value })} />
               <SettingSlider
-                label={(draft.disruption_preset ?? "none") === "line_suspension"
-                  ? "Suspension duration"
-                  : "Disruption magnitude"}
+                label={disruptionMagnitudeLabel(draft.disruption_preset ?? "none")}
                 value={draft.disruption_magnitude ?? 60}
-                range={DISRUPTION_MAGNITUDE_RANGE}
-                format={formatSeconds}
+                range={draft.disruption_preset === "uneven_headways"
+                  ? HEADWAY_IRREGULARITY_RANGE
+                  : DISRUPTION_MAGNITUDE_RANGE}
+                format={draft.disruption_preset === "uneven_headways"
+                  ? formatHeadwayIrregularity
+                  : formatSeconds}
                 onChange={(value) => update({ disruption_magnitude: value })} />
             </>
           )}

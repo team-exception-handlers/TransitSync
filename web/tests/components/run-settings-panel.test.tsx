@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "../../src/App";
+import { RunSummary } from "../../src/components/run-summary";
 import { RunSettingsPanel } from "../../src/components/run-settings-panel";
 import { connectionRuns } from "../../src/data/connection-runs";
 import { stationViewData } from "../../src/data/stationViewData";
@@ -15,11 +16,15 @@ import { runSimulation, type ScenarioRunner } from "../../src/lib/simulation-api
 import { parseStationViewData } from "../../src/lib/validateStationView";
 import { usePlaybackStore } from "../../src/store/usePlaybackStore";
 import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
+import { useViewStore } from "../../src/store/useViewStore";
 
 const CONNECTION = "mcgill-rem-green";
 const draft = () => useRunSettingsStore.getState().draft;
 const slider = (name: RegExp) => screen.getByRole("slider", { name }) as HTMLInputElement;
 const runButton = () => screen.getByRole("button", { name: "Run scenario" }) as HTMLButtonElement;
+// The panel lives on Scenario setup, while the run status and the settings
+// summary live on the station view (#408), so App tests move between them.
+const openStationView = () => fireEvent.click(screen.getByRole("button", { name: "Station view" }));
 
 /** A valid run that differs from the fixture, so a successful load is visible. */
 function simulatedRun() {
@@ -121,18 +126,14 @@ describe("run settings controls", () => {
     expect(slider(/Error magnitude/).max).toBe("3");
   });
 
-  it("stores the passenger flow, with Normal pressed by default", () => {
+  it("stores the transfer volume, 60 passengers by default", () => {
     render(<RunSettingsPanel runner={null} />);
-    const flow = screen.getByRole("group", { name: "Passenger flow" });
-    const pressed = () => Array.from(flow.querySelectorAll("button"))
-      .filter((button) => button.getAttribute("aria-pressed") === "true")
-      .map((button) => button.textContent);
-    expect(pressed()).toStrictEqual(["Normal"]);
+    expect(slider(/Transfer volume/).value).toBe("60");
 
-    fireEvent.click(screen.getByRole("button", { name: "High" }));
+    fireEvent.change(slider(/Transfer volume/), { target: { value: "80" } });
 
-    expect(draft().passenger_flow).toBe("High");
-    expect(pressed()).toStrictEqual(["High"]);
+    expect(draft().transfer_volume).toBe(80);
+    expect(screen.getByText("80 passengers")).toBeDefined();
   });
 
   it("stores the disruption preset, none by default", () => {
@@ -146,6 +147,42 @@ describe("run settings controls", () => {
     expect(draft().disruption_enabled).toBe(true);
     expect(draft().disruption_preset).toBe("platform_delay");
     expect(delay.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows CV and start-time controls for uneven headways", () => {
+    render(<RunSettingsPanel runner={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Uneven headways" }));
+
+    const irregularity = slider(/Headway irregularity/);
+    expect(irregularity.min).toBe("0.05");
+    expect(irregularity.max).toBe("1");
+    expect(irregularity.step).toBe("0.05");
+    expect(irregularity.getAttribute("aria-valuetext")).toBe("0.30 CV");
+
+    fireEvent.change(irregularity, { target: { value: "0.6" } });
+    expect(draft().disruption_magnitude).toBe(0.6);
+    expect(slider(/Headway irregularity/).getAttribute("aria-valuetext")).toBe("0.60 CV");
+  });
+
+  it("uses the shared CV default when an applied run omits its magnitude", () => {
+    usePlaybackStore.setState({
+      selectedConnectionId: CONNECTION,
+      simulatedConnectionIds: [CONNECTION],
+    });
+    useRunSettingsStore.setState({
+      applied: {
+        [CONNECTION]: {
+          ...DEFAULT_RUN_SETTINGS,
+          disruption_preset: "uneven_headways",
+          disruption_magnitude: undefined,
+        },
+      },
+    });
+
+    render(<RunSummary />);
+
+    expect(screen.getByText("Headway irregularity")).toBeDefined();
+    expect(screen.getByText("0.30 CV")).toBeDefined();
   });
 
   it("opens and closes the maximum hold help note", () => {
@@ -165,7 +202,7 @@ describe("run settings controls", () => {
     fireEvent.click(screen.getByRole("radio", { name: /^Adaptive/ }));
     fireEvent.change(slider(/Maximum hold/), { target: { value: "60" } });
     fireEvent.change(slider(/Error magnitude/), { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("button", { name: "High" }));
+    fireEvent.change(slider(/Transfer volume/), { target: { value: "80" } });
     fireEvent.click(screen.getByRole("button", { name: "Platform delay" }));
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
 
@@ -229,25 +266,31 @@ describe("Run scenario", () => {
 });
 
 describe("Run scenario through the API client", () => {
+  beforeEach(() => useViewStore.setState({ activeView: "setup" }));
+  afterEach(() => useViewStore.setState({ activeView: "station" }));
+
   it("posts the exact body, loads the run and labels the results with its settings", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(200, simulatedRun()));
     render(<App runLoader={null} scenarioRunner={runnerWith(fetchImpl)} />);
     fireEvent.click(screen.getByRole("radio", { name: /^Adaptive/ }));
     fireEvent.change(slider(/Maximum hold/), { target: { value: "60" } });
     fireEvent.change(slider(/Error magnitude/), { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("button", { name: "High" }));
+    fireEvent.change(slider(/Transfer volume/), { target: { value: "80" } });
     fireEvent.click(screen.getByRole("button", { name: "Platform delay" }));
     fireEvent.click(runButton());
+    await waitFor(() => expect(usePlaybackStore.getState().runStatus).toBe("simulated"));
+    openStationView();
 
-    await waitFor(() => expect(screen.getByRole("status").textContent)
-      .toBe("Simulation run · demo scenario output"));
+    expect(screen.getByRole("status").textContent).toBe("Simulation run · demo scenario output");
     const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect(JSON.parse(init.body as string)).toStrictEqual({
       connection_id: CONNECTION,
       strategy: "adaptive",
       max_hold_time: 60,
       error_magnitude: 0,
-      passenger_flow: "High",
+      transfer_volume: 80,
+      onboard_load: 300,
+      walking_mean_s: 120,
       disruption_enabled: true,
       disruption_preset: "platform_delay",
       disruption_time_s: 120,
@@ -260,12 +303,34 @@ describe("Run scenario through the API client", () => {
     expect(summary.textContent).toContain("Max hold60 s");
     expect(summary.textContent).toContain("Irregularity threshold0.25");
     expect(summary.textContent).toContain("Error magnitude0.0 · upper bound (perfect information)");
-    expect(summary.textContent).toContain("Passenger flowHigh");
+    expect(summary.textContent).toContain("Transfer volume80 passengers");
+    expect(summary.textContent).toContain("Train frequencyTimetable");
     expect(summary.textContent).toContain("DisruptionPlatform delay");
+  });
+
+  it("posts the configured start and CV for uneven headways", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, simulatedRun()));
+    render(<App runLoader={null} scenarioRunner={runnerWith(fetchImpl)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Uneven headways" }));
+    fireEvent.change(slider(/Disruption start/), { target: { value: "300" } });
+    fireEvent.change(slider(/Headway irregularity/), { target: { value: "0.55" } });
+    fireEvent.click(runButton());
+    await waitFor(() => expect(usePlaybackStore.getState().runStatus).toBe("simulated"));
+
+    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+    const body = JSON.parse(init.body as string);
+    expect(body.disruption_preset).toBe("uneven_headways");
+    expect(body.disruption_time_s).toBe(300);
+    expect(body.disruption_magnitude).toBe(0.55);
+    openStationView();
+    const summary = screen.getByLabelText("Settings used for this run");
+    expect(summary.textContent).toContain("Disruption start300 s");
+    expect(summary.textContent).toContain("Headway irregularity0.55 CV");
   });
 
   it("shows no settings summary for mock playback", () => {
     render(<App runLoader={null} scenarioRunner={null} />);
+    openStationView();
 
     expect(screen.queryByLabelText("Settings used for this run")).toBeNull();
   });
@@ -311,9 +376,11 @@ describe("Run scenario through the API client", () => {
 
     fireEvent.change(slider(/Maximum hold/), { target: { value: "30" } });
     fireEvent.click(runButton());
+    await waitFor(() => expect(usePlaybackStore.getState().runStatus).toBe("error"));
+    openStationView();
 
-    await waitFor(() => expect(screen.getByRole("status").textContent)
-      .toBe("Run failed · showing the previous simulation run"));
+    expect(screen.getByRole("status").textContent)
+      .toBe("Run failed · showing the previous simulation run");
     expect(usePlaybackStore.getState().data?.duration_s).toBe(600);
     // The label still describes the run on screen, not the failed attempt.
     expect(screen.getByLabelText("Settings used for this run").textContent).toContain("Max hold300 s");
