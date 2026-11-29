@@ -176,6 +176,12 @@ class SimulationRunRequest(BaseModel):
         default=None, ge=0, allow_inf_nan=False, strict=True
     )
 
+    # Overrides the committed scenario's seed (US-6.2, #438), so paired
+    # replications can each use a different, independently-seeded random
+    # scenario while holding and no-holding still share one. None keeps
+    # the scenario's own seed, as every other optional field does.
+    master_seed: int | None = Field(default=None, ge=0, strict=True)
+
     @model_validator(mode="before")
     @classmethod
     def apply_disruption_defaults(cls, values: object) -> object:
@@ -466,6 +472,11 @@ class SimulationRunService:
             control=control,
             operating_rules=replace(scenario.operating_rules, max_hold_time=max_hold_s),
             parameters=parameters,
+            master_seed=(
+                scenario.master_seed
+                if request.master_seed is None
+                else request.master_seed
+            ),
         )
 
 
