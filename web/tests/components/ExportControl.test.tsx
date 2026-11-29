@@ -5,9 +5,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ExportControl } from "../../src/components/ExportControl";
 
 /** A fake chart container using the same opt-in convention as a real chart. */
-function FakeChart({ name }: Readonly<{ name: string }>) {
+function FakeChart({ name, rows }: Readonly<{ name: string; rows?: readonly Record<string, unknown>[] }>) {
   return (
-    <section aria-label={name} data-export-chart>
+    <section
+      aria-label={name}
+      data-export-chart
+      data-export-rows={rows ? JSON.stringify(rows) : undefined}
+    >
       <svg />
     </section>
   );
@@ -70,6 +74,43 @@ describe("Results view export control (#304)", () => {
     expect(blob.type).toBe("image/svg+xml");
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
+    expect(screen.getByRole("status").textContent).toContain("Passenger delay over time");
+  });
+
+  it("does not show a data export button when the chart has no rows (#306)", () => {
+    render(
+      <>
+        <FakeChart name="Passenger delay over time" />
+        <ExportControl />
+      </>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Export data (CSV)" })).toBeNull();
+  });
+
+  it("exports the chart's underlying data as CSV, with export metadata (#306, #307)", () => {
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:mock-url");
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    render(
+      <>
+        <FakeChart
+          name="Passenger delay over time"
+          rows={[
+            { time_s: 0, average_passenger_delay_s: 1.5, passenger_count: 4 },
+            { time_s: 300, average_passenger_delay_s: 2.5, passenger_count: 6 },
+          ]}
+        />
+        <ExportControl />
+      </>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Export data (CSV)" }));
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const [blob] = createObjectURL.mock.calls[0];
+    expect(blob.type).toBe("text/csv");
     expect(screen.getByRole("status").textContent).toContain("Passenger delay over time");
   });
 

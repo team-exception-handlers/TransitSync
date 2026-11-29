@@ -85,12 +85,28 @@ export function parseStationViewData(
     checkPassengerMetrics(data.passenger_metrics);
     checkTrainEvents(data.train_events, data.platforms, data.duration_s);
     checkTimeSeries(data.time_series, data.duration_s);
+    checkExportMetadata(data);
 
     // Return the validated data with passengers automatically derived
     return {
         ...data,
         passengers: derivePassengerMovements(data.passenger_tracks),
     };
+}
+
+/** Run manifest fields (#307) that label chart exports (#306); all optional. */
+function checkExportMetadata(data: StationViewData): void {
+    const { run_settings, seed, replication_count } = data;
+    if (run_settings !== undefined &&
+        (typeof run_settings !== "object" || run_settings === null || Array.isArray(run_settings))) {
+        throw new Error("Invalid run settings");
+    }
+    if (seed !== undefined && !(Number.isInteger(seed) && seed >= 0)) {
+        throw new Error("Invalid seed");
+    }
+    if (replication_count !== undefined && !(Number.isInteger(replication_count) && replication_count >= 1)) {
+        throw new Error("Invalid replication count");
+    }
 }
 
 function checkPassengerMetrics(metrics: StationViewData["passenger_metrics"]): void {
