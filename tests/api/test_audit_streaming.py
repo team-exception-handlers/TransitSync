@@ -31,10 +31,11 @@ def test_single_pass_audit_matches_sequence_adapter():
         _estimates(240.0, "T2", "green_mcgill_0"),
     ]
     decisions = [{"time_s": 120.0, "train_id": "T1", "platform_id": "green_mcgill_0"}]
-    switches, estimates = _playback_audit(iter(records), decisions, SHOWN)
+    switches, holds, estimates = _playback_audit(iter(records), decisions, SHOWN)
     assert switches == _mode_switch_records(records, SHOWN)
+    assert holds == []
     assert estimates == _estimate_records(records, decisions)
-    assert _playback_audit(iter(()), [], SHOWN) == ([], [])
+    assert _playback_audit(iter(()), [], SHOWN) == ([], [], [])
 
 
 def test_log_reader_defers_decode_errors_until_the_bad_record(tmp_path):
@@ -58,8 +59,7 @@ def test_single_pass_audit_retains_explicit_timeline_holds():
         "applied_s": 15.0,
     }
     records = [_switch(100.0, "rem_mcgill_0", "headway_regulation"), hold]
-    timeline = []
-    _playback_audit(iter(records), [], SHOWN, hold_records=timeline)
+    _, timeline, _ = _playback_audit(iter(records), [], SHOWN)
     assert _time_series_records([], timeline, 3600, SHOWN) == _time_series_records(
         [], records, 3600, SHOWN
     )

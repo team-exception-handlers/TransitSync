@@ -13,6 +13,11 @@ from fastapi.testclient import TestClient
 
 import api.simulation_run as simulation_run
 from api.main import create_app
+from api.passenger_outcomes import (
+    PassengerComparison,
+    PassengerOutcome,
+    match_passengers,
+)
 from simulator.control.rolling_horizon import RollingHorizonPlanner
 
 
@@ -83,5 +88,12 @@ def test_coordinated_comparison_matches_the_cached_station_response(
         baseline.raise_for_status()
     assert count > 0
     assert len(plans) == count
-    assert compared.json()["selected_strategy"] == selected.json()["passenger_outcomes"]
-    assert compared.json()["without_holding"] == baseline.json()["passenger_outcomes"]
+    # The comparison pairs each passenger's two outcomes by ID (#240), built
+    # from the same cached station responses the run endpoint returns
+    expected = PassengerComparison(
+        matched_passengers=match_passengers(
+            [PassengerOutcome(**o) for o in selected.json()["passenger_outcomes"]],
+            [PassengerOutcome(**o) for o in baseline.json()["passenger_outcomes"]],
+        )
+    )
+    assert compared.json() == expected.model_dump(mode="json")

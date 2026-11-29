@@ -22,7 +22,7 @@ import logging
 import statistics
 import tempfile
 from collections import OrderedDict, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import Future
 from copy import deepcopy
 from dataclasses import replace
@@ -872,18 +872,23 @@ def _departure_with_dwell(visit: ScheduledVisit) -> float:
     return visit.departure_s
 
 
-def _decision_playback(source, path, events, connection):
+def _decision_playback(
+    source: TrainComponent | None,
+    path: Path,
+    events: Sequence[dict[str, object]],
+    connection: Connection,
+) -> Iterator[dict[str, Any]]:
     """Reuse compact views from a successful run; retain file-backed fallback.
 
-    The runner has already encoded and written the complete audit before this
-    path is used. Full records remain available to public readers and on disk.
-    Alternative runners without retained components still validate the log.
+    ``source`` is the run's train component, which keeps the decision records
+    in memory. The runner has already encoded and written the complete audit
+    before this path is used, so full records remain on disk. Without a train
+    component (``None``) the audit file at ``path`` is read and validated.
     """
-    records = getattr(source, "playback_decision_records", None)
-    if records is None:
+    if source is None:
         yield from _playback_audit_lines(path, events, connection)
         return
-    for record in records():
+    for record in source.playback_decision_records():
         if isinstance(record, EncodedDecisionRecord):
             yield _decode_log_record(record.decision_line or record.line)
         else:
@@ -898,14 +903,14 @@ def _read_json_lines(path: Path) -> list[dict[str, object]]:
     return list(_iter_json_lines(path))
 
 
-def _iter_json_lines(path: Path):
+def _iter_json_lines(path: Path) -> Iterator[Any]:
     """Read one complete record at a time, avoiding a second full-log string."""
     with path.open(encoding="utf-8") as file:
         for line in file:
             yield _decode_log_record(line)
 
 
-def _decode_log_record(line: str):
+def _decode_log_record(line: str) -> Any:
     """Reuse the native decoder while retaining stdlib inputs and decode errors."""
     try:
         return from_json(line)
@@ -927,7 +932,9 @@ class _AuditHeader(BaseModel):
     platform_id: Any = None
 
 
-def _playback_audit_lines(path: Path, events, connection: Connection):
+def _playback_audit_lines(
+    path: Path, events: Sequence[dict[str, object]], connection: Connection
+) -> Iterator[Any]:
     """Decode estimate bodies only for holds actually shown by the adapter.
 
     The full audit is still written unchanged. Every line's JSON is validated;

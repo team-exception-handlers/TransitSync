@@ -314,9 +314,8 @@ def build_station_view_response(
     platform_by_id = {platform.platform_id: platform for platform in layout.platforms}
     shown_platforms = {connection.from_platform_id, connection.to_platform_id}
     decisions = _decision_records(event_records, shown_platforms)
-    timeline_holds = []
-    mode_switches, estimates = _playback_audit(
-        decision_records, decisions, shown_platforms, hold_records=timeline_holds
+    mode_switches, timeline_holds, estimates = _playback_audit(
+        decision_records, decisions, shown_platforms
     )
     response = SimulationRunResponse(
         **layout.model_dump(),
@@ -350,27 +349,31 @@ def build_station_view_response(
     return response
 
 
-def _playback_audit(records, decisions, platform_ids, *, hold_records=None):
-    """Read audit lines once, retaining only data actually displayed in playback.
+def _playback_audit(
+    records: Iterable[dict[str, object]],
+    decisions: Sequence[dict[str, object]],
+    platform_ids: set[str],
+) -> tuple[list[dict[str, object]], list[dict[str, object]], list[dict[str, object]]]:
+    """Sort one pass over the audit into mode switches, holds and estimates.
 
-    Full-network estimate records can dwarf the passenger event log. Feed them
-    directly through the existing adapter rather than retaining every train at
-    every decision. Mode switches are small and keep their original stable sort.
+    Returns ``(mode_switches, holds, estimates)``. Full-network estimate records
+    can dwarf the passenger event log, so each one is cut to the shown decision
+    as soon as it is read and every other estimate is dropped. Mode switches and
+    holds are small and are kept whole; switches keep their stable time sort.
     """
-    switches = []
-
-    def estimates():
-        for record in records:
-            if record.get("kind") == KIND_MODE_SWITCH:
-                switches.append(record)
-            if hold_records is not None and record.get("kind") == "hold":
-                # The time-series adapter needs these small records after this
-                # iterator is consumed; never retain full-network estimates.
-                hold_records.append(record)
-            yield record
-
-    shown_estimates = _estimate_records(estimates(), decisions)
-    return _mode_switch_records(switches, platform_ids), shown_estimates
+    shown = _shown_decision_keys(decisions)
+    switches: list[dict[str, object]] = []
+    holds: list[dict[str, object]] = []
+    estimates: list[dict[str, object]] = []
+    for record in records:
+        kind = record.get("kind")
+        if kind == KIND_MODE_SWITCH:
+            switches.append(record)
+        elif kind == "hold":
+            holds.append(record)
+        elif kind == KIND_ESTIMATES and _decision_key(record) in shown:
+            estimates.append(_cut_estimate(record))
+    return _mode_switch_records(switches, platform_ids), holds, estimates
 
 
 def _rule_check(
@@ -477,31 +480,41 @@ def _estimate_records(
     transfer groups walking to its platform. The held train is at the
     platform, so only its load is kept: its next arrival is outside the view.
     """
-    shown = {
-        (decision["time_s"], decision["train_id"], decision["platform_id"])
-        for decision in decisions
+    shown = _shown_decision_keys(decisions)
+    return [
+        _cut_estimate(record)
+        for record in records
+        if record.get("kind") == KIND_ESTIMATES and _decision_key(record) in shown
+    ]
+
+
+def _decision_key(record: Mapping[str, object]) -> tuple[object, object, object]:
+    """Identify a decision by its time, held train and platform."""
+    return (record.get("time_s"), record.get("train_id"), record.get("platform_id"))
+
+
+def _shown_decision_keys(
+    decisions: Sequence[dict[str, object]],
+) -> set[tuple[object, object, object]]:
+    """The keys of the hold decisions the station view shows."""
+    return {_decision_key(decision) for decision in decisions}
+
+
+def _cut_estimate(record: Mapping[str, object]) -> dict[str, object]:
+    """Keep only the held train and the walking groups from one estimate record."""
+    trains = cast(list[dict[str, object]], record["trains"])
+    return {
+        "time_s": record["time_s"],
+        "train_id": record["train_id"],
+        "station_id": record["station_id"],
+        "platform_id": record["platform_id"],
+        "trains": [
+            {**train, "predicted_arrival_s": {"seen": None, "true": None}}
+            for train in trains
+            if train["train_id"] == record["train_id"]
+        ],
+        "transfers": record["transfers"],
     }
-    kept = []
-    for record in records:
-        key = (record.get("time_s"), record.get("train_id"), record.get("platform_id"))
-        if record.get("kind") != KIND_ESTIMATES or key not in shown:
-            continue
-        trains = cast(list[dict[str, object]], record["trains"])
-        kept.append(
-            {
-                "time_s": record["time_s"],
-                "train_id": record["train_id"],
-                "station_id": record["station_id"],
-                "platform_id": record["platform_id"],
-                "trains": [
-                    {**train, "predicted_arrival_s": {"seen": None, "true": None}}
-                    for train in trains
-                    if train["train_id"] == record["train_id"]
-                ],
-                "transfers": record["transfers"],
-            }
-        )
-    return kept
 
 
 def _rule_records(rules: OperatingRulesConfig) -> list[dict[str, str]]:
