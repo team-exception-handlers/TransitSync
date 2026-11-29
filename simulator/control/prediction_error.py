@@ -257,6 +257,9 @@ class PredictionErrorModel:
             float(now_s),
             self.settings.arrival_kappa,
             self.settings.load_kappa,
+            COUNT_RELATIVE_SIGMA,
+            ARRIVAL_SIGMA_SCALE_S,
+            ARRIVAL_SIGMA_OFFSET_MIN,
         )
         result = []
         for train, row in zip(trains, values.tolist(), strict=True):

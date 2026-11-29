@@ -232,3 +232,32 @@ def test_large_multipliers_stay_on_python_arithmetic(monkeypatch):
     fast = PredictionErrorModel(settings, keyed(7)).apply(truth)
     slow = PredictionErrorModel(settings, scalar(7)).apply(truth)
     assert repr(fast) == repr(slow)
+
+
+@pytest.mark.parametrize(
+    ("count_sigma", "scale_s", "offset_min"), [(0.20, 60.0, 1.4), (0.10, 90.0, 2.0)]
+)
+def test_kernel_uses_the_current_error_constants(
+    monkeypatch, count_sigma, scale_s, offset_min
+):
+    """Changed sigma constants reach the kernel, so 31 and 64 trains agree.
+
+    The kernel once hard-coded 0.10, 60 and 1.4: a changed constant then gave
+    360 on the Python path and 330 from the kernel for the same load.
+    """
+    import simulator.control.prediction_error as prediction_error
+
+    monkeypatch.setattr(prediction_error, "COUNT_RELATIVE_SIGMA", count_sigma)
+    monkeypatch.setattr(prediction_error, "ARRIVAL_SIGMA_SCALE_S", scale_s)
+    monkeypatch.setattr(prediction_error, "ARRIVAL_SIGMA_OFFSET_MIN", offset_min)
+    original = snapshot()
+    truth = replace(
+        original,
+        trains=tuple(
+            replace(original.trains[i % 2], train_id=str(i)) for i in range(64)
+        ),
+    )
+    settings = PredictionErrorSettings(1.0, 1.0, 3.0)
+    fast = PredictionErrorModel(settings, keyed(7)).apply(truth)
+    slow = PredictionErrorModel(settings, scalar(7)).apply(truth)
+    assert repr(fast) == repr(slow)
