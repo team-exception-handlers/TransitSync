@@ -62,11 +62,12 @@ export function ComparisonTooltip({ active, payload, series }: Readonly<Comparis
   // Both entries carry the same point, so the first is enough even when one line has a gap
   const point = active ? payload?.[0]?.payload : undefined;
   if (!point) return null;
+  // <output> is natively a status region, so no ARIA role is needed (Sonar S6819)
   return (
-    <div className="comparison-tooltip" role="status">
+    <output className="comparison-tooltip">
       <strong>{formatElapsedTime(point.time_s)} – {formatElapsedTime(point.end_s)}</strong>
       {series.map((line) => <span key={line.delayKey}>{tooltipLine(point, line)}</span>)}
-    </div>
+    </output>
   );
 }
 
