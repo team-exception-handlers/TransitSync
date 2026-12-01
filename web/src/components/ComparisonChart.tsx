@@ -18,22 +18,16 @@ import {
 } from "recharts";
 
 import { COMPARISON_BUCKET_S, type ComparisonPoint } from "../lib/comparisonSeries";
-import { formatElapsedMinutes, formatElapsedTime } from "../lib/delaySeries";
+// Time formats, tick spacing and axis colours shared with the station view's delay chart
+import {
+  CHART_AXIS_TICK,
+  CHART_GRID_STROKE,
+  formatElapsedMinutes,
+  formatElapsedTime,
+  timeAxisTicks,
+} from "../lib/delaySeries";
 import { type ChartSeries, comparisonChartSeries } from "./comparisonChartSeries";
 import "./comparison-chart.css";
-
-// At most this many gaps between time labels, so they never crowd together
-const MAX_TICK_GAPS = 6;
-
-/** Time-axis ticks on whole bucket edges, so every label is an exact minute.
- * Recharts' own ticks fall on round seconds, which show as "66m" for 4000 s. */
-function timeTicks(duration_s: number): number[] {
-  // Round up, so a long run gets wider steps rather than more than MAX_TICK_GAPS gaps
-  const bucketsPerTick = Math.max(1, Math.ceil(duration_s / COMPARISON_BUCKET_S / MAX_TICK_GAPS));
-  const step_s = bucketsPerTick * COMPARISON_BUCKET_S;
-  // From 0 to the last whole step; a run end between steps gets no label of its own
-  return Array.from({ length: Math.floor(duration_s / step_s) + 1 }, (_, index) => index * step_s);
-}
 
 // "1 passenger" or "3 passengers"
 function passengers(count: number): string {
@@ -41,13 +35,22 @@ function passengers(count: number): string {
 }
 
 // One tooltip line: the strategy's average delay and how many passengers it covers.
-// The count is shown so a bucket averaged over one passenger is not over-read
+// The count is shown so a bucket averaged over one passenger is not over-read, and
+// those still waiting at run end are named, since the average leaves them out
 function tooltipLine(point: ComparisonPoint, series: ChartSeries): string {
   const delay_s = point[series.delayKey];
-  if (delay_s === null) return `${series.label}: no passengers`;
-  return `${series.label}: ${delay_s.toFixed(1)} s · ${passengers(point[series.countKey])}`;
+  const count = point[series.countKey];
+  const waiting = point[series.waitingKey];
+  const stillWaiting = waiting > 0 ? ` · ${waiting} still waiting at run end` : "";
+  // A known average comes first; the waiting count follows it when there is one
+  if (delay_s !== null) return `${series.label}: ${delay_s.toFixed(1)} s · ${passengers(count)}${stillWaiting}`;
+  if (waiting === 0) return `${series.label}: no passengers`;
+  // No average because all, or most, are still waiting; say how many of each
+  const known = count > 0 ? ` · ${count} with a known delay` : "";
+  return `${series.label}: no average${known}${stillWaiting}`;
 }
 
+// What Recharts hands the hover box, plus the chart's own series list
 interface ComparisonTooltipProps {
   // Set by Recharts: true while the pointer is over a bucket
   active?: boolean;
@@ -111,22 +114,24 @@ export function ComparisonChart({ points, holdingStrategy }: Readonly<Comparison
         <ResponsiveContainer width="100%" height="100%">
           {/* Recharts types `data` as a mutable array, so pass a copy */}
           <LineChart data={[...points]} margin={{ top: 12, right: 18, bottom: 8, left: 4 }}>
-            <CartesianGrid stroke="#e4e6e1" strokeDasharray="3 3" />
+            <CartesianGrid stroke={CHART_GRID_STROKE} strokeDasharray="3 3" />
             {/* A numeric axis places points by time, not by index, so it reaches
                 the run end even though the last point sits at its bucket start */}
             <XAxis
               dataKey="time_s"
               type="number"
               domain={[0, duration_s]}
-              ticks={timeTicks(duration_s)}
+              ticks={timeAxisTicks(0, duration_s, COMPARISON_BUCKET_S)}
               tickFormatter={formatElapsedMinutes}
               allowDecimals={false}
-              tick={{ fill: "#5b6168", fontSize: 12 }}
+              tick={CHART_AXIS_TICK}
             />
-            <YAxis width={58} tickFormatter={(value: number) => `${value}s`} tick={{ fill: "#5b6168", fontSize: 12 }} />
+            <YAxis width={58} tickFormatter={(value: number) => `${value}s`} tick={CHART_AXIS_TICK} />
             <Tooltip
               content={<ComparisonTooltip series={series} />}
               cursor={{ stroke: "#16191d", strokeDasharray: "3 3" }}
+              // Keep gaps in the hover data, so a bucket left out on both lines still explains why
+              filterNull={false}
             />
             {/* Null values break a line instead of being joined. Dots keep a bucket
                 with empty buckets on both sides visible, since its line has no length */}
@@ -151,7 +156,8 @@ export function ComparisonChart({ points, holdingStrategy }: Readonly<Comparison
       <p className="comparison-chart-note">
         Average delay per 5-minute bucket, by when passengers got off the feeder train.
         Transferring passengers only: delay counts from the train they should have caught
-        to the one they left on. Passengers still waiting at the end of the run are left out.
+        to the one they left on. Passengers still waiting at the end of the run are left out
+        of the average, and a point where most are still waiting is not drawn; hover to see how many.
       </p>
     </section>
   );

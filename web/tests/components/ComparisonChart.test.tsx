@@ -5,7 +5,7 @@
  * series reach the chart, the legend names each strategy, both lines share
  * one pair of axes, empty buckets stay gaps and the hover box shows both values.
  */
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ComparisonChart, ComparisonTooltip } from "../../src/components/ComparisonChart";
@@ -15,9 +15,18 @@ import { SizedResizeObserver } from "../fixtures/sizedResizeObserver";
 
 // Three buckets of a 900 s run; the holding side has nobody in the middle one
 const POINTS: ComparisonPoint[] = [
-  { time_s: 0, end_s: 300, holding_delay_s: 30, holding_count: 2, no_holding_delay_s: 90, no_holding_count: 1 },
-  { time_s: 300, end_s: 600, holding_delay_s: null, holding_count: 0, no_holding_delay_s: 60, no_holding_count: 3 },
-  { time_s: 600, end_s: 900, holding_delay_s: 15, holding_count: 1, no_holding_delay_s: 45, no_holding_count: 2 },
+  {
+    time_s: 0, end_s: 300, holding_delay_s: 30, holding_count: 2, holding_waiting: 0,
+    no_holding_delay_s: 90, no_holding_count: 1, no_holding_waiting: 0,
+  },
+  {
+    time_s: 300, end_s: 600, holding_delay_s: null, holding_count: 0, holding_waiting: 0,
+    no_holding_delay_s: 60, no_holding_count: 3, no_holding_waiting: 0,
+  },
+  {
+    time_s: 600, end_s: 900, holding_delay_s: 15, holding_count: 1, holding_waiting: 1,
+    no_holding_delay_s: 45, no_holding_count: 2, no_holding_waiting: 0,
+  },
 ];
 
 beforeEach(() => {
@@ -27,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 // Text of one axis's tick labels, left to right or bottom to top
@@ -124,6 +134,26 @@ describe("ComparisonChart", () => {
     expect(screen.getByText(/transferring passengers only/i)).toBeDefined();
   });
 
+  it("still opens the hover box over a bucket left out on both lines", async () => {
+    // Last bucket: both sides have more still waiting than known, so neither is drawn.
+    // Recharts drops empty values from the hover data unless told not to
+    const leftOut = { ...POINTS[2], holding_delay_s: null, holding_waiting: 5, no_holding_delay_s: null, no_holding_waiting: 5 };
+    const container = renderChart([POINTS[0], POINTS[1], leftOut]);
+
+    // jsdom gives every element a 0 x 0 box, so give the chart the 800 x 280 one it
+    // was drawn at; the right edge (x = 780) is then over the last bucket
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      { x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 280, width: 800, height: 280, toJSON: () => ({}) },
+    );
+    await act(async () => {
+      fireEvent.mouseMove(container.querySelector(".recharts-wrapper") as Element, { clientX: 780, clientY: 140 });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(screen.getByRole("status").textContent)
+      .toContain("Holding (Connection protection): no average · 1 with a known delay · 5 still waiting at run end");
+  });
+
   it("renders nothing when there are no buckets", () => {
     const container = renderChart([]);
 
@@ -152,6 +182,33 @@ describe("ComparisonTooltip", () => {
     render(<ComparisonTooltip active payload={payloadFor(POINTS[1])} series={SERIES} />);
 
     expect(screen.getByRole("status").textContent).toContain("Holding (Connection protection): no passengers");
+  });
+
+  it("names those still waiting at run end beside the average they are left out of", () => {
+    // Last bucket: holding averages 15 s over 1 passenger, with 1 more still waiting
+    render(<ComparisonTooltip active payload={payloadFor(POINTS[2])} series={SERIES} />);
+
+    expect(screen.getByRole("status").textContent)
+      .toContain("Holding (Connection protection): 15.0 s · 1 passenger · 1 still waiting at run end");
+    expect(screen.getByRole("status").textContent).toContain("No holding: 45.0 s · 2 passengers");
+  });
+
+  it("explains a point left out because most of its passengers are still waiting", () => {
+    // 2 with a known delay and 3 still waiting: the series gives no average
+    const mostWaiting = { ...POINTS[1], holding_count: 2, holding_waiting: 3 };
+    render(<ComparisonTooltip active payload={payloadFor(mostWaiting)} series={SERIES} />);
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "Holding (Connection protection): no average · 2 with a known delay · 3 still waiting at run end",
+    );
+  });
+
+  it("says when everyone in a bucket is still waiting, so there is no delay yet", () => {
+    const allWaiting = { ...POINTS[1], holding_waiting: 3 };
+    render(<ComparisonTooltip active payload={payloadFor(allWaiting)} series={SERIES} />);
+
+    expect(screen.getByRole("status").textContent)
+      .toContain("Holding (Connection protection): no average · 3 still waiting at run end");
   });
 
   it("shows nothing when the pointer is not over the chart", () => {

@@ -49,9 +49,18 @@ describe("comparisonSeries", () => {
     const points = comparisonSeries(holding, noHolding, 900);
 
     expect(points).toStrictEqual([
-      { time_s: 0, end_s: 300, holding_delay_s: 30, holding_count: 2, no_holding_delay_s: 90, no_holding_count: 1 },
-      { time_s: 300, end_s: 600, holding_delay_s: 120, holding_count: 1, no_holding_delay_s: null, no_holding_count: 0 },
-      { time_s: 600, end_s: 900, holding_delay_s: null, holding_count: 0, no_holding_delay_s: 150, no_holding_count: 2 },
+      {
+        time_s: 0, end_s: 300, holding_delay_s: 30, holding_count: 2, holding_waiting: 0,
+        no_holding_delay_s: 90, no_holding_count: 1, no_holding_waiting: 0,
+      },
+      {
+        time_s: 300, end_s: 600, holding_delay_s: 120, holding_count: 1, holding_waiting: 0,
+        no_holding_delay_s: null, no_holding_count: 0, no_holding_waiting: 0,
+      },
+      {
+        time_s: 600, end_s: 900, holding_delay_s: null, holding_count: 0, holding_waiting: 0,
+        no_holding_delay_s: 150, no_holding_count: 2, no_holding_waiting: 0,
+      },
     ]);
   });
 
@@ -70,7 +79,7 @@ describe("comparisonSeries", () => {
       [outcome("a", 100, "made", 40), outcome("b", 200, "pending", null)], [], 300,
     );
 
-    expect(points[0]).toMatchObject({ holding_delay_s: 40, holding_count: 1 });
+    expect(points[0]).toMatchObject({ holding_delay_s: 40, holding_count: 1, holding_waiting: 1 });
   });
 
   it("counts the full delay of a passenger who missed and caught a later train", () => {
@@ -89,7 +98,7 @@ describe("comparisonSeries", () => {
     // No later train left with them, so their delay is unknown (null) and skipped
     const points = comparisonSeries([], [outcome("a", 800, "missed", null)], 900);
 
-    expect(points.at(-1)).toMatchObject({ no_holding_delay_s: null, no_holding_count: 0 });
+    expect(points.at(-1)).toMatchObject({ no_holding_delay_s: null, no_holding_count: 0, no_holding_waiting: 1 });
   });
 
   it("gives both series the same bucket times even when one run is empty", () => {
@@ -123,7 +132,10 @@ describe("comparisonSeries", () => {
     );
 
     expect(points).toStrictEqual([
-      { time_s: 0, end_s: 300, holding_delay_s: null, holding_count: 0, no_holding_delay_s: null, no_holding_count: 0 },
+      {
+        time_s: 0, end_s: 300, holding_delay_s: null, holding_count: 0, holding_waiting: 0,
+        no_holding_delay_s: null, no_holding_count: 0, no_holding_waiting: 0,
+      },
     ]);
   });
 
@@ -132,6 +144,39 @@ describe("comparisonSeries", () => {
     for (const duration_s of [0, -600, Number.NaN]) {
       expect(comparisonSeries([outcome("a", 0, "made", 10)], [], duration_s)).toStrictEqual([]);
     }
+  });
+
+  it("counts those still waiting at run end in their own bucket, apart from the average", () => {
+    // Bucket 0: "a" and "b" made it (0 s and 60 s), "c" missed and is still waiting.
+    // The average is (0 + 60) / 2 = 30 s, and the 1 left out is counted beside it.
+    // A waiting passenger outside the run is not counted anywhere
+    const points = comparisonSeries([
+      outcome("a", 10, "made", 0), outcome("b", 20, "made", 60),
+      outcome("c", 30, "missed", null), outcome("d", 301, "missed", null),
+    ], [], 300);
+
+    expect(points).toStrictEqual([{
+      time_s: 0, end_s: 300, holding_delay_s: 30, holding_count: 2, holding_waiting: 1,
+      no_holding_delay_s: null, no_holding_count: 0, no_holding_waiting: 0,
+    }]);
+  });
+
+  it("leaves out the average when more than half of a bucket is still waiting", () => {
+    // Holding: 2 made it (0 s), 3 still waiting (2 missed, 1 still walking): 3 > 2, so no
+    // average; 0 s would hide the 3. No holding: 3 known (90 s each), 3 waiting: not more
+    // than half, so the average of 90 s is kept
+    const known = (id: string, delay_s: number) => outcome(id, 100, "made", delay_s);
+    const waiting = (id: string, status: PassengerOutcome["status"]) => outcome(id, 100, status, null);
+    const points = comparisonSeries(
+      [known("a", 0), known("b", 0), waiting("c", "missed"), waiting("d", "missed"), waiting("e", "pending")],
+      [known("a", 90), known("b", 90), known("c", 90), waiting("d", "missed"), waiting("e", "missed"), waiting("f", "pending")],
+      300,
+    );
+
+    expect(points[0]).toMatchObject({
+      holding_delay_s: null, holding_count: 2, holding_waiting: 3,
+      no_holding_delay_s: 90, no_holding_count: 3, no_holding_waiting: 3,
+    });
   });
 
   it("counts every passenger with a known delay inside the run exactly once", () => {

@@ -13,25 +13,30 @@ import type { PassengerOutcome } from "../types/stationView";
 // Bucket width in seconds, the same 5 minutes as the delay chart (US-6.4).
 export const COMPARISON_BUCKET_S = 300;
 
-// One bucket of both series; a null average means nobody in that bucket.
+// One bucket of both series; a null average means nobody with a known delay, or
+// most still waiting. `*_waiting` counts those still waiting at run end
 export interface ComparisonPoint {
   time_s: number;
   end_s: number;
   holding_delay_s: number | null;
   holding_count: number;
+  holding_waiting: number;
   no_holding_delay_s: number | null;
   no_holding_count: number;
+  no_holding_waiting: number;
 }
 
-// Running delay total (seconds) and passenger count for each bucket.
+// Running delay total (seconds), passenger count and still-waiting count per bucket.
 interface BucketTotals {
   totals: number[];
   counts: number[];
+  waiting: number[];
 }
 
 /**
- * Add each passenger with a known delay to the bucket they alighted in. Those
- * still waiting at run end are skipped; the run end joins the last bucket.
+ * Add each passenger to the bucket they alighted in; the run end joins the last
+ * bucket. Those still waiting at run end have no delay yet (often the worst
+ * ones, who missed a train), so they are counted apart instead of averaged.
  */
 function bucketTotals(
   outcomes: readonly PassengerOutcome[],
@@ -40,19 +45,26 @@ function bucketTotals(
 ): BucketTotals {
   const totals = new Array<number>(bucketCount).fill(0);
   const counts = new Array<number>(bucketCount).fill(0);
+  const waiting = new Array<number>(bucketCount).fill(0);
   for (const { alighting_s, delay_s } of outcomes) {
-    if (delay_s === null || alighting_s < 0 || alighting_s > duration_s) continue;
+    if (alighting_s < 0 || alighting_s > duration_s) continue;
     const bucket = Math.min(Math.floor(alighting_s / COMPARISON_BUCKET_S), bucketCount - 1);
+    if (delay_s === null) {
+      waiting[bucket] += 1;
+      continue;
+    }
     totals[bucket] += delay_s;
     counts[bucket] += 1;
   }
-  return { totals, counts };
+  return { totals, counts, waiting };
 }
 
-// Mean delay of one bucket, or null so the chart leaves a gap.
+// Mean delay of one bucket, or null for a gap: nobody in it, or more than half still
+// waiting, whose known few mostly made it and would look far too good (#447 review)
 function average(totals: BucketTotals, bucket: number): number | null {
   const count = totals.counts[bucket];
-  return count === 0 ? null : totals.totals[bucket] / count;
+  if (count === 0 || totals.waiting[bucket] > count) return null;
+  return totals.totals[bucket] / count;
 }
 
 /**
@@ -73,7 +85,9 @@ export function comparisonSeries(
     end_s: Math.min((bucket + 1) * COMPARISON_BUCKET_S, duration_s),
     holding_delay_s: average(held, bucket),
     holding_count: held.counts[bucket],
+    holding_waiting: held.waiting[bucket],
     no_holding_delay_s: average(base, bucket),
     no_holding_count: base.counts[bucket],
+    no_holding_waiting: base.waiting[bucket],
   }));
 }
