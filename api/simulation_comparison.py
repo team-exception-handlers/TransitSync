@@ -86,6 +86,9 @@ def run_comparison(
         passenger_split=split_passengers(matched, float(scenario.duration_s)),
         holding_strategy=holding_request.strategy,
         service_date=scenario.service_date.isoformat(),
-        master_seed=scenario.master_seed,
+        # The seed the runs used, so the response can reproduce its own result
+        master_seed=(
+            scenario.master_seed if request.master_seed is None else request.master_seed
+        ),
         duration_s=float(scenario.duration_s),
     )

@@ -795,6 +795,8 @@ export interface components {
             disruption_magnitude?: number;
             /** Irregularity Threshold */
             irregularity_threshold?: number | null;
+            /** Master Seed */
+            master_seed?: number | null;
         };
         /**
          * SimulationRunResponse
