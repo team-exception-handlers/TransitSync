@@ -319,7 +319,7 @@ class SimulationRunService:
             raise
 
         with self._cache_lock:
-            self._cache[cache_key] = response.model_dump(mode="json")
+            self._cache[cache_key] = response.cache_record()
             if len(self._cache) > MAX_CACHED_RUNS:
                 self._cache.popitem(last=False)
             self._in_flight.pop(cache_key, None)
@@ -386,6 +386,7 @@ class SimulationRunService:
             result = run_scenario(
                 scenario, StreamManager, build_components, Path(folder)
             )
+            export = _export_metadata(result.manifest_path)
             event_records = _read_json_lines(result.events_path)
             # The audit log carries adaptive mode switches for the timeline (#60).
             decision_records = _decision_playback(
@@ -402,6 +403,7 @@ class SimulationRunService:
                 run_state["transfers"],
                 decision_records,
                 run_id=request.run_id,
+                export=export,
             )
 
     def starting_conditions(self, connection_id: str) -> Scenario:
@@ -868,6 +870,24 @@ def _build_trains(
             float(scenario.duration_s),
         )
     return _uneven_green_dispatch(trains, scenario, request, streams)
+
+
+def _export_metadata(manifest_path: Path) -> dict[str, object]:
+    """Read the export metadata (#307) from the run manifest (Task 1.1.7).
+
+    The settings are the resolved ``parameters`` and ``control`` the run used,
+    so a value left at its default shows the number that produced the chart.
+    The API runs a scenario once, whatever ``repetitions`` the file sets.
+    """
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return {
+        "run_settings": {
+            "parameters": manifest["parameters"],
+            "control": manifest["control"],
+        },
+        "seed": manifest["master_seed"],
+        "replication_count": 1,
+    }
 
 
 def _onward_station_id(platform_id: str) -> str:
