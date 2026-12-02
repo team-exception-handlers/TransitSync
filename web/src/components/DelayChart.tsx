@@ -72,8 +72,22 @@ export function DelayChart() {
   );
   if (!timeSeries || points.length === 0) return null;
 
+  // Chart's underlying data for CSV export (#306): one row per bucket, using
+  // the same opt-in convention as the SVG export so ExportControl stays
+  // chart-agnostic.
+  const exportRows = points.map((point) => ({
+    time_s: point.time_s,
+    average_passenger_delay_s: point.average_passenger_delay_s,
+    passenger_count: point.passenger_count,
+  }));
+
   return (
-    <section className="panel delay-chart" aria-label="Passenger delay over time">
+    <section
+      className="panel delay-chart"
+      aria-label="Passenger delay over time"
+      data-export-chart
+      data-export-rows={JSON.stringify(exportRows)}
+    >
       <div className="delay-chart-heading">
         <h2>Passenger delay over time</h2>
         <span>Average waiting delay per passenger · 5-minute buckets</span>
