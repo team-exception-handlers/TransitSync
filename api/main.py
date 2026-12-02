@@ -29,6 +29,7 @@ from api.simulation_comparison import (
 from api.simulation_replication import (
     CONFIDENCE_LEVELS,
     DEFAULT_CONFIDENCE_LEVEL,
+    DEFAULT_DETECTABLE_DIFFERENCE_S,
     MAX_REPLICATIONS,
     ReplicationComparisonResponse,
     run_replications,
@@ -55,6 +56,10 @@ class ReplicationRequest(SimulationRunRequest):
     # Section 10's two-sided confidence level for the paired-difference
     # interval. Only levels with an exact t table are accepted (#279).
     confidence_level: float = DEFAULT_CONFIDENCE_LEVEL
+    # Section 10's delta, in seconds, for the replication count (#439)
+    detectable_difference_s: float = Field(
+        default=DEFAULT_DETECTABLE_DIFFERENCE_S, gt=0, allow_inf_nan=False
+    )
 
     @field_validator("confidence_level")
     @classmethod
@@ -301,6 +306,7 @@ def _add_simulation_routes(
                 settings,
                 settings.replications,
                 confidence_level=settings.confidence_level,
+                detectable_difference_s=settings.detectable_difference_s,
             )
         except UnknownConnectionError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error

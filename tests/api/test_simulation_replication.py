@@ -11,6 +11,7 @@ from api.main import create_app
 from api.simulation_replication import (
     MAX_REPLICATIONS,
     replication_statistics,
+    required_replications,
     spawn_seeds,
 )
 from api.simulation_run import SimulationRunRequest
@@ -212,6 +213,7 @@ def test_replication_comparison_uses_the_requested_confidence_level(
     expected = replication_statistics(differences, 0.99)
     assert body["statistics"]["confidence_level"] == pytest.approx(0.99)
     assert body["statistics"]["replications_used"] == expected.replications_used
+    assert body["statistics"]["required_replications"] == expected.required_replications
     assert body["statistics"]["confidence_interval_s"] == pytest.approx(
         expected.confidence_interval_s
     )
@@ -238,3 +240,69 @@ def test_master_seed_changes_the_run_id_only_when_set():
     unset_json = plain.model_dump_json(exclude={"master_seed"}).encode("utf-8")
     assert plain.run_id == hashlib.sha256(unset_json).hexdigest()
     assert len({plain.run_id, seeded.run_id, other.run_id}) == 3
+
+
+def test_required_replications_matches_section_10_formula():
+    """The pilot's numbers by hand: z = 1.9600 + 0.8416 = 2.8016,
+    2.8016 * 2.3449 / 2 = 3.2847, squared 10.79, rounded up to 11."""
+    assert required_replications(2.3449, 2.0, alpha=0.05, power=0.8) == 11
+
+
+def test_required_replications_uses_standard_defaults():
+    """Default alpha=0.05, power=0.8 match explicit values."""
+    assert required_replications(2.3449182172570997, 2.0) == required_replications(
+        2.3449182172570997, 2.0, alpha=0.05, power=0.8
+    )
+
+
+def test_required_replications_rejects_bad_inputs():
+    with pytest.raises(ValueError):
+        required_replications(0, 2.0)
+    with pytest.raises(ValueError):
+        required_replications(2.0, 0)
+    with pytest.raises(ValueError):
+        required_replications(2.0, 2.0, alpha=0)
+    with pytest.raises(ValueError):
+        required_replications(2.0, 2.0, power=1)
+
+
+@pytest.mark.parametrize(
+    ("level", "delta", "expected"),
+    [
+        # D = [1, 2, 6] has s = 2.6458; z(power 0.8) = 0.8416
+        (0.95, 2.0, 14),  # (1.9600 + 0.8416) * 2.6458 / 2 = 3.7061, squared 13.74
+        (0.99, 2.0, 21),  # (2.5758 + 0.8416) * 2.6458 / 2 = 4.5209, squared 20.44
+        (0.95, 4.0, 4),  # half of 3.7061 = 1.8531, squared 3.43
+    ],
+)
+def test_replication_statistics_report_the_required_replications(
+    level: float, delta: float, expected: int
+):
+    """The count uses the same confidence level as the interval (#439)."""
+    stats = replication_statistics([1.0, 2.0, 6.0], level, delta)
+
+    assert stats.detectable_difference_s == delta
+    assert stats.required_replications == expected
+
+
+@pytest.mark.parametrize(
+    "differences",
+    [[None, 40.0], [5.0, 5.0, 5.0]],
+    ids=["one-value", "no-spread"],
+)
+def test_replication_statistics_give_no_count_without_a_spread(
+    differences: list[float | None],
+):
+    """No D_r spread (one value, or every value equal) means nothing to plan from."""
+    assert replication_statistics(differences).required_replications is None
+
+
+@pytest.mark.parametrize("bad_value", [0, -1.0])
+def test_replication_comparison_rejects_a_non_positive_detectable_difference(
+    client: TestClient, bad_value: float
+):
+    response = client.post(
+        "/simulation/replication-comparison",
+        json={**SETTINGS, "detectable_difference_s": bad_value},
+    )
+    assert response.status_code == 422
