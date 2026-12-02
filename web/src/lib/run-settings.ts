@@ -103,6 +103,7 @@ export const DEFAULT_RUN_SETTINGS: RunSettings = {
   disruption_preset: "none",
   disruption_time_s: 120,
   disruption_magnitude: 60,
+  master_seed: null,
 };
 
 /**
@@ -171,6 +172,8 @@ export function applyRunSettings(current: RunSettings, patch: Partial<RunSetting
     disruption_enabled: merged.disruption_preset === "platform_delay"
       || (typeof merged.disruption_enabled === "boolean"
         && merged.disruption_enabled),
+    // Not editable from the panel (#438); carried through unchanged.
+    master_seed: current.master_seed ?? null,
   };
 }
 
@@ -266,5 +269,6 @@ export function buildRunRequest(connectionId: string, settings: RunSettings): Ru
   // Left out when unset: the API then keeps the timetable or the default file.
   if (settings.train_headway_s !== null) body.train_headway_s = settings.train_headway_s;
   if (settings.preset !== null) body.preset = settings.preset;
+  if (settings.master_seed != null) body.master_seed = settings.master_seed;
   return body;
 }

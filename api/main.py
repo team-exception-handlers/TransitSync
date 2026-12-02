@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from api.connection_data import (
     ConnectionDataResponse,
@@ -26,6 +26,11 @@ from api.simulation_comparison import (
     no_holding_request,
     run_comparison,
 )
+from api.simulation_replication import (
+    MAX_REPLICATIONS,
+    ReplicationComparisonResponse,
+    run_replications,
+)
 from api.simulation_run import (
     SimulationRunRequest,
     SimulationRunService,
@@ -37,6 +42,14 @@ from simulator.engine.runner import RunError
 from simulator.parameter_provenance import load_parameter_provenance
 
 log = logging.getLogger(__name__)
+
+
+class ReplicationRequest(SimulationRunRequest):
+    """A simulation-run request plus how many paired replications to run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    replications: int = Field(ge=1, le=MAX_REPLICATIONS)
 
 
 class HealthResponse(BaseModel):
@@ -248,6 +261,38 @@ def _add_simulation_routes(
             )
             raise HTTPException(
                 status_code=500, detail="Simulation comparison failed"
+            ) from error
+
+    @application.post(
+        "/simulation/replication-comparison",
+        tags=["simulation"],
+        responses={
+            404: {"description": "Unknown connection"},
+            500: {"description": "Simulation replication failed"},
+        },
+    )
+    def compare_replications(
+        settings: ReplicationRequest,
+    ) -> ReplicationComparisonResponse:
+        """Run R paired holding/no-holding replications (US-6.2, #438).
+
+        Each replication's seed is spawned from one SeedSequence, built from
+        the request's master_seed, so replication r of both sides shares its
+        random scenario (Mathematical Foundations sections 9 and 10). Only
+        each replication's summary is kept, never its event log. Invalid
+        settings return 422, unknown connections 404 and simulator failures 500.
+        """
+        try:
+            return run_replications(simulation_runs, settings, settings.replications)
+        except UnknownConnectionError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except (OSError, RunError, ValueError) as error:
+            log.exception(
+                "simulation replication failed for connection %s",
+                settings.connection_id,
+            )
+            raise HTTPException(
+                status_code=500, detail="Simulation replication failed"
             ) from error
 
 
