@@ -130,6 +130,7 @@ def test_replication_statistics_skip_unmatched_replications():
     stats = replication_statistics([None, 40.0])
 
     assert stats.replications == 2
+    assert stats.replications_used == 1
     assert stats.mean_difference_s == pytest.approx(40.0)
     assert stats.sample_std_s is None
     assert stats.confidence_interval_s is None
@@ -160,6 +161,72 @@ def test_replication_comparison_rejects_unknown_connection(client: TestClient):
         json={**SETTINGS, "connection_id": "not-a-real-connection"},
     )
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("level", "interval"),
+    [
+        # D = [1, 2, 6]: mean 3, s = sqrt((4 + 1 + 9) / 2) = 2.6458,
+        # SE = 2.6458 / sqrt(3) = 1.5275, half-width = t(df = 2) * SE
+        (0.90, (-1.4604, 7.4604)),  # t = 2.9200, half-width 4.4604
+        (0.95, (-3.5725, 9.5725)),  # t = 4.3027, half-width 6.5725
+        (0.99, (-12.1604, 18.1604)),  # t = 9.9248, half-width 15.1604
+    ],
+)
+def test_replication_statistics_use_the_exact_t_value_for_each_level(
+    level: float, interval: tuple[float, float]
+):
+    """Hand-calculated intervals at every level a request may choose (#279)."""
+    stats = replication_statistics([1.0, 2.0, 6.0], level)
+
+    assert stats.mean_difference_s == pytest.approx(3.0)
+    assert stats.sample_std_s == pytest.approx(2.6458, abs=1e-4)
+    assert stats.confidence_level == level
+    assert stats.confidence_interval_s == pytest.approx(interval, abs=1e-3)
+
+
+def test_replication_statistics_reject_a_level_without_a_table():
+    with pytest.raises(ValueError, match="confidence_level"):
+        replication_statistics([1.0, 2.0, 6.0], 0.5)
+
+
+def test_replication_comparison_default_confidence_level_is_95_percent(
+    client: TestClient,
+):
+    response = client.post("/simulation/replication-comparison", json=SETTINGS)
+    assert response.json()["statistics"]["confidence_level"] == pytest.approx(0.95)
+
+
+def test_replication_comparison_uses_the_requested_confidence_level(
+    client: TestClient,
+):
+    """The route passes the level through; the interval matches the 99% table."""
+    response = client.post(
+        "/simulation/replication-comparison",
+        json={**SETTINGS, "confidence_level": 0.99},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    differences = [summary["mean_difference_s"] for summary in body["summaries"]]
+    expected = replication_statistics(differences, 0.99)
+    assert body["statistics"]["confidence_level"] == pytest.approx(0.99)
+    assert body["statistics"]["replications_used"] == expected.replications_used
+    assert body["statistics"]["confidence_interval_s"] == pytest.approx(
+        expected.confidence_interval_s
+    )
+
+
+@pytest.mark.parametrize("bad_value", [0, 1, -0.1, 1.5, 0.5])
+def test_replication_comparison_rejects_unsupported_confidence_levels(
+    client: TestClient, bad_value: float
+):
+    """Out of range, or in range but without an exact t table (0.5)."""
+    response = client.post(
+        "/simulation/replication-comparison",
+        json={**SETTINGS, "confidence_level": bad_value},
+    )
+    assert response.status_code == 422
 
 
 def test_master_seed_changes_the_run_id_only_when_set():
