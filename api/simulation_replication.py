@@ -9,15 +9,16 @@ replication r (common random numbers, section 9).
 
 Only a per-replication summary is kept: the paired difference `D_r`
 (section 9) over matched passengers, and the passenger split used to compute
-it. No event log, manifest or decision audit is kept past each run's own
-temporary directory (`SimulationRunService.run` already discards those),
-so repeating this for many replications keeps the cache small.
+it. Replication runs skip the shared run cache, so a replication request
+never evicts a run someone has open, and no event log is kept past each
+run's own temporary directory.
 """
 
 from __future__ import annotations
 
 import math
-from statistics import NormalDist, fmean, pstdev
+from collections.abc import Sequence
+from statistics import NormalDist, fmean, stdev
 from typing import Final
 
 import numpy as np
@@ -32,7 +33,46 @@ from api.simulation_run import SimulationRunRequest, SimulationRunService
 # of entropy for a run seed and keeps master_seed within a normal int range.
 _SEED_DTYPE: Final = np.uint32
 
-_STANDARD_NORMAL = NormalDist()
+# The Security wiki's "simulation hours x replications cap", so one request
+# cannot start unbounded runs. It also sizes the t table below.
+MAX_REPLICATIONS: Final = 50
+
+# Section 10's interval defaults to 95% (#279 lets a request pick 90 or 99%).
+DEFAULT_CONFIDENCE_LEVEL: Final = 0.95
+
+# Exact two-sided t values for df = 1 to MAX_REPLICATIONS - 1 at each level a
+# request may choose, from the t distribution's closed form for whole-number
+# df, checked against a t table. Series approximations are 4% to 17% low at
+# df = 2 (too narrow an interval), and SciPy is not a project dependency.
+_T_CRITICAL: Final[dict[float, tuple[float, ...]]] = {
+    0.90: (
+        6.3138, 2.9200, 2.3534, 2.1318, 2.0150, 1.9432, 1.8946, 1.8595, 1.8331,
+        1.8125, 1.7959, 1.7823, 1.7709, 1.7613, 1.7531, 1.7459, 1.7396, 1.7341,
+        1.7291, 1.7247, 1.7207, 1.7171, 1.7139, 1.7109, 1.7081, 1.7056, 1.7033,
+        1.7011, 1.6991, 1.6973, 1.6955, 1.6939, 1.6924, 1.6909, 1.6896, 1.6883,
+        1.6871, 1.6860, 1.6849, 1.6839, 1.6829, 1.6820, 1.6811, 1.6802, 1.6794,
+        1.6787, 1.6779, 1.6772, 1.6766,
+    ),
+    0.95: (
+        12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622,
+        2.2281, 2.2010, 2.1788, 2.1604, 2.1448, 2.1314, 2.1199, 2.1098, 2.1009,
+        2.0930, 2.0860, 2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518,
+        2.0484, 2.0452, 2.0423, 2.0395, 2.0369, 2.0345, 2.0322, 2.0301, 2.0281,
+        2.0262, 2.0244, 2.0227, 2.0211, 2.0195, 2.0181, 2.0167, 2.0154, 2.0141,
+        2.0129, 2.0117, 2.0106, 2.0096,
+    ),
+    0.99: (
+        63.6567, 9.9248, 5.8409, 4.6041, 4.0321, 3.7074, 3.4995, 3.3554, 3.2498,
+        3.1693, 3.1058, 3.0545, 3.0123, 2.9768, 2.9467, 2.9208, 2.8982, 2.8784,
+        2.8609, 2.8453, 2.8314, 2.8188, 2.8073, 2.7969, 2.7874, 2.7787, 2.7707,
+        2.7633, 2.7564, 2.7500, 2.7440, 2.7385, 2.7333, 2.7284, 2.7238, 2.7195,
+        2.7154, 2.7116, 2.7079, 2.7045, 2.7012, 2.6981, 2.6951, 2.6923, 2.6896,
+        2.6870, 2.6846, 2.6822, 2.6800,
+    ),
+}  # fmt: skip
+
+# The levels a request may ask for: only those with an exact table above.
+CONFIDENCE_LEVELS: Final = tuple(_T_CRITICAL)
 
 
 class ReplicationSummary(BaseModel):
@@ -58,6 +98,8 @@ class ReplicationStatistics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     replications: int = Field(ge=1)
+    # Replications with a D_r value; section 10 reports the number used
+    replications_used: int = Field(ge=0)
     mean_difference_s: float | None
     sample_std_s: float | None
     standard_error_s: float | None
@@ -77,27 +119,6 @@ class ReplicationComparisonResponse(BaseModel):
     statistics: ReplicationStatistics
 
 
-def _t_critical(degrees_of_freedom: int, confidence_level: float) -> float:
-    """Two-sided critical value from the t distribution, no scipy dependency.
-
-    Uses the Cornish-Fisher expansion of the normal quantile onto the t
-    distribution (Fisher-Cornish, 1960), accurate to within about 0.1% for
-    df >= 2 at the confidence levels this project uses (90-99%). Falls back
-    to the normal quantile for df <= 0, an uninformative pilot run rather
-    than a crash.
-    """
-    alpha = 1 - confidence_level
-    z = _STANDARD_NORMAL.inv_cdf(1 - alpha / 2)
-    if degrees_of_freedom <= 0:
-        return z
-    g1 = (z**3 + z) / 4
-    g2 = (5 * z**5 + 16 * z**3 + 3 * z) / 96
-    g3 = (3 * z**7 + 19 * z**5 + 17 * z**3 - 15 * z) / 384
-    g4 = (79 * z**9 + 776 * z**7 + 1482 * z**5 - 1920 * z**3 - 945 * z) / 92160
-    df = degrees_of_freedom
-    return z + g1 / df + g2 / df**2 + g3 / df**3 + g4 / df**4
-
-
 def required_replications(
     sigma_d: float,
     delta: float,
@@ -113,8 +134,8 @@ def required_replications(
     project wants the full run to be able to detect; it is a project
     judgement call, not something this function derives.
 
-    Returns `ceil(((z_{1-alpha/2} + z_{1-power}) * sigma_d / delta) ** 2)`,
-    rounded up so the plan always meets or exceeds the target power.
+    Returns `ceil(((z_{1-alpha/2} + z_{1-beta}) * sigma_d / delta) ** 2)`
+    with power = 1 - beta, rounded up so the plan always meets the target.
     """
     if (
         not isinstance(sigma_d, (int, float))
@@ -128,8 +149,9 @@ def required_replications(
         raise ValueError(f"alpha must be between 0 and 1, got {alpha!r}")
     if not 0 < power < 1:
         raise ValueError(f"power must be between 0 and 1, got {power!r}")
-    z_alpha = _STANDARD_NORMAL.inv_cdf(1 - alpha / 2)
-    z_power = _STANDARD_NORMAL.inv_cdf(power)
+    standard_normal = NormalDist()
+    z_alpha = standard_normal.inv_cdf(1 - alpha / 2)
+    z_power = standard_normal.inv_cdf(power)
     return math.ceil(((z_alpha + z_power) * sigma_d / delta) ** 2)
 
 
@@ -193,14 +215,14 @@ def _replication_summary(
 ) -> ReplicationSummary:
     """Run the holding and no-holding pair for one replication and summarize it.
 
-    Both run through `SimulationRunService`, so each keeps only its cached
-    JSON response (capped at `MAX_CACHED_RUNS`); no event log survives past
-    the run's own temporary directory.
+    Both runs skip the shared cache: it holds only `MAX_CACHED_RUNS` full
+    responses, so caching 2R replication runs would evict the runs users
+    have open. Only the returned summary outlives this call.
     """
     seeded_request = _base_request(request, master_seed=seed)
     holding_request, baseline_request = paired_requests(seeded_request)
-    holding = service.run(holding_request)
-    no_holding = service.run(baseline_request)
+    holding = service.run_without_cache(holding_request)
+    no_holding = service.run_without_cache(baseline_request)
     matched = match_passengers(
         holding.passenger_outcomes, no_holding.passenger_outcomes
     )
@@ -219,15 +241,26 @@ def _replication_summary(
     )
 
 
-def _aggregate(
-    summaries: list[ReplicationSummary], confidence_level: float
+def replication_statistics(
+    mean_differences: Sequence[float | None],
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
 ) -> ReplicationStatistics:
-    """Section 10: mean, sample standard deviation and CI of `D_bar`."""
-    values = [s.mean_difference_s for s in summaries if s.mean_difference_s is not None]
-    replications = len(summaries)
+    """Section 10: mean, sample standard deviation and CI of `D_bar`.
+
+    Takes each replication's `D_r`; a replication with no matched passenger
+    (`None`) counts toward `replications` but not `replications_used`, which
+    is the R the estimate uses. Raises ValueError for a level with no table.
+    """
+    if confidence_level not in _T_CRITICAL:
+        raise ValueError(
+            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
+            f"got {confidence_level!r}"
+        )
+    values = [value for value in mean_differences if value is not None]
+    counts = {"replications": len(mean_differences), "replications_used": len(values)}
     if len(values) < 2:
         return ReplicationStatistics(
-            replications=replications,
+            **counts,
             mean_difference_s=values[0] if values else None,
             sample_std_s=None,
             standard_error_s=None,
@@ -235,15 +268,12 @@ def _aggregate(
             confidence_interval_s=None,
         )
     mean = fmean(values)
-    # pstdev divides by n; the sample standard deviation (section 10) divides
-    # by n - 1, so it is derived from pstdev's population variance.
-    sample_variance = pstdev(values) ** 2 * len(values) / (len(values) - 1)
-    sample_std = math.sqrt(sample_variance)
+    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
     standard_error = sample_std / math.sqrt(len(values))
-    t_crit = _t_critical(len(values) - 1, confidence_level)
-    half_width = t_crit * standard_error
+    t_critical = _T_CRITICAL[confidence_level][len(values) - 2]
+    half_width = t_critical * standard_error
     return ReplicationStatistics(
-        replications=replications,
+        **counts,
         mean_difference_s=mean,
         sample_std_s=sample_std,
         standard_error_s=standard_error,
@@ -257,7 +287,7 @@ def run_replications(
     request: SimulationRunRequest,
     replications: int,
     *,
-    confidence_level: float = 0.95,
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
 ) -> ReplicationComparisonResponse:
     """Run `replications` paired replications and return their summaries.
 
@@ -286,5 +316,7 @@ def run_replications(
         holding_strategy=holding_request.strategy,
         base_seed=base_seed,
         summaries=summaries,
-        statistics=_aggregate(summaries, confidence_level),
+        statistics=replication_statistics(
+            [summary.mean_difference_s for summary in summaries], confidence_level
+        ),
     )
