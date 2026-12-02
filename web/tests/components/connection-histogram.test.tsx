@@ -1,4 +1,5 @@
 // AI contribution: 50% or more AI-generated
+// @vitest-environment jsdom
 /** Check numeric chart geometry and visible edge-case explanations. */
 import { afterEach, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
