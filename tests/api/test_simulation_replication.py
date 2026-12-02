@@ -1,6 +1,8 @@
 # AI contribution: 50% or more AI-generated
 """R paired holding/no-holding replications, common random numbers (US-6.2, #438)."""
 
+import hashlib
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -11,6 +13,7 @@ from api.simulation_replication import (
     replication_statistics,
     spawn_seeds,
 )
+from api.simulation_run import SimulationRunRequest
 
 SETTINGS = {
     "connection_id": "edouard_montpetit-rem-blue",
@@ -224,3 +227,14 @@ def test_replication_comparison_rejects_unsupported_confidence_levels(
         json={**SETTINGS, "confidence_level": bad_value},
     )
     assert response.status_code == 422
+
+
+def test_master_seed_changes_the_run_id_only_when_set():
+    """An unset seed keeps the old run ID; each override gets its own cache entry."""
+    plain = SimulationRunRequest(connection_id="mcgill-rem-green")
+    seeded = SimulationRunRequest(connection_id="mcgill-rem-green", master_seed=7)
+    other = SimulationRunRequest(connection_id="mcgill-rem-green", master_seed=8)
+
+    unset_json = plain.model_dump_json(exclude={"master_seed"}).encode("utf-8")
+    assert plain.run_id == hashlib.sha256(unset_json).hexdigest()
+    assert len({plain.run_id, seeded.run_id, other.run_id}) == 3
