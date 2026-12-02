@@ -9,15 +9,16 @@ replication r (common random numbers, section 9).
 
 Only a per-replication summary is kept: the paired difference `D_r`
 (section 9) over matched passengers, and the passenger split used to compute
-it. No event log, manifest or decision audit is kept past each run's own
-temporary directory (`SimulationRunService.run` already discards those),
-so repeating this for many replications keeps the cache small.
+it. Replication runs skip the shared run cache, so a replication request
+never evicts a run someone has open, and no event log is kept past each
+run's own temporary directory.
 """
 
 from __future__ import annotations
 
 import math
-from statistics import NormalDist, fmean, pstdev
+from collections.abc import Sequence
+from statistics import fmean, stdev
 from typing import Final
 
 import numpy as np
@@ -32,7 +33,25 @@ from api.simulation_run import SimulationRunRequest, SimulationRunService
 # of entropy for a run seed and keeps master_seed within a normal int range.
 _SEED_DTYPE: Final = np.uint32
 
-_STANDARD_NORMAL = NormalDist()
+# The Security wiki's "simulation hours x replications cap", so one request
+# cannot start unbounded runs. It also sizes the t table below.
+MAX_REPLICATIONS: Final = 50
+
+# Section 10's interval is reported at 95%, the level the route always uses.
+CONFIDENCE_LEVEL: Final = 0.95
+
+# Exact two-sided t(0.975, df) for df = 1 to MAX_REPLICATIONS - 1, from the
+# t distribution's closed form for whole-number df, checked against a t table.
+# Series approximations are 4% to 17% low at df = 2 (too narrow an interval),
+# and SciPy is not a project dependency.
+_T_CRITICAL_95: Final = (
+    12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622,
+    2.2281, 2.2010, 2.1788, 2.1604, 2.1448, 2.1314, 2.1199, 2.1098, 2.1009,
+    2.0930, 2.0860, 2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518,
+    2.0484, 2.0452, 2.0423, 2.0395, 2.0369, 2.0345, 2.0322, 2.0301, 2.0281,
+    2.0262, 2.0244, 2.0227, 2.0211, 2.0195, 2.0181, 2.0167, 2.0154, 2.0141,
+    2.0129, 2.0117, 2.0106, 2.0096,
+)  # fmt: skip
 
 
 class ReplicationSummary(BaseModel):
@@ -75,27 +94,6 @@ class ReplicationComparisonResponse(BaseModel):
     base_seed: int = Field(ge=0)
     summaries: list[ReplicationSummary]
     statistics: ReplicationStatistics
-
-
-def _t_critical(degrees_of_freedom: int, confidence_level: float) -> float:
-    """Two-sided critical value from the t distribution, no scipy dependency.
-
-    Uses the Cornish-Fisher expansion of the normal quantile onto the t
-    distribution (Fisher-Cornish, 1960), accurate to within about 0.1% for
-    df >= 2 at the confidence levels this project uses (90-99%). Falls back
-    to the normal quantile for df <= 0, an uninformative pilot run rather
-    than a crash.
-    """
-    alpha = 1 - confidence_level
-    z = _STANDARD_NORMAL.inv_cdf(1 - alpha / 2)
-    if degrees_of_freedom <= 0:
-        return z
-    g1 = (z**3 + z) / 4
-    g2 = (5 * z**5 + 16 * z**3 + 3 * z) / 96
-    g3 = (3 * z**7 + 19 * z**5 + 17 * z**3 - 15 * z) / 384
-    g4 = (79 * z**9 + 776 * z**7 + 1482 * z**5 - 1920 * z**3 - 945 * z) / 92160
-    df = degrees_of_freedom
-    return z + g1 / df + g2 / df**2 + g3 / df**3 + g4 / df**4
 
 
 def spawn_seeds(master_seed: int, replications: int) -> list[int]:
@@ -158,14 +156,14 @@ def _replication_summary(
 ) -> ReplicationSummary:
     """Run the holding and no-holding pair for one replication and summarize it.
 
-    Both run through `SimulationRunService`, so each keeps only its cached
-    JSON response (capped at `MAX_CACHED_RUNS`); no event log survives past
-    the run's own temporary directory.
+    Both runs skip the shared cache: it holds only `MAX_CACHED_RUNS` full
+    responses, so caching 2R replication runs would evict the runs users
+    have open. Only the returned summary outlives this call.
     """
     seeded_request = _base_request(request, master_seed=seed)
     holding_request, baseline_request = paired_requests(seeded_request)
-    holding = service.run(holding_request)
-    no_holding = service.run(baseline_request)
+    holding = service.run_without_cache(holding_request)
+    no_holding = service.run_without_cache(baseline_request)
     matched = match_passengers(
         holding.passenger_outcomes, no_holding.passenger_outcomes
     )
@@ -184,35 +182,35 @@ def _replication_summary(
     )
 
 
-def _aggregate(
-    summaries: list[ReplicationSummary], confidence_level: float
+def replication_statistics(
+    mean_differences: Sequence[float | None],
 ) -> ReplicationStatistics:
-    """Section 10: mean, sample standard deviation and CI of `D_bar`."""
-    values = [s.mean_difference_s for s in summaries if s.mean_difference_s is not None]
-    replications = len(summaries)
+    """Section 10: mean, sample standard deviation and 95% CI of `D_bar`.
+
+    Takes each replication's `D_r`; a replication with no matched passenger
+    (`None`) still counts toward `replications` but not toward the estimate.
+    """
+    values = [value for value in mean_differences if value is not None]
+    replications = len(mean_differences)
     if len(values) < 2:
         return ReplicationStatistics(
             replications=replications,
             mean_difference_s=values[0] if values else None,
             sample_std_s=None,
             standard_error_s=None,
-            confidence_level=confidence_level,
+            confidence_level=CONFIDENCE_LEVEL,
             confidence_interval_s=None,
         )
     mean = fmean(values)
-    # pstdev divides by n; the sample standard deviation (section 10) divides
-    # by n - 1, so it is derived from pstdev's population variance.
-    sample_variance = pstdev(values) ** 2 * len(values) / (len(values) - 1)
-    sample_std = math.sqrt(sample_variance)
+    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
     standard_error = sample_std / math.sqrt(len(values))
-    t_crit = _t_critical(len(values) - 1, confidence_level)
-    half_width = t_crit * standard_error
+    half_width = _T_CRITICAL_95[len(values) - 2] * standard_error
     return ReplicationStatistics(
         replications=replications,
         mean_difference_s=mean,
         sample_std_s=sample_std,
         standard_error_s=standard_error,
-        confidence_level=confidence_level,
+        confidence_level=CONFIDENCE_LEVEL,
         confidence_interval_s=(mean - half_width, mean + half_width),
     )
 
@@ -221,8 +219,6 @@ def run_replications(
     service: SimulationRunService,
     request: SimulationRunRequest,
     replications: int,
-    *,
-    confidence_level: float = 0.95,
 ) -> ReplicationComparisonResponse:
     """Run `replications` paired replications and return their summaries.
 
@@ -251,5 +247,7 @@ def run_replications(
         holding_strategy=holding_request.strategy,
         base_seed=base_seed,
         summaries=summaries,
-        statistics=_aggregate(summaries, confidence_level),
+        statistics=replication_statistics(
+            [summary.mean_difference_s for summary in summaries]
+        ),
     )

@@ -27,6 +27,7 @@ from api.simulation_comparison import (
     run_comparison,
 )
 from api.simulation_replication import (
+    MAX_REPLICATIONS,
     ReplicationComparisonResponse,
     run_replications,
 )
@@ -41,12 +42,6 @@ from simulator.engine.runner import RunError
 from simulator.parameter_provenance import load_parameter_provenance
 
 log = logging.getLogger(__name__)
-
-
-# Mirrors the "simulation hours x replications cap" limit from the
-# Security wiki page, so one request cannot spin up an unbounded number
-# of runs.
-MAX_REPLICATIONS = 50
 
 
 class ReplicationRequest(SimulationRunRequest):

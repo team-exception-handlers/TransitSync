@@ -311,6 +311,14 @@ class SimulationRunService:
         future.set_result(response)
         return response
 
+    def run_without_cache(self, request: SimulationRunRequest) -> SimulationRunResponse:
+        """Run once without reading or filling the shared LRU cache (#438).
+
+        For callers that keep only a summary, such as paired replications, so
+        their runs never evict a run a user still has open.
+        """
+        return self._run_uncached(request)
+
     def results(self, run_id: str) -> RunResultsResponse | None:
         """Read completed results and refresh their position in the shared LRU."""
         with self._cache_lock:
