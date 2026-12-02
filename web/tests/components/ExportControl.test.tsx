@@ -3,6 +3,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ExportControl } from "../../src/components/ExportControl";
+import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import type { StationViewData } from "../../src/types/stationView";
+
+const DELAY_ROWS = [
+  { time_s: 0, average_passenger_delay_s: 1.5, passenger_count: 4 },
+  { time_s: 300, average_passenger_delay_s: 2.5, passenger_count: 6 },
+];
+
+/** Stub the download and return the createObjectURL spy holding the file. */
+function stubDownload() {
+  const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:mock-url");
+  vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  return createObjectURL;
+}
 
 /** A fake chart container using the same opt-in convention as a real chart.
  * Each SVG carries its own name, so a test can tell which one was exported. */
@@ -23,6 +38,8 @@ describe("Results view export control (#304)", () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    usePlaybackStore.setState(usePlaybackStore.getInitialState());
   });
 
   it("renders nothing when no chart is on the page", () => {
@@ -90,30 +107,54 @@ describe("Results view export control (#304)", () => {
     expect(screen.queryByRole("button", { name: "Export data (CSV)" })).toBeNull();
   });
 
-  it("exports the chart's underlying data as CSV, with export metadata (#306, #307)", () => {
-    const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:mock-url");
-    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  it("exports the chart's data as CSV with the run's metadata from the results endpoint (#306, #307)", async () => {
+    const createObjectURL = stubDownload();
+    vi.stubEnv("VITE_API_URL", "http://api.test");
+    const results = { run_settings: { parameters: { transfer_volume: 120 } }, seed: 42, replication_count: 1 };
+    const fetchSpy = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(results)));
+    vi.stubGlobal("fetch", fetchSpy);
+    usePlaybackStore.setState({ runStatus: "simulated", data: { run_id: "abc" } as StationViewData });
 
     render(
       <>
-        <FakeChart
-          name="Passenger delay over time"
-          rows={[
-            { time_s: 0, average_passenger_delay_s: 1.5, passenger_count: 4 },
-            { time_s: 300, average_passenger_delay_s: 2.5, passenger_count: 6 },
-          ]}
-        />
+        <FakeChart name="Passenger delay over time" rows={DELAY_ROWS} />
         <ExportControl />
       </>,
     );
-
     fireEvent.click(screen.getByRole("button", { name: "Export data (CSV)" }));
 
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).toHaveBeenCalledWith("http://api.test/simulation/runs/abc/results");
     const [blob] = createObjectURL.mock.calls[0];
     expect(blob.type).toBe("text/csv");
-    expect(screen.getByRole("status").textContent).toContain("Passenger delay over time");
+    expect((await blob.text()).split("\n")).toStrictEqual([
+      "# seed: 42",
+      "# replication_count: 1",
+      '# run_settings.parameters: {"transfer_volume":120}',
+      "time_s,average_passenger_delay_s,passenger_count",
+      "0,1.5,4",
+      "300,2.5,6",
+    ]);
+  });
+
+  it("exports a mock run's CSV without asking the API for metadata", async () => {
+    const createObjectURL = stubDownload();
+    vi.stubEnv("VITE_API_URL", "http://api.test");
+    const fetchSpy = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    render(
+      <>
+        <FakeChart name="Passenger delay over time" rows={DELAY_ROWS} />
+        <ExportControl />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Export data (CSV)" }));
+
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const [blob] = createObjectURL.mock.calls[0];
+    expect((await blob.text()).startsWith("time_s,")).toBe(true);
   });
 
   it("switches which chart is exported when a different one is selected", async () => {

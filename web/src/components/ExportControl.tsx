@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { rowsToCsv, type ExportMetadata } from "../lib/csv";
+import { fetchExportMetadata } from "../lib/simulation-api";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import "./export-control.css";
 
@@ -104,7 +105,10 @@ export function ExportControl() {
     return () => observer.disconnect();
   }, [refresh]);
 
-  const metadata = usePlaybackStore((state) => state.data ?? undefined);
+  // Only a simulated run has results on the API; a mock run exports without metadata
+  const runId = usePlaybackStore((state) =>
+    state.runStatus === "simulated" ? state.data?.run_id : undefined,
+  );
 
   if (charts.length === 0) return null;
 
@@ -118,8 +122,11 @@ export function ExportControl() {
 
   const handleExportCsv = () => {
     if (!entry) return;
-    downloadCsv(entry, metadata);
     setStatus(`Data export started for "${entry.name}"`);
+    const metadata = runId
+      ? fetchExportMetadata(runId).catch(() => undefined)
+      : Promise.resolve(undefined);
+    void metadata.then((found) => downloadCsv(entry, found));
   };
 
   return (

@@ -194,12 +194,6 @@ export interface StationViewData
     extends Omit<MockInterchangeData, "platform_layouts"> {
     run_id?: string;
     platforms: Platform[];
-    // Export metadata (#307): the validated request settings, the scenario's
-    // master seed, and its configured repetition count, read from the run
-    // manifest so chart exports (#306) can show what produced the results.
-    run_settings?: Record<string, unknown>;
-    seed?: number;
-    replication_count?: number;
     passenger_outcomes?: PassengerOutcome[];
     passenger_metrics?: {
         total_affected_passengers: number;
