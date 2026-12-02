@@ -6,6 +6,7 @@ components, so each test checks the exact values handed to the engine
 without running a full simulated hour.
 """
 
+import json
 from datetime import date, time
 from itertools import pairwise
 from pathlib import Path
@@ -43,9 +44,15 @@ def built(monkeypatch):
         component_factory(scenario, StreamManager(scenario.master_seed))
         for name in ("events.jsonl", "decisions.jsonl"):
             (output_dir / name).write_text("", encoding="utf-8")
+        # The API reads the export metadata from the manifest (#307)
+        (output_dir / "manifest.json").write_text(
+            json.dumps({"master_seed": 42, "parameters": {}, "control": {}}),
+            encoding="utf-8",
+        )
         return SimpleNamespace(
             events_path=output_dir / "events.jsonl",
             decisions_path=output_dir / "decisions.jsonl",
+            manifest_path=output_dir / "manifest.json",
         )
 
     monkeypatch.setattr(simulation_run, "_build_components", recording_build)
