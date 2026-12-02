@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ExportControl } from "../../src/components/ExportControl";
 
-/** A fake chart container using the same opt-in convention as a real chart. */
+/** A fake chart container using the same opt-in convention as a real chart.
+ * Each SVG carries its own name, so a test can tell which one was exported. */
 function FakeChart({ name, rows }: Readonly<{ name: string; rows?: readonly Record<string, unknown>[] }>) {
   return (
     <section
@@ -12,7 +13,7 @@ function FakeChart({ name, rows }: Readonly<{ name: string; rows?: readonly Reco
       data-export-chart
       data-export-rows={rows ? JSON.stringify(rows) : undefined}
     >
-      <svg />
+      <svg><title>{name}</title></svg>
     </section>
   );
 }
@@ -21,6 +22,7 @@ describe("Results view export control (#304)", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renders nothing when no chart is on the page", () => {
@@ -114,8 +116,8 @@ describe("Results view export control (#304)", () => {
     expect(screen.getByRole("status").textContent).toContain("Passenger delay over time");
   });
 
-  it("switches which chart is exported when a different one is selected", () => {
-    const createObjectURL = vi.fn(() => "blob:mock-url");
+  it("switches which chart is exported when a different one is selected", async () => {
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:mock-url");
     vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
@@ -132,6 +134,11 @@ describe("Results view export control (#304)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
 
+    // The downloaded file itself, not just the status text, is the second chart
+    const [blob] = createObjectURL.mock.calls[0];
+    const exported = await blob.text();
+    expect(exported).toContain("<title>Replication comparison</title>");
+    expect(exported).not.toContain("Passenger delay over time");
     expect(screen.getByRole("status").textContent).toContain("Replication comparison");
   });
 });
