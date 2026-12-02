@@ -3,10 +3,12 @@
 
 The playback schema mirrors the frontend's station view. Passenger positions
 are points on the selected transfer path; event and run times are seconds.
+The existing response models and adapters exceed 500 lines; this edit only
+changes how audit records are consumed, so it does not split the module.
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
 from typing import Annotated, Literal, cast
 
@@ -312,7 +314,7 @@ def build_station_view_response(
     scenario: Scenario,
     event_records: Sequence[dict[str, object]],
     transfers: TransferComponent,
-    decision_records: Sequence[dict[str, object]] = (),
+    decision_records: Iterable[dict[str, object]] = (),
     *,
     run_id: str,
     export: Mapping[str, object],
@@ -329,6 +331,9 @@ def build_station_view_response(
     platform_by_id = {platform.platform_id: platform for platform in layout.platforms}
     shown_platforms = {connection.from_platform_id, connection.to_platform_id}
     decisions = _decision_records(event_records, shown_platforms)
+    mode_switches, timeline_holds, estimates = _playback_audit(
+        decision_records, decisions, shown_platforms
+    )
     response = SimulationRunResponse(
         **layout.model_dump(),
         run_id=run_id,
@@ -346,20 +351,47 @@ def build_station_view_response(
         ),
         train_events=_train_events(event_records, shown_platforms, platform_by_id),
         decisions=decisions,
-        mode_switches=_mode_switch_records(decision_records, shown_platforms),
-        estimates=_estimate_records(decision_records, decisions),
+        mode_switches=mode_switches,
+        estimates=estimates,
         rules=_rule_records(scenario.operating_rules),
         operating_rules=scenario.operating_rules.to_dict(),
         rule_check=_rule_check(event_records, scenario.operating_rules),
         time_series=_time_series_records(
             event_records,
-            decision_records,
+            timeline_holds,
             float(scenario.duration_s),
             shown_platforms,
         ),
         **export,
     )
     return response
+
+
+def _playback_audit(
+    records: Iterable[dict[str, object]],
+    decisions: Sequence[dict[str, object]],
+    platform_ids: set[str],
+) -> tuple[list[dict[str, object]], list[dict[str, object]], list[dict[str, object]]]:
+    """Sort one pass over the audit into mode switches, holds and estimates.
+
+    Returns ``(mode_switches, holds, estimates)``. Full-network estimate records
+    can dwarf the passenger event log, so each one is cut to the shown decision
+    as soon as it is read and every other estimate is dropped. Mode switches and
+    holds are small and are kept whole; switches keep their stable time sort.
+    """
+    shown = _shown_decision_keys(decisions)
+    switches: list[dict[str, object]] = []
+    holds: list[dict[str, object]] = []
+    estimates: list[dict[str, object]] = []
+    for record in records:
+        kind = record.get("kind")
+        if kind == KIND_MODE_SWITCH:
+            switches.append(record)
+        elif kind == "hold":
+            holds.append(record)
+        elif kind == KIND_ESTIMATES and _decision_key(record) in shown:
+            estimates.append(_cut_estimate(record))
+    return _mode_switch_records(switches, platform_ids), holds, estimates
 
 
 def _rule_check(
@@ -457,7 +489,7 @@ def _mode_switch_records(
 
 
 def _estimate_records(
-    records: Sequence[dict[str, object]], decisions: Sequence[dict[str, object]]
+    records: Iterable[dict[str, object]], decisions: Sequence[dict[str, object]]
 ) -> list[dict[str, object]]:
     """Keep the estimates taken at each shown decision, cut to that decision.
 
@@ -466,31 +498,41 @@ def _estimate_records(
     transfer groups walking to its platform. The held train is at the
     platform, so only its load is kept: its next arrival is outside the view.
     """
-    shown = {
-        (decision["time_s"], decision["train_id"], decision["platform_id"])
-        for decision in decisions
+    shown = _shown_decision_keys(decisions)
+    return [
+        _cut_estimate(record)
+        for record in records
+        if record.get("kind") == KIND_ESTIMATES and _decision_key(record) in shown
+    ]
+
+
+def _decision_key(record: Mapping[str, object]) -> tuple[object, object, object]:
+    """Identify a decision by its time, held train and platform."""
+    return (record.get("time_s"), record.get("train_id"), record.get("platform_id"))
+
+
+def _shown_decision_keys(
+    decisions: Sequence[dict[str, object]],
+) -> set[tuple[object, object, object]]:
+    """The keys of the hold decisions the station view shows."""
+    return {_decision_key(decision) for decision in decisions}
+
+
+def _cut_estimate(record: Mapping[str, object]) -> dict[str, object]:
+    """Keep only the held train and the walking groups from one estimate record."""
+    trains = cast(list[dict[str, object]], record["trains"])
+    return {
+        "time_s": record["time_s"],
+        "train_id": record["train_id"],
+        "station_id": record["station_id"],
+        "platform_id": record["platform_id"],
+        "trains": [
+            {**train, "predicted_arrival_s": {"seen": None, "true": None}}
+            for train in trains
+            if train["train_id"] == record["train_id"]
+        ],
+        "transfers": record["transfers"],
     }
-    kept = []
-    for record in records:
-        key = (record.get("time_s"), record.get("train_id"), record.get("platform_id"))
-        if record.get("kind") != KIND_ESTIMATES or key not in shown:
-            continue
-        trains = cast(list[dict[str, object]], record["trains"])
-        kept.append(
-            {
-                "time_s": record["time_s"],
-                "train_id": record["train_id"],
-                "station_id": record["station_id"],
-                "platform_id": record["platform_id"],
-                "trains": [
-                    {**train, "predicted_arrival_s": {"seen": None, "true": None}}
-                    for train in trains
-                    if train["train_id"] == record["train_id"]
-                ],
-                "transfers": record["transfers"],
-            }
-        )
-    return kept
 
 
 def _rule_records(rules: OperatingRulesConfig) -> list[dict[str, str]]:
