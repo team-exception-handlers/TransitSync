@@ -11,12 +11,15 @@ const DELAY_ROWS = [
   { time_s: 300, average_passenger_delay_s: 2.5, passenger_count: 6 },
 ];
 
-/** Stub the download and return the createObjectURL spy holding the file. */
+/** Stub the download; returns the createObjectURL spy and the file names saved. */
 function stubDownload() {
   const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:mock-url");
   vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  return createObjectURL;
+  const names: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  return { createObjectURL, names };
 }
 
 /** A fake chart container using the same opt-in convention as a real chart.
@@ -108,7 +111,7 @@ describe("Results view export control (#304)", () => {
   });
 
   it("exports the chart's data as CSV with the run's metadata from the results endpoint (#306, #307)", async () => {
-    const createObjectURL = stubDownload();
+    const { createObjectURL, names } = stubDownload();
     vi.stubEnv("VITE_API_URL", "http://api.test");
     const results = { run_settings: { parameters: { transfer_volume: 120 } }, seed: 42, replication_count: 1 };
     const fetchSpy = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(results)));
@@ -125,12 +128,14 @@ describe("Results view export control (#304)", () => {
 
     await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
     expect(fetchSpy).toHaveBeenCalledWith("http://api.test/simulation/runs/abc/results");
+    expect(names).toStrictEqual(["passenger-delay-over-time-export.csv"]);
     const [blob] = createObjectURL.mock.calls[0];
     expect(blob.type).toBe("text/csv");
     expect((await blob.text()).split("\n")).toStrictEqual([
-      "# seed: 42",
-      "# replication_count: 1",
-      '# run_settings.parameters: {"transfer_volume":120}',
+      "# seed,42",
+      "# replication_count,1",
+      '# run_settings.parameters,"{""transfer_volume"":120}"',
+      "",
       "time_s,average_passenger_delay_s,passenger_count",
       "0,1.5,4",
       "300,2.5,6",
@@ -138,7 +143,7 @@ describe("Results view export control (#304)", () => {
   });
 
   it("exports a mock run's CSV without asking the API for metadata", async () => {
-    const createObjectURL = stubDownload();
+    const { createObjectURL } = stubDownload();
     vi.stubEnv("VITE_API_URL", "http://api.test");
     const fetchSpy = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchSpy);
@@ -155,6 +160,25 @@ describe("Results view export control (#304)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     const [blob] = createObjectURL.mock.calls[0];
     expect((await blob.text()).startsWith("time_s,")).toBe(true);
+  });
+
+  it("exports the rows the chart has when clicked, not the ones it had when found", async () => {
+    const { createObjectURL } = stubDownload();
+    render(
+      <>
+        <FakeChart name="Passenger delay over time" rows={DELAY_ROWS} />
+        <ExportControl />
+      </>,
+    );
+    // A rerun with the same bucket count only updates the attribute; no node is added
+    const chart = screen.getByRole("region", { name: "Passenger delay over time" });
+    chart.dataset.exportRows = JSON.stringify([{ time_s: 0, average_passenger_delay_s: 9, passenger_count: 1 }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Export data (CSV)" }));
+
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    const [blob] = createObjectURL.mock.calls[0];
+    expect(await blob.text()).toBe("time_s,average_passenger_delay_s,passenger_count\n0,9,1");
   });
 
   it("switches which chart is exported when a different one is selected", async () => {

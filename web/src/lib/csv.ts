@@ -19,20 +19,24 @@ export interface ExportMetadata {
   readonly replication_count?: number;
 }
 
-/** Leading "# key: value" comment lines describing what produced the run. */
+/**
+ * Leading "# key,value" rows describing what produced the run, then a blank
+ * line. Each is a quoted CSV row, so a nested setting stays two cells in a
+ * spreadsheet, and tools that skip "#" lines (pandas comment="#") still can.
+ */
 function metadataLines(metadata: ExportMetadata | undefined): string[] {
   if (!metadata) return [];
   const lines: string[] = [];
-  if (metadata.seed !== undefined) lines.push(`# seed: ${metadata.seed}`);
+  if (metadata.seed !== undefined) lines.push(csvRow(["# seed", metadata.seed]));
   if (metadata.replication_count !== undefined) {
-    lines.push(`# replication_count: ${metadata.replication_count}`);
+    lines.push(csvRow(["# replication_count", metadata.replication_count]));
   }
   if (metadata.run_settings) {
     for (const [key, value] of Object.entries(metadata.run_settings)) {
-      lines.push(`# run_settings.${key}: ${JSON.stringify(value)}`);
+      lines.push(csvRow([`# run_settings.${key}`, JSON.stringify(value)]));
     }
   }
-  return lines;
+  return lines.length > 0 ? [...lines, ""] : lines;
 }
 
 /**

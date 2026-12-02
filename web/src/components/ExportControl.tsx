@@ -77,8 +77,10 @@ function downloadChart(entry: ChartEntry): void {
  * comment rows.
  */
 function downloadCsv(entry: ChartEntry, metadata: ExportMetadata | undefined): void {
-  if (!entry.rows) return;
-  const csv = rowsToCsv(entry.rows, metadata);
+  // Read at click time: a rerun can change the rows without re-adding the chart
+  const rows = readExportRows(entry.element);
+  if (!rows) return;
+  const csv = rowsToCsv(rows, metadata);
   triggerDownload(new Blob([csv], { type: "text/csv" }), `${safeFileName(entry.name)}-export.csv`);
 }
 
