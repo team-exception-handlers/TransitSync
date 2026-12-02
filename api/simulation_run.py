@@ -207,8 +207,13 @@ class SimulationRunRequest(BaseModel):
 
     @property
     def run_id(self) -> str:
-        """Identify this settings combination in the application's run cache."""
-        return sha256(self.model_dump_json().encode("utf-8")).hexdigest()
+        """Identify this settings combination in the application's run cache.
+
+        An unset master_seed is left out, so a request without one keeps the
+        run ID it had before the field existed (#438, the #412 references).
+        """
+        unset = {"master_seed"} if self.master_seed is None else None
+        return sha256(self.model_dump_json(exclude=unset).encode("utf-8")).hexdigest()
 
     @model_validator(mode="after")
     def validate_run_settings(self) -> SimulationRunRequest:
