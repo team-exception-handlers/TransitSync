@@ -6,6 +6,7 @@ import {
   formatElapsedTime,
   holdEventMarkers,
   holdsForDelayBucket,
+  timeAxisTicks,
 } from "../../src/lib/delaySeries";
 
 describe("delayChartPoints", () => {
@@ -55,5 +56,31 @@ describe("holdsForDelayBucket", () => {
 
     expect(holdsForDelayBucket(holds, 300, 600).map((event) => event.train_id))
       .toStrictEqual(["T1", "T2"]);
+  });
+});
+
+describe("timeAxisTicks", () => {
+  it("puts one label on every 5-minute edge of a short run", () => {
+    // 900 s = 3 buckets; 3 / 6 rounds up to 1 bucket (300 s) per label
+    expect(timeAxisTicks(0, 900, 300)).toStrictEqual([0, 300, 600, 900]);
+  });
+
+  it("widens the step on a long run so there are at most 6 gaps", () => {
+    // 3600 s = 12 buckets; 12 / 6 = 2 buckets (600 s) per label, 6 gaps
+    expect(timeAxisTicks(0, 3600, 300)).toStrictEqual([0, 600, 1200, 1800, 2400, 3000, 3600]);
+    // 6000 s = 20 buckets; 20 / 6 = 3.33 rounds up to 4 (1200 s); 3 would need 7 gaps
+    expect(timeAxisTicks(0, 6000, 300)).toStrictEqual([0, 1200, 2400, 3600, 4800, 6000]);
+  });
+
+  it("starts at the run start and leaves a run end between steps unlabelled", () => {
+    // 100 s to 800 s: 700 s span, 300 s steps -> 100, 400, 700; 800 is not a whole step
+    expect(timeAxisTicks(100, 800, 300)).toStrictEqual([100, 400, 700]);
+  });
+
+  it("gives only the start for an empty span or a bucket that is not positive", () => {
+    // A zero step would make the label count divide by zero
+    for (const [start_s, end_s, bucket_s] of [[0, 0, 300], [600, 0, 300], [0, 900, 0], [0, 900, Number.NaN]]) {
+      expect(timeAxisTicks(start_s, end_s, bucket_s)).toStrictEqual([start_s]);
+    }
   });
 });
