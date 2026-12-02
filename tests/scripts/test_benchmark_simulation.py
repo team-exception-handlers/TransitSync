@@ -5,6 +5,7 @@ The CLI checks its output root, and direct Python callers must retain that
 boundary too. These tests exercise failures and record inputs with a fake runner.
 """
 
+import json
 from dataclasses import replace
 from datetime import time
 from types import SimpleNamespace
@@ -48,7 +49,16 @@ def recorded_scenario(monkeypatch):
         decisions = output_dir / "decisions.jsonl"
         events.write_text("", encoding="utf-8")
         decisions.write_text("", encoding="utf-8")
-        return SimpleNamespace(events_path=events, decisions_path=decisions)
+        # The API reads the export metadata from the manifest (#307)
+        (output_dir / "manifest.json").write_text(
+            json.dumps({"master_seed": 42, "parameters": {}, "control": {}}),
+            encoding="utf-8",
+        )
+        return SimpleNamespace(
+            events_path=events,
+            decisions_path=decisions,
+            manifest_path=output_dir / "manifest.json",
+        )
 
     monkeypatch.setattr(service, "_load_scenario", load)
     monkeypatch.setattr(benchmark.simulation_run, "run_scenario", run)

@@ -9,6 +9,7 @@ trains ran empty, so holding looked free; and metro trips had no later stop,
 so transfer passengers could never board.
 """
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -106,7 +107,16 @@ def test_every_strategy_observes_the_incoming_transfer_groups(monkeypatch, strat
         decisions_path = output_dir / "decisions.jsonl"
         events_path.write_text("", encoding="utf-8")
         decisions_path.write_text("", encoding="utf-8")
-        return SimpleNamespace(events_path=events_path, decisions_path=decisions_path)
+        # The API reads the export metadata from the manifest (#307)
+        (output_dir / "manifest.json").write_text(
+            json.dumps({"master_seed": 42, "parameters": {}, "control": {}}),
+            encoding="utf-8",
+        )
+        return SimpleNamespace(
+            events_path=events_path,
+            decisions_path=decisions_path,
+            manifest_path=output_dir / "manifest.json",
+        )
 
     monkeypatch.setattr(simulation_run, "ObservationBuilder", RecordingBuilder)
     monkeypatch.setattr(simulation_run, "run_scenario", fake_run_scenario)
