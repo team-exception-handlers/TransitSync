@@ -458,3 +458,77 @@ def test_schedule_feeds_link_to_their_data_with_the_licence_credit(
     assert entry["source_link"] == link
     assert agency in entry["source_name"]
     assert "CC BY 4.0" in entry["source_name"]
+
+
+# Written out by hand instead of read from config/parameter_provenance.json,
+# so a key dropped or renamed in the config fails here rather than being
+# compared with itself (#318).
+EXPECTED_PARAMETER_KEYS = {
+    "rem_schedule",
+    "stm_schedule",
+    "strategy",
+    "max_hold_time",
+    "min_safe_gap",
+    "error_magnitude",
+    "disruption_enabled",
+    "irregularity_threshold",
+    "base_dwell_s",
+    "boarding_s_per_passenger",
+    "alighting_s_per_passenger",
+    "crowding_strength",
+    "crowding_exponent",
+    "DEFAULT_W_WAIT",
+    "w_onboard",
+    "kappa",
+    "network_node_coordinates",
+    "transfer_volume",
+    "train_headway_s",
+    "TRAIN_CAPACITY",
+    "walking_mean_s",
+    "WALKING_MIN_S",
+    "CORRIDOR_CAPACITY_PER_MINUTE",
+    "MAX_CACHED_RUNS",
+    "MIN_STOP_DWELL_S",
+    "onboard_load",
+    "UNAFFECTED_THRESHOLD_S",
+}
+
+
+def test_parameters_returns_exactly_the_expected_keys(client: TestClient) -> None:
+    """US-7.2 (#318): every parameter the app labels has a source entry.
+
+    Fails if a key is dropped, renamed or added without updating this list.
+    """
+    response = client.get("/parameters")
+
+    assert response.status_code == 200
+    assert set(response.json()) == EXPECTED_PARAMETER_KEYS
+
+
+@pytest.mark.parametrize(
+    ("key", "classification", "source_name"),
+    [
+        ("max_hold_time", "estimated", "TransitSync Operational Thresholds"),
+        ("kappa", "published", "Caltrans GTFS-RT Reliable Accuracy Band"),
+        ("strategy", "assumed", "TransitSync Control Strategy Registry"),
+        (
+            "transfer_volume",
+            "assumed",
+            "Swept transfer group size M (Mathematical Foundations, section 2)",
+        ),
+    ],
+)
+def test_parameters_pair_each_key_with_its_source(
+    client: TestClient, key: str, classification: str, source_name: str
+) -> None:
+    """A sample of key to source pairs, one per classification the config uses.
+
+    Catches a parameter paired with the wrong source or confidence label.
+    """
+    response = client.get("/parameters")
+
+    assert response.status_code == 200
+    entry = response.json()[key]
+    assert entry["classification"] == classification
+    assert entry["source_name"] == source_name
+    assert entry["source_link"] == ""

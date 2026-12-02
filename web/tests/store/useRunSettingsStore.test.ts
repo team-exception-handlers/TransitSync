@@ -26,6 +26,7 @@ describe("useRunSettingsStore", () => {
       disruption_preset: "none",
       disruption_time_s: 120,
       disruption_magnitude: 60,
+      master_seed: null,
     });
   });
 
