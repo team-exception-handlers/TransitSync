@@ -1,0 +1,73 @@
+// AI contribution: 50% or more AI-generated
+/** Check numeric chart geometry and visible edge-case explanations. */
+import { afterEach, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { ConnectionHistogram } from "../../src/components/connection-histogram";
+import type { ConnectionDistribution } from "../../src/store/use-connection-distribution-store";
+
+afterEach(cleanup);
+
+/** Two observations occupy the first interval; all other bins remain visible. */
+function distribution(): ConnectionDistribution {
+  return {
+    bins: Array.from({ length: 20 }, (_, index) => ({
+      lower_s: index * 30, upper_s: (index + 1) * 30,
+      count: index === 0 ? 2 : 0,
+    })),
+    observed_count: 2, incomplete_count: 1, overflow_count: 0,
+    median_s: 15, p95_s: 25,
+  };
+}
+
+it("renders the full range with numeric axes and passenger counts", () => {
+  const { container } = render(<ConnectionHistogram data={distribution()} />);
+  const bars = container.querySelectorAll("rect");
+  expect(bars).toHaveLength(20);
+  expect(bars[0].getAttribute("x")).toBe("60");
+  expect(bars[0].getAttribute("width")).toBe("27");
+  expect(bars[0].getAttribute("height")).toBe("180");
+  expect(bars[19].getAttribute("x")).toBe("573");
+  expect(screen.getByText("Passengers")).toBeDefined();
+  expect(screen.getByText("Connection time (minutes)")).toBeDefined();
+});
+
+it("positions fractional percentiles independently of their bins", () => {
+  const data = { ...distribution(), median_s: 170.5, p95_s: 600 };
+  const { container } = render(<ConnectionHistogram data={data} />);
+  const median = container.querySelector('[data-percentile="Median (P50)"]');
+  const p95 = container.querySelector('[data-percentile="P95"]');
+  // Plot starts at 60 and spans 540 pixels over 600 seconds.
+  expect(Number(median?.getAttribute("x1"))).toBeCloseTo(213.45, 8);
+  expect(p95?.getAttribute("x1")).toBe("600");
+  expect(screen.getByText("Median (P50): 2 min 51 s")).toBeDefined();
+  expect(screen.getByText("P95: 10 min 0 s")).toBeDefined();
+});
+
+it("keeps coincident percentile labels on separate rows", () => {
+  const data = { ...distribution(), median_s: 15, p95_s: 15 };
+  render(<ConnectionHistogram data={data} />);
+  expect(screen.getByText("Median (P50)").getAttribute("y")).toBe("32");
+  expect(screen.getByText("P95").getAttribute("y")).toBe("47");
+});
+
+it("reports overflow without drawing a false endpoint marker", () => {
+  const data = { ...distribution(), p95_s: 660, overflow_count: 1 };
+  const { container } = render(<ConnectionHistogram data={data} />);
+  expect(container.querySelector('[data-percentile="P95"]')).toBeNull();
+  expect(screen.getByText("P95: 11 min 0 s (outside 0–10 min range)")).toBeDefined();
+  expect(screen.getByText("Over 10 min: 1 passengers")).toBeDefined();
+  expect(screen.getByText(/Incomplete transfers: 1/)).toBeDefined();
+});
+
+it("shows an empty full-range chart with unavailable percentiles", () => {
+  const data = distribution();
+  data.bins = data.bins.map((bin) => ({ ...bin, count: 0 }));
+  data.observed_count = 0;
+  data.median_s = null;
+  data.p95_s = null;
+  const { container } = render(<ConnectionHistogram data={data} />);
+  expect(container.querySelectorAll("rect")).toHaveLength(20);
+  expect(container.querySelectorAll("[data-percentile]")).toHaveLength(0);
+  expect(screen.getByText("No completed transfers.")).toBeDefined();
+  expect(screen.getByText("Median (P50): —")).toBeDefined();
+});
