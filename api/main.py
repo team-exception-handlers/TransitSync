@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from api.connection_data import (
     ConnectionDataResponse,
@@ -27,6 +27,8 @@ from api.simulation_comparison import (
     run_comparison,
 )
 from api.simulation_replication import (
+    CONFIDENCE_LEVELS,
+    DEFAULT_CONFIDENCE_LEVEL,
     MAX_REPLICATIONS,
     ReplicationComparisonResponse,
     run_replications,
@@ -51,8 +53,16 @@ class ReplicationRequest(SimulationRunRequest):
 
     replications: int = Field(ge=1, le=MAX_REPLICATIONS)
     # Section 10's two-sided confidence level for the paired-difference
-    # interval; defaults to run_replications' own default (95%) when unset.
-    confidence_level: float = Field(default=0.95, gt=0, lt=1)
+    # interval. Only levels with an exact t table are accepted (#279).
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL
+
+    @field_validator("confidence_level")
+    @classmethod
+    def validate_confidence_level(cls, value: float) -> float:
+        """Reject a level the t tables do not cover, naming the allowed ones."""
+        if value not in CONFIDENCE_LEVELS:
+            raise ValueError(f"must be one of {CONFIDENCE_LEVELS}")
+        return value
 
 
 class HealthResponse(BaseModel):
