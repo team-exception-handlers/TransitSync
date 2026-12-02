@@ -16,8 +16,10 @@ import { usePlaybackStore } from "../../src/store/usePlaybackStore";
 import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
 import { useViewStore } from "../../src/store/useViewStore";
 import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/stationView";
+import { SizedResizeObserver } from "../fixtures/sizedResizeObserver";
 
 const HOLDING_TITLE = "With holding · Connection protection";
+const CHART_TITLE = "Transfer delay: holding vs no holding";
 
 /** A time series with one 30 s hold starting at `holdAt`, or none. */
 function timeSeries(holdAt: number | null): TimeSeriesData {
@@ -98,6 +100,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("CompareView", () => {
@@ -211,6 +214,7 @@ describe("CompareView", () => {
     expect(screen.queryByRole("region", { name: "No holding" })).toBeNull();
     expect(screen.queryByRole("region", { name: HOLDING_TITLE })).toBeNull();
     expect(screen.queryByText(/Same starting conditions/)).toBeNull();
+    expect(screen.queryByRole("region", { name: CHART_TITLE })).toBeNull();
   });
 
   it("follows a passenger clicked in one panel in both panels as playback runs (#238, #239)", async () => {
@@ -259,6 +263,36 @@ describe("CompareView", () => {
     expect(journeyIn("No holding", "Where now")).toBe("Walking the transfer corridor");
     expect(journeyIn(HOLDING_TITLE, "Where now")).toBe("Not in this run");
     expect(journeyIn(HOLDING_TITLE, "Connection outcome")).toBe("Not in this run");
+  });
+
+  it("shows the delay chart for the strategy that ran, under the split summary (#275)", async () => {
+    await openCompare();
+
+    const chart = screen.getByRole("region", { name: CHART_TITLE });
+    const legend = within(chart).getAllByRole("listitem").map((item) => item.textContent);
+    expect(legend).toStrictEqual(["No holding", "Holding (Connection protection)"]);
+    // The summary has no role or label of its own, and its class is shared, so find it by its text
+    const summary = screen.getByText(/not compared yet/);
+    const playback = screen.getByRole("region", { name: "Shared playback" });
+    expect(summary.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chart.compareDocumentPosition(playback) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("plots each run's own passenger delays on its own line (#275)", async () => {
+    // Report a size so Recharts draws; nothing here clicks the canvases
+    vi.stubGlobal("ResizeObserver", SizedResizeObserver);
+    // 360 s run = buckets [0, 300) and [300, 360]. No holding has a delay in both,
+    // holding only in the first, so a swapped pair would draw the dots the other way
+    const withDelay = (passenger_id: string, alighting_s: number, delay_s: number): PassengerOutcome =>
+      ({ ...leaves(passenger_id, 100), alighting_s, delay_s });
+    const holding = { ...HOLDING_RUN, passenger_outcomes: [withDelay("a", 10, 0)] };
+    const noHolding = { ...NO_HOLDING_RUN, passenger_outcomes: [withDelay("a", 10, 200), withDelay("b", 310, 60)] };
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({ ...PAIR, holding, noHolding })));
+
+    const chart = screen.getByRole("region", { name: CHART_TITLE });
+    const dots = Array.from(chart.querySelectorAll(".recharts-line-dots"))
+      .map((group) => group.querySelectorAll(".recharts-line-dot").length);
+    expect(dots).toStrictEqual([2, 1]);
   });
 
   it("reports a failed load as an alert", async () => {

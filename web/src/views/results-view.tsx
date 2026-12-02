@@ -8,6 +8,7 @@ import { ConnectionHistogram } from "../components/connection-histogram";
 import { useConnectionDistributionStore } from "../store/use-connection-distribution-store";
 
 import { DelayChart } from "../components/DelayChart";
+import { ExportControl } from "../components/ExportControl";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 
 /**
@@ -33,7 +34,10 @@ export function ResultsView() {
     <>
       <h1 className="view-title">Results</h1>
       {hasTimeSeries ? (
-        <DelayChart />
+        <>
+          <ExportControl />
+          <DelayChart />
+        </>
       ) : (
         <p className="panel view-message">
           Results appear here once a simulation run is loaded. Run a scenario

@@ -5,6 +5,7 @@ Tests use the committed schedules and station layouts; no external service is
 required to execute a complete one-hour simulation.
 """
 
+import json
 import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -174,6 +175,9 @@ def test_run_service_shares_duplicate_work_without_serializing_other_settings(
         schema_version=1,
         start_clock_s=0,
         duration_s=3600,
+        run_settings={},
+        seed=0,
+        replication_count=1,
         passenger_tracks=[],
         train_events=[],
         decisions=[],
@@ -342,7 +346,15 @@ def test_every_registered_strategy_builds_through_the_api(
         # The real RunResult always has a decision log; the API reads it (#60).
         decisions_path = output_dir / "decisions.jsonl"
         decisions_path.write_text("", encoding="utf-8")
-        return SimpleNamespace(events_path=events_path, decisions_path=decisions_path)
+        # The API also reads the export metadata from the manifest (#307)
+        manifest_path = output_dir / "manifest.json"
+        manifest = {"master_seed": 42, "parameters": {}, "control": {}}
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        return SimpleNamespace(
+            events_path=events_path,
+            decisions_path=decisions_path,
+            manifest_path=manifest_path,
+        )
 
     monkeypatch.setattr(simulation_run, "run_scenario", fake_run_scenario)
     client = TestClient(create_app())
