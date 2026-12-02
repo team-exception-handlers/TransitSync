@@ -181,6 +181,12 @@ class SimulationRunRequest(BaseModel):
         default=None, ge=0, allow_inf_nan=False, strict=True
     )
 
+    # Overrides the committed scenario's seed (US-6.2, #438), so paired
+    # replications can each use a different, independently-seeded random
+    # scenario while holding and no-holding still share one. None keeps
+    # the scenario's own seed, as every other optional field does.
+    master_seed: int | None = Field(default=None, ge=0, strict=True)
+
     @model_validator(mode="before")
     @classmethod
     def apply_disruption_defaults(cls, values: object) -> object:
@@ -201,8 +207,13 @@ class SimulationRunRequest(BaseModel):
 
     @property
     def run_id(self) -> str:
-        """Identify this settings combination in the application's run cache."""
-        return sha256(self.model_dump_json().encode("utf-8")).hexdigest()
+        """Identify this settings combination in the application's run cache.
+
+        An unset master_seed is left out, so a request without one keeps the
+        run ID it had before the field existed (#438, the #412 references).
+        """
+        unset = {"master_seed"} if self.master_seed is None else None
+        return sha256(self.model_dump_json(exclude=unset).encode("utf-8")).hexdigest()
 
     @model_validator(mode="after")
     def validate_run_settings(self) -> SimulationRunRequest:
@@ -308,12 +319,20 @@ class SimulationRunService:
             raise
 
         with self._cache_lock:
-            self._cache[cache_key] = response.model_dump(mode="json")
+            self._cache[cache_key] = response.cache_record()
             if len(self._cache) > MAX_CACHED_RUNS:
                 self._cache.popitem(last=False)
             self._in_flight.pop(cache_key, None)
         future.set_result(response)
         return response
+
+    def run_without_cache(self, request: SimulationRunRequest) -> SimulationRunResponse:
+        """Run once without reading or filling the shared LRU cache (#438).
+
+        For callers that keep only a summary, such as paired replications, so
+        their runs never evict a run a user still has open.
+        """
+        return self._run_uncached(request)
 
     def results(self, run_id: str) -> RunResultsResponse | None:
         """Read completed results and refresh their position in the shared LRU."""
@@ -367,6 +386,7 @@ class SimulationRunService:
             result = run_scenario(
                 scenario, StreamManager, build_components, Path(folder)
             )
+            export = _export_metadata(result.manifest_path)
             event_records = _read_json_lines(result.events_path)
             # The audit log carries adaptive mode switches for the timeline (#60).
             decision_records = _decision_playback(
@@ -383,6 +403,7 @@ class SimulationRunService:
                 run_state["transfers"],
                 decision_records,
                 run_id=request.run_id,
+                export=export,
             )
 
     def starting_conditions(self, connection_id: str) -> Scenario:
@@ -483,6 +504,11 @@ class SimulationRunService:
             control=control,
             operating_rules=replace(scenario.operating_rules, max_hold_time=max_hold_s),
             parameters=parameters,
+            master_seed=(
+                scenario.master_seed
+                if request.master_seed is None
+                else request.master_seed
+            ),
         )
 
 
@@ -844,6 +870,24 @@ def _build_trains(
             float(scenario.duration_s),
         )
     return _uneven_green_dispatch(trains, scenario, request, streams)
+
+
+def _export_metadata(manifest_path: Path) -> dict[str, object]:
+    """Read the export metadata (#307) from the run manifest (Task 1.1.7).
+
+    The settings are the resolved ``parameters`` and ``control`` the run used,
+    so a value left at its default shows the number that produced the chart.
+    The API runs a scenario once, whatever ``repetitions`` the file sets.
+    """
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    return {
+        "run_settings": {
+            "parameters": manifest["parameters"],
+            "control": manifest["control"],
+        },
+        "seed": manifest["master_seed"],
+        "replication_count": 1,
+    }
 
 
 def _onward_station_id(platform_id: str) -> str:

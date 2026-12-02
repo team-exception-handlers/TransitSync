@@ -15,6 +15,9 @@
  * so they are read from the container and drawn as text above and below it.
  */
 import { useCallback, useEffect, useState } from "react";
+import { rowsToCsv, type ExportMetadata } from "../lib/csv";
+import { fetchExportMetadata } from "../lib/simulation-api";
+import { usePlaybackStore } from "../store/usePlaybackStore";
 import "./export-control.css";
 
 const CHART_SELECTOR = "[data-export-chart]";
@@ -29,13 +32,47 @@ const TEXT_COLOR = "#1f2933";
 interface ChartEntry {
   readonly name: string;
   readonly element: HTMLElement;
+  /** Underlying data rows (#306), opted into via `data-export-rows` JSON; absent means no CSV. */
+  readonly rows: readonly Record<string, unknown>[] | undefined;
+}
+
+/** Parse a chart container's opt-in `data-export-rows` JSON, if present and valid. */
+function readExportRows(element: HTMLElement): Record<string, unknown>[] | undefined {
+  const raw = element.dataset.exportRows;
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as Record<string, unknown>[]) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Read every exportable chart container present in the document right now. */
 function discoverCharts(root: ParentNode): ChartEntry[] {
   return Array.from(root.querySelectorAll<HTMLElement>(CHART_SELECTOR))
-    .map((element) => ({ element, name: element.getAttribute("aria-label") ?? "" }))
-    .filter((entry): entry is ChartEntry => entry.name.length > 0);
+    .map((element) => ({
+      element,
+      name: element.getAttribute("aria-label") ?? "",
+      rows: readExportRows(element),
+    }))
+    .filter((entry) => entry.name.length > 0);
+}
+
+/** A chart's safe file-name stem, shared by every export format for this control. */
+function safeFileName(name: string): string {
+  return name.replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-+|-+$/g, "") || "chart";
+}
+
+function triggerDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 /** Inline every element's computed style onto itself, recursively, in place. */
@@ -162,8 +199,6 @@ async function svgToPngBlob(svg: SVGSVGElement, labels: ChartLabels): Promise<Bl
 /** Serialize a chart container to a downloadable file in the chosen format. */
 async function downloadChart(entry: ChartEntry, format: ExportFormat): Promise<void> {
   const svg = entry.element.querySelector("svg");
-  const safeName = entry.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-+|-+$/g, "") || "chart";
-
   // A container without an <svg> still exports its text rather than nothing
   let blob: Blob;
   let extension: string;
@@ -177,16 +212,20 @@ async function downloadChart(entry: ChartEntry, format: ExportFormat): Promise<v
     blob = new Blob([entry.element.textContent ?? ""], { type: "text/plain" });
     extension = "txt";
   }
+  triggerDownload(blob, `${safeFileName(entry.name)}-export.${extension}`);
+}
 
-  // A temporary link with `download` set is how a page saves a file it made
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${safeName}-export.${extension}`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+/**
+ * Download a chart's underlying data as CSV (#306), with the run's export
+ * metadata (run settings, seed, replication count) added by #307 as leading
+ * comment rows.
+ */
+function downloadCsv(entry: ChartEntry, metadata: ExportMetadata | undefined): void {
+  // Read at click time: a rerun can change the rows without re-adding the chart
+  const rows = readExportRows(entry.element);
+  if (!rows) return;
+  const csv = rowsToCsv(rows, metadata);
+  triggerDownload(new Blob([csv], { type: "text/csv" }), `${safeFileName(entry.name)}-export.csv`);
 }
 
 /** List every results chart by its container's name and export the chosen one. */
@@ -213,15 +252,30 @@ export function ExportControl() {
     return () => observer.disconnect();
   }, [refresh]);
 
+  // Only a simulated run has results on the API; a mock run exports without metadata
+  const runId = usePlaybackStore((state) =>
+    state.runStatus === "simulated" ? state.data?.run_id : undefined,
+  );
+
   if (charts.length === 0) return null;
+
+  const entry = charts.find((chart) => chart.name === selected);
 
   // Rasterizing is async, so the status only says "started" once the file is saved
   const handleExport = () => {
-    const entry = charts.find((chart) => chart.name === selected);
     if (!entry) return;
     downloadChart(entry, format)
       .then(() => setStatus(`Export started for "${entry.name}"`))
       .catch(() => setStatus(`Export failed for "${entry.name}"`));
+  };
+
+  const handleExportCsv = () => {
+    if (!entry) return;
+    setStatus(`Data export started for "${entry.name}"`);
+    const metadata = runId
+      ? fetchExportMetadata(runId).catch(() => undefined)
+      : Promise.resolve(undefined);
+    void metadata.then((found) => downloadCsv(entry, found));
   };
 
   return (
@@ -246,6 +300,9 @@ export function ExportControl() {
         <option value="svg">SVG</option>
       </select>
       <button type="button" onClick={handleExport}>Export</button>
+      {entry?.rows && (
+        <button type="button" onClick={handleExportCsv}>Export data (CSV)</button>
+      )}
       <span role="status" className="export-control-status">{status}</span>
     </div>
   );

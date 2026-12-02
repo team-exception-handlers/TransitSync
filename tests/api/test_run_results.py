@@ -69,6 +69,41 @@ def test_evicted_run_results_return_404(monkeypatch):
     assert client.get(f"/simulation/runs/{second['run_id']}/results").status_code == 200
 
 
+def test_results_include_export_metadata_from_the_manifest():
+    """Results carry the resolved settings, the seed and one replication (#307).
+
+    transfer_volume is sent and must come back; walking_mean_s is left out and
+    must show the scenario's value, not the request's missing one.
+    """
+    client = TestClient(create_app())
+    response = client.post(
+        "/simulation/run",
+        json={
+            "connection_id": "mcgill-rem-green",
+            "strategy": "no_control",
+            "transfer_volume": 120,
+        },
+    )
+    assert response.status_code == 200
+    # The run body itself stays as the #412 references captured it
+    assert {"run_settings", "seed", "replication_count"}.isdisjoint(response.json())
+    scenario = SimulationRunService(load_station_layouts()).starting_conditions(
+        "mcgill-rem-green"
+    )
+
+    results = client.get(f"/simulation/runs/{response.json()['run_id']}/results")
+
+    assert results.status_code == 200
+    payload = results.json()
+    assert payload["run_settings"]["parameters"]["transfer_volume"] == 120
+    assert payload["run_settings"]["parameters"]["walking_mean_s"] == (
+        scenario.parameters.walking_mean_s
+    )
+    assert payload["run_settings"]["control"]["strategy"] == "no_control"
+    assert payload["seed"] == scenario.master_seed
+    assert payload["replication_count"] == 1
+
+
 def test_results_reject_unknown_and_malformed_ids():
     client = TestClient(create_app())
     assert client.get("/simulation/runs/invalid/results").status_code == 422
