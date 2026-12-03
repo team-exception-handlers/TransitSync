@@ -13,10 +13,7 @@ from simulator.trains.spacing import perturb_dispatch_times
 from simulator.trains.suspension import LineSuspension
 from simulator.trains.train import ScheduledStop
 from simulator.trains.train_component import TrainComponent
-from simulator.trains.train_generator import (
-    generate_from_headway,
-    generate_from_schedule,
-)
+from tests.simulator.trains.headway_trains import headway_trains
 
 
 def stream(seed=42):
@@ -73,15 +70,15 @@ def test_nonzero_irregularity_requires_explicit_seeded_stream():
         perturb_dispatch_times([0, 100], 0.2)
 
 
-def test_both_generators_apply_irregularity_and_preserve_route_durations():
+def test_irregular_dispatch_is_seeded_and_preserves_route_durations():
     route = (ScheduledStop("A", "P", 0, 0), ScheduledStop("B", "Q", 100, 120))
-    scheduled = generate_from_schedule(
-        [0, 300, 600], route, 10, "green", irregularity_level=0.3, rng=stream()
-    )
-    headway = generate_from_headway(
+    scheduled = headway_trains(
         0, 600, 300, route, 10, "green", irregularity_level=0.3, rng=stream()
     )
-    assert scheduled == headway
+    again = headway_trains(
+        0, 600, 300, route, 10, "green", irregularity_level=0.3, rng=stream()
+    )
+    assert scheduled == again
     assert [t.schedule[0].departure_s for t in scheduled] != [0, 300, 600]
     assert all(t.line_id == "green" for t in scheduled)
     assert all(
@@ -92,7 +89,7 @@ def test_both_generators_apply_irregularity_and_preserve_route_durations():
 
 @given(level=st.floats(min_value=0, max_value=2, allow_nan=False))
 def test_perturbed_service_still_obeys_operational_separation(level):
-    trains = generate_from_headway(
+    trains = headway_trains(
         0,
         900,
         100,
