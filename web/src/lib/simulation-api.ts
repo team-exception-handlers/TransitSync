@@ -246,7 +246,20 @@ async function failureMessage(response: Response): Promise<string> {
     const fields = fieldErrors(detail) ?? "check the values and run again";
     return `The simulator rejected these settings (${fields}).`;
   }
-  // 5xx details are internal, so only the status is shown.
+  // The API's run limits (api/run_limits.py): rate limit, busy, time limit.
+  if (response.status === 429) {
+    const wait = response.headers.get("Retry-After") ?? "";
+    const when = /^\d+$/.test(wait) ? `in ${wait} s` : "in a minute";
+    return `Too many runs from this browser in the last minute. Run again ${when}.`;
+  }
+  if (response.status === 503) {
+    return "The simulator is busy with other runs. Try again in a moment.";
+  }
+  if (response.status === 504) {
+    return "This run took longer than the server allows and was stopped. "
+      + "Try lighter settings, such as a lower transfer volume.";
+  }
+  // Other 5xx details are internal, so only the status is shown.
   return `The simulation run failed on the server (HTTP ${response.status}). Try again in a moment.`;
 }
 
