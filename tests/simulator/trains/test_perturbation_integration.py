@@ -10,7 +10,7 @@ from simulator.passengers.platform_queue import PlatformQueue
 from simulator.trains.suspension import LineSuspension
 from simulator.trains.train import ScheduledStop, Train
 from simulator.trains.train_component import TrainComponent
-from simulator.trains.train_generator import generate_from_headway
+from tests.simulator.trains.headway_trains import headway_trains
 
 
 class PassengerBurst:
@@ -31,7 +31,7 @@ class PassengerBurst:
 
 def build_components(scenario, streams):
     route = (ScheduledStop("A", "P", 0, 0), ScheduledStop("B", "Q", 100, 100))
-    trains = generate_from_headway(
+    trains = headway_trains(
         50,
         450,
         100,
