@@ -1,8 +1,13 @@
 # AI contribution: 50% or more AI-generated
 """Results-view sections projected from a completed, cached simulation."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field, field_validator
 
+from api.connection_time_distribution import (
+    ConnectionTimeDistribution,
+    compute_connection_time_distribution,
+    observed_connection_times,
+)
 from api.passenger_metrics import PassengerMetrics
 from api.passenger_outcomes import PassengerOutcome
 from api.station_view import RunId, TimeSeriesResponse
@@ -23,3 +28,16 @@ class RunResultsResponse(BaseModel):
     passenger_metrics: PassengerMetrics
     time_series: TimeSeriesResponse
     passenger_outcomes: list[PassengerOutcome]
+
+    @field_validator("passenger_outcomes")
+    @classmethod
+    def validate_connection_times(
+        cls, outcomes: list[PassengerOutcome]
+    ) -> list[PassengerOutcome]:
+        observed_connection_times(outcomes)
+        return outcomes
+
+    @computed_field
+    @property
+    def connection_time_distribution(self) -> ConnectionTimeDistribution:
+        return compute_connection_time_distribution(self.passenger_outcomes)
