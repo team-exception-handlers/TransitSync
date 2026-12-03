@@ -40,7 +40,9 @@ def built(monkeypatch):
         captured["trains"] = list(trains.trains.values())
         return transfers, trains
 
-    def fake_run_scenario(scenario, _streams, component_factory, output_dir: Path):
+    def fake_run_scenario(
+        scenario, _streams, component_factory, output_dir: Path, **_options
+    ):
         component_factory(scenario, StreamManager(scenario.master_seed))
         for name in ("events.jsonl", "decisions.jsonl"):
             (output_dir / name).write_text("", encoding="utf-8")

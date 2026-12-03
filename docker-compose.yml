@@ -6,6 +6,10 @@ services:
       dockerfile: Dockerfile
     environment:
       TRANSITSYNC_CORS_ORIGINS: ${TRANSITSYNC_CORS_ORIGINS:-http://localhost:5173}
+      # Simulation limits; defaults match api/settings.py
+      TRANSITSYNC_MAX_CONCURRENT_RUNS: ${TRANSITSYNC_MAX_CONCURRENT_RUNS:-4}
+      TRANSITSYNC_RUN_REQUESTS_PER_MINUTE: ${TRANSITSYNC_RUN_REQUESTS_PER_MINUTE:-30}
+      TRANSITSYNC_RUN_TIMEOUT_S: ${TRANSITSYNC_RUN_TIMEOUT_S:-120}
     ports:
       - "8000:8000"
     healthcheck:
