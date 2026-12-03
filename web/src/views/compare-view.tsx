@@ -7,16 +7,19 @@
  * scenario's service date and master seed (common random numbers). Both
  * canvases read the time from `usePlaybackStore`, so the one playback bar
  * below them plays, pauses, rewinds and seeks both panels together. A
- * passenger clicked in either panel is followed in both (US-4.2).
+ * passenger clicked in either panel is followed in both (US-4.2). Under the
+ * split summary, one chart plots both runs' transfer delay over time (US-6.2).
  */
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
+import { ComparisonChart } from "../components/ComparisonChart";
 import { ComparisonPanelStats, ComparisonSplitSummary } from "../components/comparison-panel-stats";
 import { FollowedPassengerBar, PassengerJourney } from "../components/passenger-journey";
 import { PlaybackControls } from "../components/playback-controls";
 import { PlaybackTimeline } from "../components/PlaybackTimeline";
 import { SpeedSelector } from "../components/speed-selector";
 import { StationCanvas, type PassengerSelection } from "../components/station-canvas";
+import { comparisonSeries } from "../lib/comparisonSeries";
 import type { ComparedPair } from "../lib/comparisonStats";
 import { DEFAULT_RUN_SETTINGS, strategyLabel } from "../lib/run-settings";
 import type { ComparisonRunner } from "../lib/simulation-api";
@@ -97,6 +100,12 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
   const selectedConnectionId = usePlaybackStore((state) => state.selectedConnectionId);
   const connectionLabel = usePlaybackStore((state) =>
     state.data?.connections.find((item) => item.id === selectedConnectionId)?.label);
+  // Chart points only change when a new pair loads, so they are not rebuilt per render
+  const { holding, noHolding, startingConditions, holdingStrategy } = comparison;
+  const chartPoints = useMemo(() => comparisonSeries(
+    holding?.passenger_outcomes ?? [], noHolding?.passenger_outcomes ?? [],
+    startingConditions?.duration_s ?? 0,
+  ), [holding, noHolding, startingConditions]);
 
   if (runner === null) {
     return (
@@ -110,7 +119,6 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
     );
   }
 
-  const { holding, noHolding, startingConditions, holdingStrategy } = comparison;
   // The stored pair is shown only while it belongs to the selected connection.
   // A failed reload for new settings keeps the old pair, so the alert shows
   // above runs that are still valid to compare; after a connection switch the
@@ -149,6 +157,9 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
       )}
       {pairIsForSelection && holding && noHolding && <FollowedPassengerBar />}
       {pairIsForSelection && pair && <ComparisonSplitSummary pair={pair} />}
+      {pairIsForSelection && holding && noHolding && holdingStrategy && (
+        <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy} />
+      )}
 
       {/* The same controls as the station view: they drive the one shared
           clock, so a single bar moves both panels. */}

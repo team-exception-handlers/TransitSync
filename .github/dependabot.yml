@@ -1,0 +1,62 @@
+# AI contribution: 50% or more AI-generated
+# Dependabot opens a pull request when a dependency has a newer version
+# (Release 1 feedback, Code Quality section 9). Updates come weekly and in
+# groups, so reviewers get a few pull requests instead of one per package.
+# Its pull requests run the same CI as everyone else's, including the
+# Security scan in .github/workflows/security.yml.
+#
+# Python: CI fails while requirements.lock does not match requirements.txt.
+# If a Dependabot pull request changes requirements.txt without the lock,
+# regenerate the lock with the pip-compile command at the top of
+# requirements.txt and push it to that branch.
+version: 2
+
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore
+    open-pull-requests-limit: 5
+
+  # Major versions get their own pull request, since they can break the app
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+    groups:
+      web-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: chore
+    open-pull-requests-limit: 5
+
+  # Each FROM line names its tag next to the digest. Dependabot reads the tag
+  # to find newer images and moves the digest with it
+  - package-ecosystem: docker
+    directories:
+      - "/"
+      - "/web"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+
+  # Keeps every workflow on the same, current version of each action
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore

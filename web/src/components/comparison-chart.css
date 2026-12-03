@@ -1,0 +1,19 @@
+/* AI contribution: 50% or more AI-generated */
+/* Holding vs no-holding chart (#275); layout and sizes match the delay chart. */
+.comparison-chart { grid-column: 1 / -1; min-width: 0; padding: 18px 20px 10px; }
+.comparison-chart-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.comparison-chart-heading h2 { margin: 0; font-size: 18px; }
+.comparison-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; color: #16191d; font-size: 13px; }
+/* Each entry wraps as a whole, so a strategy name is never split across lines */
+.comparison-legend li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* A short horizontal stroke in the line's colour; dashed or solid like the line */
+.comparison-legend-swatch { display: inline-block; width: 22px; border-top: 3px solid; }
+.comparison-legend-swatch[data-line-style="dashed"] { border-top-style: dashed; }
+/* Fixed height: ResponsiveContainer fills its parent, so the parent needs one */
+.comparison-chart-canvas { height: 280px; margin-top: 8px; }
+.comparison-chart-note { margin: 6px 0 0; color: #5b6168; font-size: 12px; }
+.comparison-tooltip { display: flex; flex-direction: column; gap: 3px; min-width: 220px; padding: 10px 12px; border: 1px solid #d8dbd5; border-radius: 8px; background: #fff; box-shadow: 0 5px 18px rgb(22 25 29 / 12%); font-size: 12px; }
+.comparison-tooltip strong { font-family: "IBM Plex Mono", monospace; }
+@media (max-width: 930px) {
+  .comparison-chart-heading { align-items: flex-start; flex-direction: column; }
+}
