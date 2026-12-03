@@ -15,7 +15,7 @@ RUN npm run build
 # The official non-root build of nginx (Sonar S6471): it runs as the "nginx"
 # user (uid 101) and listens on 8080, since ports below 1024 need root.
 # The tag is nginxinc/nginx-unprivileged:1.29.2-alpine; update both together.
-FROM nginxinc/nginx-unprivileged:1.29.2-alpine@sha256:031d8c8ab79d2d171a2a383aa50a06f527791c05ba1aeae9ca05d7b9779caf8e
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 
 COPY --from=build /app/dist /usr/share/nginx/html
 
