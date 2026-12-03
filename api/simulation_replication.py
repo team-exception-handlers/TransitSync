@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from statistics import fmean, stdev
+from statistics import NormalDist, fmean, stdev
 from typing import Final
 
 import numpy as np
@@ -37,21 +37,48 @@ _SEED_DTYPE: Final = np.uint32
 # cannot start unbounded runs. It also sizes the t table below.
 MAX_REPLICATIONS: Final = 50
 
-# Section 10's interval is reported at 95%, the level the route always uses.
-CONFIDENCE_LEVEL: Final = 0.95
+# Section 10's interval defaults to 95% (#279 lets a request pick 90 or 99%).
+DEFAULT_CONFIDENCE_LEVEL: Final = 0.95
 
-# Exact two-sided t(0.975, df) for df = 1 to MAX_REPLICATIONS - 1, from the
-# t distribution's closed form for whole-number df, checked against a t table.
-# Series approximations are 4% to 17% low at df = 2 (too narrow an interval),
-# and SciPy is not a project dependency.
-_T_CRITICAL_95: Final = (
-    12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622,
-    2.2281, 2.2010, 2.1788, 2.1604, 2.1448, 2.1314, 2.1199, 2.1098, 2.1009,
-    2.0930, 2.0860, 2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518,
-    2.0484, 2.0452, 2.0423, 2.0395, 2.0369, 2.0345, 2.0322, 2.0301, 2.0281,
-    2.0262, 2.0244, 2.0227, 2.0211, 2.0195, 2.0181, 2.0167, 2.0154, 2.0141,
-    2.0129, 2.0117, 2.0106, 2.0096,
-)  # fmt: skip
+# Exact two-sided t values for df = 1 to MAX_REPLICATIONS - 1 at each level a
+# request may choose, from the t distribution's closed form for whole-number
+# df, checked against a t table. Series approximations are 4% to 17% low at
+# df = 2 (too narrow an interval), and SciPy is not a project dependency.
+_T_CRITICAL: Final[dict[float, tuple[float, ...]]] = {
+    0.90: (
+        6.3138, 2.9200, 2.3534, 2.1318, 2.0150, 1.9432, 1.8946, 1.8595, 1.8331,
+        1.8125, 1.7959, 1.7823, 1.7709, 1.7613, 1.7531, 1.7459, 1.7396, 1.7341,
+        1.7291, 1.7247, 1.7207, 1.7171, 1.7139, 1.7109, 1.7081, 1.7056, 1.7033,
+        1.7011, 1.6991, 1.6973, 1.6955, 1.6939, 1.6924, 1.6909, 1.6896, 1.6883,
+        1.6871, 1.6860, 1.6849, 1.6839, 1.6829, 1.6820, 1.6811, 1.6802, 1.6794,
+        1.6787, 1.6779, 1.6772, 1.6766,
+    ),
+    0.95: (
+        12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622,
+        2.2281, 2.2010, 2.1788, 2.1604, 2.1448, 2.1314, 2.1199, 2.1098, 2.1009,
+        2.0930, 2.0860, 2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518,
+        2.0484, 2.0452, 2.0423, 2.0395, 2.0369, 2.0345, 2.0322, 2.0301, 2.0281,
+        2.0262, 2.0244, 2.0227, 2.0211, 2.0195, 2.0181, 2.0167, 2.0154, 2.0141,
+        2.0129, 2.0117, 2.0106, 2.0096,
+    ),
+    0.99: (
+        63.6567, 9.9248, 5.8409, 4.6041, 4.0321, 3.7074, 3.4995, 3.3554, 3.2498,
+        3.1693, 3.1058, 3.0545, 3.0123, 2.9768, 2.9467, 2.9208, 2.8982, 2.8784,
+        2.8609, 2.8453, 2.8314, 2.8188, 2.8073, 2.7969, 2.7874, 2.7787, 2.7707,
+        2.7633, 2.7564, 2.7500, 2.7440, 2.7385, 2.7333, 2.7284, 2.7238, 2.7195,
+        2.7154, 2.7116, 2.7079, 2.7045, 2.7012, 2.6981, 2.6951, 2.6923, 2.6896,
+        2.6870, 2.6846, 2.6822, 2.6800,
+    ),
+}  # fmt: skip
+
+# The levels a request may ask for: only those with an exact table above.
+CONFIDENCE_LEVELS: Final = tuple(_T_CRITICAL)
+
+# Section 10's delta and power for the replication count (#439). The 2 s
+# smallest difference worth detecting is the team's judgement call from the
+# pilot; a request can change it. 80% is the usual planning power.
+DEFAULT_DETECTABLE_DIFFERENCE_S: Final = 2.0
+PLANNING_POWER: Final = 0.8
 
 
 class ReplicationSummary(BaseModel):
@@ -77,11 +104,17 @@ class ReplicationStatistics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     replications: int = Field(ge=1)
+    # Replications with a D_r value; section 10 reports the number used
+    replications_used: int = Field(ge=0)
     mean_difference_s: float | None
     sample_std_s: float | None
     standard_error_s: float | None
     confidence_level: float = Field(gt=0, lt=1)
     confidence_interval_s: tuple[float, float] | None
+    # Section 10's planning count for detecting this delta (#439); None when
+    # the replications give no spread to plan from (see replication_statistics)
+    detectable_difference_s: float = Field(gt=0)
+    required_replications: int | None = Field(ge=1)
 
 
 class ReplicationComparisonResponse(BaseModel):
@@ -94,6 +127,46 @@ class ReplicationComparisonResponse(BaseModel):
     base_seed: int = Field(ge=0)
     summaries: list[ReplicationSummary]
     statistics: ReplicationStatistics
+
+
+def required_replications(
+    sigma_d: float,
+    delta: float,
+    *,
+    alpha: float = 0.05,
+    power: float = 0.8,
+) -> int:
+    """Section 10's planning formula: replications to detect a `delta` effect.
+
+    `sigma_d` is a pilot estimate of the paired differences' standard
+    deviation (`ReplicationStatistics.sample_std_s` from a short pilot run of
+    `run_replications`). `delta` is the smallest paired-difference mean the
+    project wants the full run to be able to detect; it is a project
+    judgement call, not something this function derives.
+
+    Returns `ceil(((z_{1-alpha/2} + z_{1-beta}) * sigma_d / delta) ** 2)`
+    with power = 1 - beta. Section 10 calls this a simplified planning formula
+    (≈): it uses normal quantiles while the result is tested with a t
+    interval, so for small R it comes out short of the target power (about
+    72% instead of 80% at R = 11 for the pilot's sigma_d = 2.345, delta = 2).
+    Treat it as a lower bound.
+    """
+    if (
+        not isinstance(sigma_d, (int, float))
+        or isinstance(sigma_d, bool)
+        or sigma_d <= 0
+    ):
+        raise ValueError(f"sigma_d must be a positive number, got {sigma_d!r}")
+    if not isinstance(delta, (int, float)) or isinstance(delta, bool) or delta <= 0:
+        raise ValueError(f"delta must be a positive number, got {delta!r}")
+    if not 0 < alpha < 1:
+        raise ValueError(f"alpha must be between 0 and 1, got {alpha!r}")
+    if not 0 < power < 1:
+        raise ValueError(f"power must be between 0 and 1, got {power!r}")
+    standard_normal = NormalDist()
+    z_alpha = standard_normal.inv_cdf(1 - alpha / 2)
+    z_power = standard_normal.inv_cdf(power)
+    return math.ceil(((z_alpha + z_power) * sigma_d / delta) ** 2)
 
 
 def spawn_seeds(master_seed: int, replications: int) -> list[int]:
@@ -184,33 +257,57 @@ def _replication_summary(
 
 def replication_statistics(
     mean_differences: Sequence[float | None],
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+    detectable_difference_s: float = DEFAULT_DETECTABLE_DIFFERENCE_S,
 ) -> ReplicationStatistics:
-    """Section 10: mean, sample standard deviation and 95% CI of `D_bar`.
+    """Section 10: mean, sample standard deviation and CI of `D_bar`.
 
     Takes each replication's `D_r`; a replication with no matched passenger
-    (`None`) still counts toward `replications` but not toward the estimate.
+    (`None`) counts toward `replications` but not `replications_used`, which
+    is the R the estimate uses. Raises ValueError for a level with no table.
+
+    The replication count needs a spread to plan from: with fewer than two
+    D_r values, or all of them equal (no hold ever happened, say), it is None.
     """
+    if confidence_level not in _T_CRITICAL:
+        raise ValueError(
+            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
+            f"got {confidence_level!r}"
+        )
     values = [value for value in mean_differences if value is not None]
-    replications = len(mean_differences)
+    counts = {"replications": len(mean_differences), "replications_used": len(values)}
     if len(values) < 2:
         return ReplicationStatistics(
-            replications=replications,
+            **counts,
+            detectable_difference_s=detectable_difference_s,
+            required_replications=None,
             mean_difference_s=values[0] if values else None,
             sample_std_s=None,
             standard_error_s=None,
-            confidence_level=CONFIDENCE_LEVEL,
+            confidence_level=confidence_level,
             confidence_interval_s=None,
         )
     mean = fmean(values)
     sample_std = stdev(values)  # divides by n - 1, as section 10 requires
     standard_error = sample_std / math.sqrt(len(values))
-    half_width = _T_CRITICAL_95[len(values) - 2] * standard_error
+    t_critical = _T_CRITICAL[confidence_level][len(values) - 2]
+    half_width = t_critical * standard_error
+    required = None
+    if sample_std > 0:
+        required = required_replications(
+            sample_std,
+            detectable_difference_s,
+            alpha=1 - confidence_level,
+            power=PLANNING_POWER,
+        )
     return ReplicationStatistics(
-        replications=replications,
+        **counts,
+        detectable_difference_s=detectable_difference_s,
+        required_replications=required,
         mean_difference_s=mean,
         sample_std_s=sample_std,
         standard_error_s=standard_error,
-        confidence_level=CONFIDENCE_LEVEL,
+        confidence_level=confidence_level,
         confidence_interval_s=(mean - half_width, mean + half_width),
     )
 
@@ -219,6 +316,9 @@ def run_replications(
     service: SimulationRunService,
     request: SimulationRunRequest,
     replications: int,
+    *,
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+    detectable_difference_s: float = DEFAULT_DETECTABLE_DIFFERENCE_S,
 ) -> ReplicationComparisonResponse:
     """Run `replications` paired replications and return their summaries.
 
@@ -248,6 +348,8 @@ def run_replications(
         base_seed=base_seed,
         summaries=summaries,
         statistics=replication_statistics(
-            [summary.mean_difference_s for summary in summaries]
+            [summary.mean_difference_s for summary in summaries],
+            confidence_level,
+            detectable_difference_s,
         ),
     )
