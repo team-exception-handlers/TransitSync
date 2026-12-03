@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Load the immutable reference network and describe its scenario coverage."""
 
 from collections.abc import Mapping

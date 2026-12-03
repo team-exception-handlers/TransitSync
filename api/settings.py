@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Environment-backed settings for the FastAPI application."""
 
 import os

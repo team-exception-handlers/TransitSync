@@ -1,3 +1,4 @@
+// AI contribution: No substantial AI-generated code
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
