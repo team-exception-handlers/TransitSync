@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from api.connection_data import (
     ConnectionDataResponse,
@@ -34,6 +34,9 @@ from api.simulation_comparison import (
     run_comparison,
 )
 from api.simulation_replication import (
+    CONFIDENCE_LEVELS,
+    DEFAULT_CONFIDENCE_LEVEL,
+    DEFAULT_DETECTABLE_DIFFERENCE_S,
     MAX_REPLICATIONS,
     ReplicationComparisonResponse,
     run_replications,
@@ -57,6 +60,21 @@ class ReplicationRequest(SimulationRunRequest):
     model_config = ConfigDict(extra="forbid")
 
     replications: int = Field(ge=1, le=MAX_REPLICATIONS)
+    # Section 10's two-sided confidence level for the paired-difference
+    # interval. Only levels with an exact t table are accepted (#279).
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL
+    # Section 10's delta, in seconds, for the replication count (#439)
+    detectable_difference_s: float = Field(
+        default=DEFAULT_DETECTABLE_DIFFERENCE_S, gt=0, allow_inf_nan=False
+    )
+
+    @field_validator("confidence_level")
+    @classmethod
+    def validate_confidence_level(cls, value: float) -> float:
+        """Reject a level the t tables do not cover, naming the allowed ones."""
+        if value not in CONFIDENCE_LEVELS:
+            raise ValueError(f"must be one of {CONFIDENCE_LEVELS}")
+        return value
 
 
 class HealthResponse(BaseModel):
@@ -366,7 +384,11 @@ def _add_simulation_routes(
         try:
             with limits.guard(_client_address(request)):
                 return run_replications(
-                    simulation_runs, settings, settings.replications
+                    simulation_runs,
+                    settings,
+                    settings.replications,
+                    confidence_level=settings.confidence_level,
+                    detectable_difference_s=settings.detectable_difference_s,
                 )
         except UnknownConnectionError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error

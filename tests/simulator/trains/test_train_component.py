@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Regression tests for train separation and delay propagation."""
 
 import json

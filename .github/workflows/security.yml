@@ -1,0 +1,80 @@
+# AI contribution: 50% or more AI-generated
+# Dependency vulnerability scan (Release 1 feedback, Code Quality section 9).
+#
+# pip-audit checks Python packages against the Python Packaging Advisory
+# Database: requirements.lock is exactly what the Docker image installs, and
+# requirements-dev.txt adds the test and lint tools. npm audit checks the
+# front end's web/package-lock.json. A pull request fails if a package it
+# would merge has a known vulnerability. The weekly run catches a new
+# advisory for a package nobody has changed. Dependabot
+# (.github/dependabot.yml) opens the pull requests that fix what this finds.
+name: Security scan
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    # Mondays at 13:00 UTC (8:00 in Montreal)
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+
+# The scans only read the lock files, so the token needs no write access
+permissions:
+  contents: read
+
+jobs:
+  python-dependencies:
+    name: pip-audit (Python packages)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      # pip-audit is pinned in requirements-dev.txt like every other tool, and
+      # installed wheels only, the same way ci.yml installs it
+      # A block, because YAML reads ":all: " on one line as a key
+      - name: Install pinned tools
+        run: |
+          python -m pip install --only-binary :all: -r requirements-dev.txt
+
+      # --require-hashes checks every package against its hash in the lock;
+      # --disable-pip audits the versions as pinned instead of resolving again
+      - name: Audit the Docker image's packages (requirements.lock)
+        run: pip-audit --requirement requirements.lock --require-hashes --disable-pip --progress-spinner off
+
+      - name: Audit the development tools (requirements-dev.txt)
+        run: pip-audit --requirement requirements-dev.txt --progress-spinner off
+
+  web-dependencies:
+    name: npm audit (web packages)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # Reads package-lock.json only, so no package is installed or run.
+      # High and critical advisories fail the job; lower ones show in the log
+      - name: Audit npm packages
+        run: npm audit --package-lock-only --audit-level=high
