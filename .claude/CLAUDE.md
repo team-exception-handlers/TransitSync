@@ -40,6 +40,7 @@ py -3.12 -m venv .venv                   # once; project targets Python 3.12+
 .\.venv\Scripts\python.exe -m pytest     # all tests
 .\.venv\Scripts\python.exe -m ruff check .            # lint
 .\.venv\Scripts\python.exe -m ruff format --check .   # format check
+.\.venv\Scripts\pip-audit.exe -r requirements.lock --require-hashes --disable-pip   # known vulnerabilities (CI: security.yml)
 python scripts/load_gtfs.py data/rem --agency REM --dry-run
 # after changing requirements.txt, regenerate the hashed lock the Docker image uses
 .\.venv\Scripts\pip-compile.exe --allow-unsafe --generate-hashes --no-emit-index-url --output-file=requirements.lock --pip-args='--only-binary :all:' --strip-extras requirements.txt
