@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Time conversions shared by simulation orchestration and API serialization."""
 
 from simulator.scenario import Scenario
