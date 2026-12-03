@@ -51,6 +51,12 @@ def cached_results(monkeypatch):
                 "buckets": [],
                 "hold_events": [],
             },
+            "run_settings": {
+                "parameters": {},
+                "control": {"strategy": "no_control"},
+            },
+            "seed": 42,
+            "replication_count": 1,
         }
     monkeypatch.setattr(main, "SimulationRunService", lambda layouts: service)
     return TestClient(create_app()), service
