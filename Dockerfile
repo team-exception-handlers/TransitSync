@@ -1,7 +1,8 @@
 # AI contribution: Below 50% AI-generated
 # Pin the multi-platform manifest digest so rebuilds use the same image.
-# The digest is python:3.12.13-slim; update both together when upgrading.
-FROM python@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36
+# The tag names the image the digest belongs to, so Dependabot can suggest
+# newer ones; Docker pulls by the digest. Update both together.
+FROM python:3.12.13-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

@@ -18,6 +18,7 @@
  */
 import type { LineId, StationViewData } from "../types/stationView";
 import type { RunSettings } from "../types/runSettings";
+import type { ExportMetadata } from "./csv";
 import { buildRunRequest } from "./run-settings";
 import { parseStationViewData } from "./validateStationView";
 import type { ParameterProvenance, ParameterProvenanceMap } from "../types/provenance";
@@ -113,6 +114,25 @@ export function configuredApiUrl(
   let end = trimmed.length;
   while (end > 0 && trimmed[end - 1] === "/") end -= 1;
   return trimmed.slice(0, end);
+}
+
+/**
+ * Read a run's export metadata (#307) from the run results endpoint, the only
+ * place the API returns it. Undefined without an API, or if the run is no
+ * longer cached, so a CSV export still works, just without the metadata.
+ */
+export async function fetchExportMetadata(
+  runId: string,
+  baseUrl: string | null = configuredApiUrl(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<ExportMetadata | undefined> {
+  if (baseUrl === null) return undefined;
+  const response = await fetchImpl(
+    `${baseUrl}/simulation/runs/${encodeURIComponent(runId)}/results`,
+  );
+  if (!response.ok) return undefined;
+  const { run_settings, seed, replication_count } = (await response.json()) as ExportMetadata;
+  return { run_settings, seed, replication_count };
 }
 
 /** Read FastAPI's `detail` from an error body; null when there is none. */

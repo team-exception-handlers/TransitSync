@@ -3,15 +3,19 @@
 [![Continuous Integration](https://github.com/team-exception-handlers/TransitSync/actions/workflows/ci.yml/badge.svg)](https://github.com/team-exception-handlers/TransitSync/actions/workflows/ci.yml)
 [![Frontend CI](https://github.com/team-exception-handlers/TransitSync/actions/workflows/web.yml/badge.svg)](https://github.com/team-exception-handlers/TransitSync/actions/workflows/web.yml)
 [![Docker Compose CI](https://github.com/team-exception-handlers/TransitSync/actions/workflows/docker.yml/badge.svg)](https://github.com/team-exception-handlers/TransitSync/actions/workflows/docker.yml)
+[![Security scan](https://github.com/team-exception-handlers/TransitSync/actions/workflows/security.yml/badge.svg)](https://github.com/team-exception-handlers/TransitSync/actions/workflows/security.yml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=team-exception-handlers_TransitSync&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=team-exception-handlers_TransitSync)
 
-Every pull request to `main` runs three GitHub Actions workflows:
+Pull requests to `main` run these GitHub Actions workflows:
 
 | Workflow | What it checks |
 |---|---|
 | [Continuous Integration](.github/workflows/ci.yml) | Python tests with coverage (pytest and Hypothesis), lint and formatting (ruff), SonarQube scan |
 | [Frontend CI](.github/workflows/web.yml) | ESLint, Vitest tests, TypeScript type check and production build for `web/` |
 | [Docker Compose CI](.github/workflows/docker.yml) | Builds both containers, starts them and checks the backend health endpoint and the front end page |
+| [Security scan](.github/workflows/security.yml) | Known vulnerabilities in the Python packages (pip-audit) and the front end packages (npm audit), on every pull request and weekly |
+
+[Dependabot](.github/dependabot.yml) opens a weekly pull request when a Python, npm, Docker or GitHub Actions dependency has a newer version.
 
 ## Release demos
 
@@ -158,6 +162,8 @@ pytest -v                 # all Python tests (unit, Hypothesis property, determi
 pytest --cov              # with coverage
 ruff check .              # lint, including complexity and function size limits
 ruff format --check .     # formatting
+pip-audit -r requirements.lock --require-hashes --disable-pip   # known vulnerabilities, Docker image packages
+pip-audit -r requirements-dev.txt                               # known vulnerabilities, development tools
 docker compose config     # validate the container configuration
 ```
 
@@ -177,6 +183,7 @@ npm run lint              # ESLint
 npm test                  # Vitest
 npm run typecheck         # TypeScript
 npm run build             # production build
+npm audit --package-lock-only --audit-level=high   # known vulnerabilities in npm packages
 ```
 
 ### Supabase and GTFS data (optional)
@@ -213,7 +220,7 @@ Detailed simulator internals are documented in the [Engine Core Developer Guide]
 1. Pick an issue from the [project board](https://github.com/orgs/team-exception-handlers/projects/5) and read its parent user story
 2. Branch from `main` (for example `feature/<short-name>` or `fix/<short-name>`)
 3. Add or update tests, and run the checks above before pushing
-4. Open a pull request using the [PR template](.github/pull_request_template.md), including the AI declaration. All three CI workflows must pass, and at least one teammate must approve (two for changes over 250 source lines)
+4. Open a pull request using the [PR template](.github/pull_request_template.md), including the AI declaration. All CI workflows must pass, and at least one teammate must approve (two for changes over 250 source lines)
 
 **Project board:** <https://github.com/orgs/team-exception-handlers/projects/5>
 

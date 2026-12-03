@@ -272,6 +272,12 @@ class SimulationRunResponse(StationLayoutResponse):
     run_id: RunId
     start_clock_s: float = Field(ge=0, allow_inf_nan=False)
     duration_s: float = Field(gt=0, allow_inf_nan=False)
+    # Export metadata (#307), read from the run manifest. Left out of the run
+    # body, which stays byte-identical to the #412 references; the run cache
+    # keeps them through cache_record() for the results endpoint.
+    run_settings: dict[str, object] = Field(exclude=True)
+    seed: int = Field(ge=0, exclude=True)
+    replication_count: int = Field(ge=1, exclude=True)
     passenger_tracks: list[PassengerTrackResponse]
     passenger_outcomes: list[PassengerOutcome] = Field(default_factory=list)
     passenger_metrics: PassengerMetrics = Field(
@@ -293,6 +299,14 @@ class SimulationRunResponse(StationLayoutResponse):
     rule_check: RuleCheckResponse | None = None
     time_series: TimeSeriesResponse | None = None
 
+    def cache_record(self) -> dict[str, object]:
+        """Return the JSON the run cache stores: the body plus export metadata."""
+        return self.model_dump(mode="json") | {
+            "run_settings": self.run_settings,
+            "seed": self.seed,
+            "replication_count": self.replication_count,
+        }
+
 
 def build_station_view_response(
     layout: StationLayoutResponse,
@@ -303,6 +317,7 @@ def build_station_view_response(
     decision_records: Iterable[dict[str, object]] = (),
     *,
     run_id: str,
+    export: Mapping[str, object],
 ) -> SimulationRunResponse:
     """Adapt static layout and simulator events to the station-view response.
 
@@ -310,6 +325,8 @@ def build_station_view_response(
     Passenger positions are interpolated along the selected connection corridor.
     ``decision_records`` are the run's decision-audit records; adaptive mode
     switches and the estimates behind each shown decision are read from them.
+    ``export`` holds the run settings, seed and replication count read from
+    the run manifest (#307).
     """
     platform_by_id = {platform.platform_id: platform for platform in layout.platforms}
     shown_platforms = {connection.from_platform_id, connection.to_platform_id}
@@ -345,6 +362,7 @@ def build_station_view_response(
             float(scenario.duration_s),
             shown_platforms,
         ),
+        **export,
     )
     return response
 

@@ -18,10 +18,14 @@ import {
 } from "recharts";
 
 import {
+  CHART_AXIS_TICK,
+  CHART_GRID_STROKE,
   delayChartPoints,
+  formatElapsedMinutes,
   formatElapsedTime,
   holdEventMarkers,
   holdsForDelayBucket,
+  timeAxisTicks,
 } from "../lib/delaySeries";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import type { HoldEvent } from "../types/stationView";
@@ -72,8 +76,22 @@ export function DelayChart() {
   );
   if (!timeSeries || points.length === 0) return null;
 
+  // Chart's underlying data for CSV export (#306): one row per bucket, using
+  // the same opt-in convention as the SVG export so ExportControl stays
+  // chart-agnostic.
+  const exportRows = points.map((point) => ({
+    time_s: point.time_s,
+    average_passenger_delay_s: point.average_passenger_delay_s,
+    passenger_count: point.passenger_count,
+  }));
+
   return (
-    <section className="panel delay-chart" aria-label="Passenger delay over time">
+    <section
+      className="panel delay-chart"
+      aria-label="Passenger delay over time"
+      data-export-chart
+      data-export-rows={JSON.stringify(exportRows)}
+    >
       <div className="delay-chart-heading">
         <h2>Passenger delay over time</h2>
         <span>Average waiting delay per passenger · 5-minute buckets</span>
@@ -81,19 +99,21 @@ export function DelayChart() {
       <div className="delay-chart-canvas">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 12, right: 18, bottom: 8, left: 4 }}>
-            <CartesianGrid stroke="#e4e6e1" strokeDasharray="3 3" />
+            <CartesianGrid stroke={CHART_GRID_STROKE} strokeDasharray="3 3" />
             <XAxis
               dataKey="time_s"
               type="number"
               domain={[timeSeries.start_s, timeSeries.end_s]}
-              tickFormatter={(value: number) => `${Math.floor(value / 60)}m`}
+              // Whole 5-minute marks, the same as the comparison chart
+              ticks={timeAxisTicks(timeSeries.start_s, timeSeries.end_s, timeSeries.bucket_s)}
+              tickFormatter={formatElapsedMinutes}
               allowDecimals={false}
-              tick={{ fill: "#5b6168", fontSize: 12 }}
+              tick={CHART_AXIS_TICK}
             />
             <YAxis
               width={58}
               tickFormatter={(value: number) => `${value}s`}
-              tick={{ fill: "#5b6168", fontSize: 12 }}
+              tick={CHART_AXIS_TICK}
             />
             <Tooltip
               content={<DelayTooltip
