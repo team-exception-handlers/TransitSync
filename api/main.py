@@ -19,6 +19,11 @@ from api.connection_data import (
 from api.passenger_outcomes import PassengerComparison, match_passengers
 from api.run_results import RunResultsResponse
 from api.scenario_presets import ScenarioPreset, list_presets
+from api.sensitivity_analysis import (
+    SensitivityAnalysisResponse,
+    SensitivityAnalysisService,
+    SensitivityResultsUnavailableError,
+)
 from api.settings import Settings
 from api.simulation_comparison import (
     NO_HOLDING_STRATEGY,
@@ -103,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # request can never return the wrong station.
     connections = index_connections(station_layouts)
     simulation_runs = SimulationRunService(station_layouts)
+    sensitivity_analysis = SensitivityAnalysisService(simulation_runs)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,
@@ -161,7 +167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return data
 
-    _add_simulation_routes(application, simulation_runs)
+    _add_simulation_routes(application, simulation_runs, sensitivity_analysis)
 
     @application.get(
         "/scenario/presets",
@@ -181,7 +187,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 def _add_simulation_routes(
-    application: FastAPI, simulation_runs: SimulationRunService
+    application: FastAPI,
+    simulation_runs: SimulationRunService,
+    sensitivity_analysis: SensitivityAnalysisService,
 ) -> None:
     """Register the routes that run simulations through the shared run cache.
 
@@ -227,11 +235,36 @@ def _add_simulation_routes(
         """
         return _cached_results(simulation_runs, run_id)
 
+    @application.get(
+    "/simulation/sensitivity/{connection_id}",
+    response_model=SensitivityAnalysisResponse,
+    tags=["simulation"],
+    responses={
+        404: {"description": "Unknown connection or sensitivity results unavailable"},
+        500: {"description": "Sensitivity analysis failed"},},
+    )
+    def sensitivity_results(
+        connection_id: str,
+    ) -> SensitivityAnalysisResponse:
+        """Return ranked low/default/high sensitivity results for one connection."""
+        try:
+            return sensitivity_analysis.get_results(connection_id)
+        except (UnknownConnectionError, SensitivityResultsUnavailableError) as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except (OSError, RunError, ValueError) as error:
+            log.exception(
+                "sensitivity analysis failed for connection %s", connection_id
+            )
+            raise HTTPException(
+                status_code=500, detail="Sensitivity analysis failed"
+            ) from error
+
     @application.post(
         "/simulation/passenger-comparison",
         tags=["simulation"],
         responses={500: {"description": "Passenger comparison failed"}},
     )
+    
     def compare_passengers(settings: SimulationRunRequest) -> PassengerComparison:
         """Return cached outcomes for matched settings with and without control."""
         # Same baseline builder as /simulation/comparison, so both endpoints
