@@ -409,6 +409,11 @@ class TrainComponent:
         next_stop = (stop.platform_id, arrival_s, stop.departure_s)
         return self._state_snapshot(train.id, train.line_id, *next_stop, *load)
 
+    def system_delayed(self, train_id: str) -> bool:
+        """Whether ``train_id`` is still late from a hold (one-hop rule, #399)."""
+        train = self.trains.get(train_id)
+        return train is not None and train.system_delayed
+
     def platform_states(self) -> tuple[PlatformState, ...]:
         """Copy waiting counts and last departures per platform (#38)."""
         queue = self.passenger_queue
@@ -760,6 +765,9 @@ class TrainComponent:
             raise RuntimeError("Duplicate DepartureDue event")
         train.update_delay(actual_s=event.time_s, scheduled_s=event.scheduled_s)
         hold = self.decision.decide(event, self)
+        # One-hop rule (#53, #399): the flag lasts until the next stop's decision,
+        # so the transfers this train drops off there are known to be cascaded
+        train.system_delayed = hold is not None and hold.applied_s > 0
         if hold is not None:
             where = {
                 "train_id": train.id,
@@ -776,9 +784,6 @@ class TrainComponent:
                 )
             )
             if hold.applied_s > 0:
-                # Task 2.4.4 (#53): Flag train as system-delayed
-                # when a hold is successfully applied
-                train.system_delayed = True
                 # The train leaves at HoldEnd, still subject to the minimum gap
                 self._hold_s[visit] = hold.applied_s
                 self._unheld_ready_s[visit] = event.time_s
