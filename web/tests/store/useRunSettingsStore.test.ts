@@ -27,6 +27,7 @@ describe("useRunSettingsStore", () => {
       disruption_time_s: 120,
       disruption_magnitude: 60,
       master_seed: null,
+      run_length: "one_hour",
     });
   });
 

@@ -1,9 +1,9 @@
 // AI contribution: 50% or more AI-generated
 /**
  * Run settings panel of the Scenario setup view (#45, #50, #60, #183, #182,
- * #25): choose a strategy, the adaptive irregularity threshold, the
- * prediction-error magnitude and the demo disruption, plus the scenario
- * conditions (#251 to #257), then run the selected connection with those
+ * #25): choose a strategy, the run length (#450), the adaptive irregularity
+ * threshold, the prediction-error magnitude and the demo disruption, plus the
+ * scenario conditions (#251 to #257), then run the selected connection with those
  * values.
  *
  * Typed values are checked before a run (#256): while any entry is invalid,
@@ -20,10 +20,12 @@ import {
   DISRUPTION_PRESETS,
   DISRUPTION_TIME_RANGE,
   HEADWAY_IRREGULARITY_RANGE,
+  RUN_LENGTHS,
   STRATEGY_OPTIONS,
   THRESHOLD_RANGE,
   formatErrorMagnitude,
   formatHeadwayIrregularity,
+  formatRunLength,
   formatSeconds,
   formatThreshold,
 } from "../lib/run-settings";
@@ -44,6 +46,9 @@ const ERROR_MAGNITUDE_HELP =
 const DISRUPTION_HELP =
   "None leaves a baseline run. Platform delay and line suspension use seconds; uneven "
   + "headways uses a coefficient of variation (CV). Its start time begins irregular spacing.";
+const RUN_LENGTH_HELP =
+  "One hour runs the scenario's own hour. Full day runs every train from 05:30 to "
+  + "02:00, so morning, midday and evening demand are all in one run; it takes longer.";
 const DISRUPTION_LABELS: Record<DisruptionPreset, string> = {
   none: "None",
   platform_delay: "Platform delay",
@@ -202,6 +207,9 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
         </fieldset>
 
         <div className="run-settings-values" key={resetCount}>
+          <SettingChoice label="Run length" options={RUN_LENGTHS} value={draft.run_length}
+            format={formatRunLength} note={RUN_LENGTH_HELP}
+            onChange={(runLength) => update({ run_length: runLength })} />
           <ParameterControls provenance={provenance} onEntryError={reportEntryError} />
           <SettingSlider label="Error magnitude" value={draft.error_magnitude}
             range={ERROR_MAGNITUDE_RANGE} format={formatErrorMagnitude}

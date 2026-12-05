@@ -11,6 +11,7 @@ import {
   formatHeadway,
   formatPassengers,
   formatHeadwayIrregularity,
+  formatRunLength,
   formatSeconds,
   formatThreshold,
   strategyLabel,
@@ -53,6 +54,8 @@ function summaryRows(settings: RunSettings): [label: string, text: string][] {
   const disruptionPreset = settings.disruption_preset ?? "none";
   const rows: [string, string][] = [
     ["Strategy", strategyLabel(settings.strategy)],
+    // Older applied settings have no run length; the API ran one hour for them
+    ["Run length", formatRunLength(settings.run_length ?? "one_hour")],
     ["Max hold", formatSeconds(settings.max_hold_time)],
   ];
   if (settings.strategy === "adaptive") {
