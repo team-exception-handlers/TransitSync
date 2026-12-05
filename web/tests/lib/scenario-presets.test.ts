@@ -10,8 +10,23 @@ import {
   presetDurationLabel,
   presetPatch,
   presetStartLabel,
+  SCENARIO_EXAMPLES,
 } from "../../src/lib/scenario-presets";
 import { MORNING } from "./preset-fixtures";
+
+describe("SCENARIO_EXAMPLES", () => {
+  it("offers the three named examples with descriptions and complete settings", () => {
+    expect(SCENARIO_EXAMPLES.map((example) => example.name)).toStrictEqual([
+      "normal_morning", "bad_day", "busy_peak",
+    ]);
+    for (const example of SCENARIO_EXAMPLES) {
+      expect(example.description.length).toBeGreaterThan(10);
+      expect(example.patch.transfer_volume).toBeGreaterThan(0);
+      expect(example.patch.onboard_load).toBeGreaterThan(0);
+      expect(example.patch.max_hold_time).toBeGreaterThan(0);
+    }
+  });
+});
 
 describe("parseScenarioPresets", () => {
   it("accepts the API's list unchanged", () => {

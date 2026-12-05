@@ -78,6 +78,7 @@ export function ParameterControls({ provenance, onEntryError }: Readonly<Paramet
       {headway !== null && (
         <SettingSlider label="Time between trains" value={headway}
           range={TRAIN_HEADWAY_RANGE} format={formatSeconds}
+          help="The target time until the next metro train arrives. It is the plain-language meaning of train headway."
           onValidity={(error) => onEntryError("train_headway_s", error)}
           onChange={(value) => update({ train_headway_s: value })} />
       )}
