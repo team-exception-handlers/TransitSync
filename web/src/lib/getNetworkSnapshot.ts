@@ -38,6 +38,36 @@ function getPreparedInterpolations(data: StationViewData) {
     return prepared;
 }
 
+// A full-day run has about 20 times the tracks of a one-hour run (#451). Each
+// track is filed under every 5-minute window it can be on screen in, so a
+// frame only checks the tracks of its own window instead of the whole day.
+const TRACK_WINDOW_S = 300;
+const tracksByWindow = new WeakMap<StationViewData, PassengerTrack[][]>();
+
+/**
+ * Tracks that can be on screen at `time_s`: every track whose visible span,
+ * from its first sample to boarding (or the end of the run), touches that
+ * time's window. A superset of the visible passengers, never missing one.
+ */
+export function tracksNear(data: StationViewData, time_s: number): readonly PassengerTrack[] {
+    let windows = tracksByWindow.get(data);
+    if (!windows) {
+        const count = Math.floor(data.duration_s / TRACK_WINDOW_S) + 1;
+        const filed: PassengerTrack[][] = Array.from({ length: count }, () => []);
+        for (const track of data.passenger_tracks) {
+            const last = track.samples.at(-1);
+            if (!last) continue;
+            const end_s = last.phase === "boarded" ? last.time_s : data.duration_s;
+            const first = Math.floor(Math.max(0, track.samples[0].time_s) / TRACK_WINDOW_S);
+            const final = Math.floor(Math.min(end_s, data.duration_s) / TRACK_WINDOW_S);
+            for (let window = first; window <= final; window++) filed[window].push(track);
+        }
+        windows = filed;
+        tracksByWindow.set(data, windows);
+    }
+    return windows[Math.floor(clampTime(time_s, data.duration_s) / TRACK_WINDOW_S)];
+}
+
 function clampTime(
     time_s: number,
     duration_s: number,
@@ -213,7 +243,7 @@ export function getNetworkSnapshot(
 
     const interpolations = getPreparedInterpolations(data);
 
-    const passengers = data.passenger_tracks
+    const passengers = tracksNear(data, time_s)
         .map((track) =>
             getPassengerPosition(
                 track,
