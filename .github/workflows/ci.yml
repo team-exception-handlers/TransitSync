@@ -66,13 +66,18 @@ jobs:
           npm ci --ignore-scripts
           npm run test:coverage
 
+      # Dependabot runs cannot read Actions secrets, so SONAR_TOKEN is empty
+      # there and the scan fails. Its pull requests skip Sonar, and the scan
+      # still runs on main after they merge
       - name: Cache SonarQube packages
+        if: github.actor != 'dependabot[bot]'
         uses: actions/cache@v6
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
       - name: SonarQube Scan
+        if: github.actor != 'dependabot[bot]'
         uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
