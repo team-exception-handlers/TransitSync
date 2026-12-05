@@ -40,7 +40,7 @@ web/src/App.css, web/src/components/run-settings.css,
 web/tests/lib/scenario-presets.test.ts,
 web/tests/components/scenario-presets.test.tsx,
 web/tests/components/run-settings-panel.test.tsx, AI_USAGE.md.
-- **Verification:** 623 frontend tests passed, frontend lint and typecheck passed, and the Vite app was
+- **Verification:** 624 frontend tests passed, frontend lint and typecheck passed, and the Vite app was
   opened at `http://127.0.0.1:5173/`. Browser checks confirmed all three example cards render, Bad day
   updates transfer, load, walk, hold and disruption controls, and the guide opens and closes.
 - **Corrections:** The example rewind initially used `seek(0)`, which keeps playing if playback was active;
