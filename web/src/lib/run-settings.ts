@@ -12,6 +12,7 @@
  */
 import type {
   DisruptionPreset,
+  RunLength,
   RunRequestBody,
   RunSettings,
   StrategyName,
@@ -40,6 +41,9 @@ export const STRATEGY_OPTIONS: readonly StrategyOption[] = [
   { name: "adaptive", label: "Adaptive",
     description: "Protects connections, and switches to headway regulation when service is too irregular." },
 ];
+
+/** Run length choices (#450); the API runs one hour when none is sent. */
+export const RUN_LENGTHS: readonly RunLength[] = ["one_hour", "full_day"];
 
 /** Inclusive slider range; values are kept on multiples of `step`. */
 export interface SettingRange {
@@ -104,6 +108,7 @@ export const DEFAULT_RUN_SETTINGS: RunSettings = {
   disruption_time_s: 120,
   disruption_magnitude: 60,
   master_seed: null,
+  run_length: "one_hour",
 };
 
 /**
@@ -174,12 +179,18 @@ export function applyRunSettings(current: RunSettings, patch: Partial<RunSetting
         && merged.disruption_enabled),
     // Not editable from the panel (#438); carried through unchanged.
     master_seed: current.master_seed ?? null,
+    run_length: RUN_LENGTHS.includes(merged.run_length) ? merged.run_length : current.run_length,
   };
 }
 
 /** Label of a strategy as shown on its card; the raw name if it is unknown. */
 export function strategyLabel(name: string): string {
   return STRATEGY_OPTIONS.find((option) => option.name === name)?.label ?? name;
+}
+
+/** "One hour" or "Full day", for the run length buttons and the run summary. */
+export function formatRunLength(value: RunLength): string {
+  return value === "full_day" ? "Full day" : "One hour";
 }
 
 /** A duration in whole seconds with its unit, for example "45 s". */
@@ -270,5 +281,7 @@ export function buildRunRequest(connectionId: string, settings: RunSettings): Ru
   if (settings.train_headway_s !== null) body.train_headway_s = settings.train_headway_s;
   if (settings.preset !== null) body.preset = settings.preset;
   if (settings.master_seed != null) body.master_seed = settings.master_seed;
+  // One hour is the API default, so a one-hour body stays as it was before #450
+  if (settings.run_length === "full_day") body.run_length = settings.run_length;
   return body;
 }
