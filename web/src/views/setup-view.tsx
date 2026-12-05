@@ -12,6 +12,7 @@
  * other setting still works.
  */
 import { PresetPicker } from "../components/preset-picker";
+import { ExamplePicker } from "../components/example-picker";
 import { RunSettingsPanel } from "../components/run-settings-panel";
 import type { ScenarioRunner } from "../lib/simulation-api";
 import type { ParameterProvenanceMap } from "../types/provenance";
@@ -38,6 +39,9 @@ export function SetupView({
     <>
       <h1 className="view-title">Scenario setup</h1>
       {presetError !== null && <p className="run-settings-note">{presetError}</p>}
+      <section className="panel run-settings" aria-label="Prepared examples">
+        <ExamplePicker presets={presets} />
+      </section>
       {presets.length > 0 && (
         <section className="panel run-settings" aria-label="Time-of-day presets">
           <PresetPicker presets={presets} />

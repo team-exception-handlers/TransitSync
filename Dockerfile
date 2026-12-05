@@ -9,13 +9,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# requirements.lock pins every package, direct and transitive, with the hash of
-# each published file (Sonar S8544). --require-hashes rejects any package that is
-# missing from the lock or whose download does not match its hash.
+# requirements.txt (generated from requirements.in) pins every package, direct
+# and transitive, with the hash of each published file (Sonar S8544).
+# --require-hashes rejects any package that is missing from it or whose
+# download does not match its hash.
 # Wheels only, so no package can run a setup script during the build (Sonar S8541).
-COPY requirements.lock .
+COPY requirements.txt .
 RUN pip install --no-cache-dir --only-binary :all: --require-hashes \
-    --requirement requirements.lock
+    --requirement requirements.txt
 
 COPY api ./api
 COPY config ./config

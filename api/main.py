@@ -6,8 +6,9 @@ endpoints.
 import logging
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from api.connection_data import (
@@ -17,6 +18,12 @@ from api.connection_data import (
     list_connections,
 )
 from api.passenger_outcomes import PassengerComparison, match_passengers
+from api.run_limits import (
+    RateLimitedError,
+    RunLimits,
+    RunTimeoutError,
+    ServerBusyError,
+)
 from api.run_results import RunResultsResponse
 from api.scenario_presets import ScenarioPreset, list_presets
 from api.settings import Settings
@@ -88,27 +95,86 @@ def _cached_results(service: SimulationRunService, run_id: str) -> RunResultsRes
     return results
 
 
+def _client_address(request: Request) -> str:
+    """Identify the caller for the rate limit by the address uvicorn reports."""
+    return request.client.host if request.client is not None else "unknown"
+
+
+def _add_limit_handlers(application: FastAPI, limits: RunLimits) -> None:
+    """Turn refused or stopped simulation requests into 429, 503 and 504.
+
+    The messages are safe to show in the web app, and none of them names the
+    client's address, which is never logged either.
+    """
+
+    @application.exception_handler(RateLimitedError)
+    def rate_limited(_request: Request, error: RateLimitedError) -> JSONResponse:
+        log.warning("simulation request refused: over %d per minute", error.limit)
+        return JSONResponse(
+            status_code=429,
+            content={
+                "detail": f"Too many simulation requests (limit {error.limit} "
+                f"per minute). Try again in {error.retry_after_s} s."
+            },
+            headers={"Retry-After": str(error.retry_after_s)},
+        )
+
+    @application.exception_handler(ServerBusyError)
+    def server_busy(_request: Request, _error: ServerBusyError) -> JSONResponse:
+        log.warning("simulation request refused: every run slot is taken")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "The simulator is busy with other runs. "
+                "Try again in a moment."
+            },
+        )
+
+    @application.exception_handler(RunTimeoutError)
+    def run_timed_out(_request: Request, error: RunTimeoutError) -> JSONResponse:
+        log.warning("simulation request stopped: %s", error)
+        return JSONResponse(
+            status_code=504,
+            content={
+                "detail": f"The simulation took longer than {limits.timeout_s:g} s "
+                "and was stopped."
+            },
+        )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the API with explicit or validated process-environment settings.
 
     Invalid environment configuration raises Pydantic's ``ValidationError``.
     Committed station geometry is validated before the app accepts requests.
-    Simulation results and their bounded cache are scoped to this app instance.
+    Simulation results and their bounded cache are scoped to this app instance,
+    as are the simulation limits, exposed as ``app.state.run_limits``.
     """
     app_settings = settings if settings is not None else Settings.from_environment()
     application = FastAPI(title="TransitSync API")
+    limits = RunLimits(
+        max_concurrent_runs=app_settings.max_concurrent_runs,
+        requests_per_minute=app_settings.run_requests_per_minute,
+        timeout_s=app_settings.run_timeout_s,
+    )
+    application.state.run_limits = limits
     # Parse static map data once so requests never observe a partial layout.
     station_layouts = load_station_layouts()
     # A connection ID repeated across interchanges stops startup here, so a
     # request can never return the wrong station.
     connections = index_connections(station_layouts)
-    simulation_runs = SimulationRunService(station_layouts)
+    simulation_runs = SimulationRunService(
+        station_layouts, on_event=limits.check_deadline
+    )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        # Lets the web app read how long to wait after a 429
+        expose_headers=["Retry-After"],
     )
+    _add_limit_handlers(application, limits)
 
     @application.get("/health", response_model=HealthResponse, tags=["health"])
     def health_check() -> HealthResponse:
@@ -161,7 +227,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return data
 
-    _add_simulation_routes(application, simulation_runs)
+    _add_simulation_routes(application, simulation_runs, limits)
 
     @application.get(
         "/scenario/presets",
@@ -181,25 +247,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 def _add_simulation_routes(
-    application: FastAPI, simulation_runs: SimulationRunService
+    application: FastAPI, simulation_runs: SimulationRunService, limits: RunLimits
 ) -> None:
     """Register the routes that run simulations through the shared run cache.
 
     Kept apart from ``create_app`` so that function stays under the complexity
     limit. Every route here maps an unknown connection to 404 and a simulator,
-    file or value failure to a logged 500.
+    file or value failure to a logged 500. Each POST route enters
+    ``limits.guard`` once, so it can also return 429 (rate limit), 503 (every
+    run slot taken) or 504 (over the time limit); see ``_add_limit_handlers``.
     """
 
-    @application.post(
-        "/simulation/run",
-        response_model=SimulationRunResponse,
-        tags=["simulation"],
-    )
-    def run_simulation(settings: SimulationRunRequest) -> SimulationRunResponse:
-        """Run one demo scenario and return map-ready playback data.
-
-        Invalid settings return 422; missing connections return 404.
-        """
+    def run_one(settings: SimulationRunRequest) -> SimulationRunResponse:
+        """Run or reuse one scenario, mapping its failures to HTTP errors."""
         try:
             return simulation_runs.run(settings)
         except UnknownConnectionError as error:
@@ -211,6 +271,21 @@ def _add_simulation_routes(
             raise HTTPException(
                 status_code=500, detail="Simulation run failed"
             ) from error
+
+    @application.post(
+        "/simulation/run",
+        response_model=SimulationRunResponse,
+        tags=["simulation"],
+    )
+    def run_simulation(
+        request: Request, settings: SimulationRunRequest
+    ) -> SimulationRunResponse:
+        """Run one demo scenario and return map-ready playback data.
+
+        Invalid settings return 422; missing connections return 404.
+        """
+        with limits.guard(_client_address(request)):
+            return run_one(settings)
 
     @application.get(
         "/simulation/runs/{run_id}/results",
@@ -232,14 +307,17 @@ def _add_simulation_routes(
         tags=["simulation"],
         responses={500: {"description": "Passenger comparison failed"}},
     )
-    def compare_passengers(settings: SimulationRunRequest) -> PassengerComparison:
+    def compare_passengers(
+        request: Request, settings: SimulationRunRequest
+    ) -> PassengerComparison:
         """Return cached outcomes for matched settings with and without control."""
-        # Same baseline builder as /simulation/comparison, so both endpoints
-        # pair runs the same way and share one cached no-control run.
-        baseline = run_simulation(no_holding_request(settings)).passenger_outcomes
-        selected = baseline
-        if settings.strategy != NO_HOLDING_STRATEGY:
-            selected = run_simulation(settings).passenger_outcomes
+        with limits.guard(_client_address(request)):
+            # Same baseline builder as /simulation/comparison, so both endpoints
+            # pair runs the same way and share one cached no-control run.
+            baseline = run_one(no_holding_request(settings)).passenger_outcomes
+            selected = baseline
+            if settings.strategy != NO_HOLDING_STRATEGY:
+                selected = run_one(settings).passenger_outcomes
         try:
             # Matched now, not when the response is serialized, so a bad pair
             # is logged and returned as a clear error (#240)
@@ -262,14 +340,17 @@ def _add_simulation_routes(
             500: {"description": "Simulation comparison failed"},
         },
     )
-    def compare_runs(settings: SimulationRunRequest) -> SimulationComparisonResponse:
+    def compare_runs(
+        request: Request, settings: SimulationRunRequest
+    ) -> SimulationComparisonResponse:
         """Run the same connection with and without holding (US-4.1).
 
         Both runs share the scenario's date and seed. Invalid settings return
         422, unknown connections 404 and simulator failures 500.
         """
         try:
-            return run_comparison(simulation_runs, settings)
+            with limits.guard(_client_address(request)):
+                return run_comparison(simulation_runs, settings)
         except UnknownConnectionError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except (OSError, RunError, ValueError) as error:
@@ -290,7 +371,7 @@ def _add_simulation_routes(
         },
     )
     def compare_replications(
-        settings: ReplicationRequest,
+        request: Request, settings: ReplicationRequest
     ) -> ReplicationComparisonResponse:
         """Run R paired holding/no-holding replications (US-6.2, #438).
 
@@ -301,13 +382,14 @@ def _add_simulation_routes(
         settings return 422, unknown connections 404 and simulator failures 500.
         """
         try:
-            return run_replications(
-                simulation_runs,
-                settings,
-                settings.replications,
-                confidence_level=settings.confidence_level,
-                detectable_difference_s=settings.detectable_difference_s,
-            )
+            with limits.guard(_client_address(request)):
+                return run_replications(
+                    simulation_runs,
+                    settings,
+                    settings.replications,
+                    confidence_level=settings.confidence_level,
+                    detectable_difference_s=settings.detectable_difference_s,
+                )
         except UnknownConnectionError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except (OSError, RunError, ValueError) as error:
