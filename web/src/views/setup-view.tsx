@@ -40,7 +40,7 @@ export function SetupView({
       <h1 className="view-title">Scenario setup</h1>
       {presetError !== null && <p className="run-settings-note">{presetError}</p>}
       <section className="panel run-settings" aria-label="Prepared examples">
-        <ExamplePicker />
+        <ExamplePicker presets={presets} />
       </section>
       {presets.length > 0 && (
         <section className="panel run-settings" aria-label="Time-of-day presets">
