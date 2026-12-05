@@ -40,11 +40,14 @@ web/src/App.css, web/src/components/run-settings.css,
 web/tests/lib/scenario-presets.test.ts,
 web/tests/components/scenario-presets.test.tsx,
 web/tests/components/run-settings-panel.test.tsx, AI_USAGE.md.
-- **Verification:** 624 frontend tests passed, frontend lint and typecheck passed, and the Vite app was
+- **Verification:** 625 frontend tests passed, frontend lint, typecheck and production build passed, and the Vite app was
   opened at `http://127.0.0.1:5173/`. Browser checks confirmed all three example cards render, Bad day
   updates transfer, load, walk, hold and disruption controls, and the guide opens and closes.
 - **Corrections:** The example rewind initially used `seek(0)`, which keeps playing if playback was active;
   the picker now pauses before seeking, and the regression test asserts that isPlaying becomes false.
+  PR review also caught duplicated preset values and a misleading Busy peak description: example patches now
+  derive conditions with `presetPatch` from the API list, and the description accurately refers to the
+  afternoon preset's configured demand. Escape now closes the guide, covered by the guide interaction test.
 
 PNG export for the Results view chart-to-image control (#305, Task 6.7.2), stacked on #304: Claude (Claude Code, Anthropic), 50% or more AI-generated.
 Files: web/src/components/ExportControl.tsx, web/tests/components/ExportControl.test.tsx.
