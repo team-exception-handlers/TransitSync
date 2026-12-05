@@ -185,7 +185,7 @@ Better still, when several checks reject the same field with the same message, c
 ## CI and dependencies
 
 ### S8544: install only locked versions
-- Python: every package pinned with `==` in `requirements.txt` / `requirements-dev.txt`
+- Python: every package pinned with `==` in `requirements.in` / `requirements-dev.txt`
 - Front end: commit `package-lock.json` and install with `npm ci`, never `npm install`, in CI
 - Pin GitHub Actions to a release tag (`actions/setup-node@v4`), never a branch
 

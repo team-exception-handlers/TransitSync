@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "../../src/App";
 import { PresetPicker } from "../../src/components/preset-picker";
+import { ExamplePicker } from "../../src/components/example-picker";
 import { RunSettingsPanel } from "../../src/components/run-settings-panel";
 import { connectionRuns } from "../../src/data/connection-runs";
 import { stationViewData } from "../../src/data/stationViewData";
@@ -19,7 +20,7 @@ import { usePlaybackStore } from "../../src/store/usePlaybackStore";
 import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
 import { useViewStore } from "../../src/store/useViewStore";
 import type { ScenarioPreset } from "../../src/types/runSettings";
-import { MORNING, SUNDAY } from "../lib/preset-fixtures";
+import { AFTERNOON, MORNING, SUNDAY } from "../lib/preset-fixtures";
 
 const draft = () => useRunSettingsStore.getState().draft;
 const slider = (name: RegExp) => screen.getByRole("slider", { name }) as HTMLInputElement;
@@ -30,6 +31,7 @@ const runner: ScenarioRunner = vi.fn(async () => parseStationViewData(stationVie
 function Setup({ presets }: Readonly<{ presets: readonly ScenarioPreset[] }>) {
   return (
     <>
+      <ExamplePicker presets={presets} />
       <PresetPicker presets={presets} />
       <RunSettingsPanel runner={runner} />
     </>
@@ -44,6 +46,44 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("preset picker", () => {
+  it("loads each fixed example and rewinds playback to the start", () => {
+    usePlaybackStore.setState({ currentTime_s: 240, isPlaying: true, anchorTime_s: 240 });
+    render(<Setup presets={[MORNING, AFTERNOON, SUNDAY]} />);
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Bad day/ }));
+
+    expect(draft()).toMatchObject({
+      preset: "weekday_morning",
+      transfer_volume: 80,
+      onboard_load: 450,
+      walking_mean_s: 130,
+      max_hold_time: 60,
+      disruption_preset: "platform_delay",
+      disruption_time_s: 120,
+      disruption_magnitude: 60,
+    });
+    expect(usePlaybackStore.getState().currentTime_s).toBe(0);
+    expect(usePlaybackStore.getState().isPlaying).toBe(false);
+  });
+
+  it("shows the afternoon peak values and selection summary for Busy peak", () => {
+    render(<Setup presets={[MORNING, AFTERNOON, SUNDAY]} />);
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Busy peak/ }));
+
+    expect(draft()).toMatchObject({
+      preset: "weekday_afternoon",
+      transfer_volume: 70,
+      onboard_load: 400,
+      walking_mean_s: 130,
+      max_hold_time: 60,
+      disruption_preset: "none",
+    });
+    expect(screen.getByText(/Busy peak selected:/)).toBeDefined();
+    expect(slider(/Transfer volume/).value).toBe("70");
+    expect(slider(/Onboard load/).value).toBe("400");
+  });
+
   it("is hidden when the API listed no presets", () => {
     render(<Setup presets={[]} />);
     expect(screen.queryByRole("group", { name: "Time of day" })).toBeNull();
@@ -102,6 +142,31 @@ describe("preset picker", () => {
 describe("Scenario setup through the API client", () => {
   beforeEach(() => useViewStore.setState({ activeView: "setup" }));
   afterEach(() => useViewStore.setState({ activeView: "station" }));
+
+  it("opens and closes How it works without changing playback or draft settings", () => {
+    usePlaybackStore.setState({ currentTime_s: 180, isPlaying: true });
+    useRunSettingsStore.setState({
+      draft: { ...DEFAULT_RUN_SETTINGS, max_hold_time: 45 },
+    });
+    render(<App runLoader={null} scenarioRunner={runner} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    expect(screen.getByRole("heading", { name: "How it works" })).toBeDefined();
+    expect(screen.getByText(/hold limits are illustrative/i)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("heading", { name: "How it works" })).toBeNull();
+    expect(usePlaybackStore.getState().currentTime_s).toBe(180);
+    expect(usePlaybackStore.getState().isPlaying).toBe(true);
+    expect(draft().max_hold_time).toBe(45);
+
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog", { name: "How it works" })).toBeNull();
+    expect(usePlaybackStore.getState().currentTime_s).toBe(180);
+    expect(draft().max_hold_time).toBe(45);
+  });
 
   it("loads the presets and sends the selected one with its values", async () => {
     const presetLoader = vi.fn(async () => [MORNING, SUNDAY]);

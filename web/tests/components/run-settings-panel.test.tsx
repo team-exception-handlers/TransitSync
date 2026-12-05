@@ -210,6 +210,19 @@ describe("run settings controls", () => {
     expect(note.hidden).toBe(false);
   });
 
+  it("shows plain-language help for irregularity and custom train frequency", () => {
+    render(<RunSettingsPanel runner={null} />);
+    const irregularityHelp = screen.getByRole("button", { name: "What is irregularity threshold (adaptive only)?"
+    });
+    fireEvent.click(irregularityHelp);
+    expect(screen.getByText(/recent difference in time until the next train/).hidden).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    const frequencyHelp = screen.getByRole("button", { name: "What is time between trains?" });
+    fireEvent.click(frequencyHelp);
+    expect(screen.getByText(/plain-language meaning of train headway/).hidden).toBe(false);
+  });
+
   it("restores the backend defaults with Reset to defaults", () => {
     render(<RunSettingsPanel runner={null} />);
     fireEvent.click(screen.getByRole("radio", { name: /^Adaptive/ }));

@@ -55,6 +55,13 @@ const DISRUPTION_LABELS: Record<DisruptionPreset, string> = {
   line_suspension: "Line suspension",
   uneven_headways: "Uneven headways",
 };
+const IRREGULARITY_HELP =
+  "For Adaptive, the recent difference in time until the next train. Above this level "
+  + "the strategy protects connections less and focuses on keeping train gaps even.";
+const DISRUPTION_START_HELP =
+  "Seconds after the run starts before this disruption begins.";
+const DISRUPTION_MAGNITUDE_HELP =
+  "How much the disruption changes service. Platform delay and line suspension use seconds.";
 
 /** Name the numeric control in units appropriate to the selected preset. */
 function disruptionMagnitudeLabel(preset: DisruptionPreset): string {
@@ -201,6 +208,7 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
           <SettingSlider label="Irregularity threshold (adaptive only)"
             value={draft.irregularity_threshold} range={THRESHOLD_RANGE}
             format={formatThreshold} disabled={draft.strategy !== "adaptive"}
+            help={IRREGULARITY_HELP}
             onChange={(value) => update({ irregularity_threshold: value })} />
           <ProvenanceBadge parameterKey="irregularity_threshold" label="Irregularity threshold"
             provenance={provenance?.irregularity_threshold} />
@@ -230,7 +238,7 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
             <>
               <SettingSlider label="Disruption start"
                 value={draft.disruption_time_s ?? 120} range={DISRUPTION_TIME_RANGE}
-                format={formatSeconds}
+                format={formatSeconds} help={DISRUPTION_START_HELP}
                 onChange={(value) => update({ disruption_time_s: value })} />
               <SettingSlider
                 label={disruptionMagnitudeLabel(draft.disruption_preset ?? "none")}
@@ -241,6 +249,9 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
                 format={draft.disruption_preset === "uneven_headways"
                   ? formatHeadwayIrregularity
                   : formatSeconds}
+                help={draft.disruption_preset === "uneven_headways"
+                  ? "How uneven the time between trains is. 1.0 CV means very uneven spacing."
+                  : DISRUPTION_MAGNITUDE_HELP}
                 onChange={(value) => update({ disruption_magnitude: value })} />
             </>
           )}
