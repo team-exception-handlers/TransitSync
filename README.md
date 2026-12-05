@@ -165,7 +165,7 @@ pytest -v                 # all Python tests (unit, Hypothesis property, determi
 pytest --cov              # with coverage
 ruff check .              # lint, including complexity and function size limits
 ruff format --check .     # formatting
-pip-audit -r requirements.lock --require-hashes --disable-pip   # known vulnerabilities, Docker image packages
+pip-audit -r requirements.txt --require-hashes --disable-pip    # known vulnerabilities, Docker image packages
 pip-audit -r requirements-dev.txt                               # known vulnerabilities, development tools
 docker compose config     # validate the container configuration
 ```

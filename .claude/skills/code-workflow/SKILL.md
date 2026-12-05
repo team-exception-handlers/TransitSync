@@ -71,7 +71,7 @@ GitHub access is read-only, so draft wiki text in the local clone at `../Transit
 - Enforce the project-specific limits from the Security wiki page server-side (simulation hours x replications cap, timeouts, rate limits)
 
 ### Dependencies (section 9)
-- Add a package only when merged code uses it. Pin the exact version in `requirements.txt` (runtime) or `requirements-dev.txt` (tools). No two libraries for the same job
+- Add a package only when merged code uses it. Pin the exact version in `requirements.in` (runtime, then regenerate `requirements.txt`) or `requirements-dev.txt` (tools). No two libraries for the same job
 - Every new library needs a "Library Comparisons" wiki entry (template above) in the same PR
 - Copied third-party code needs a comment with source and licence
 
