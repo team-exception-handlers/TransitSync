@@ -6,6 +6,8 @@
  * playback, the connection or the active screen. Closing returns to the prior
  * application state unchanged.
  */
+import { useEffect } from "react";
+
 interface HowItWorksProps {
   open: boolean;
   onClose: () => void;
@@ -13,6 +15,15 @@ interface HowItWorksProps {
 
 /** Explain the simulation, result labels and the tool's limits. */
 export function HowItWorks({ open, onClose }: Readonly<HowItWorksProps>) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <dialog className="how-it-works" open aria-labelledby="how-it-works-title">
