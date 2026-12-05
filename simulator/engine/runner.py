@@ -196,11 +196,14 @@ def _process_events(
     events_path: Path,
     end_s: float,
     skip_event_types: frozenset[EventType],
+    on_event: Callable[[], None] | None,
 ) -> None:
     """Process all events up to ``end_s`` seconds, logging selected types."""
     with EventLogWriter(events_path) as event_log:
 
         def process(event: Event) -> None:
+            if on_event is not None:
+                on_event()
             # Log first, so the log shows the event before anything the
             # components schedule in response to it
             if event.event_type not in skip_event_types:
@@ -302,6 +305,7 @@ def run_scenario(
     output_dir: Path,
     *,
     skip_event_types: Set[EventType] | None = None,
+    on_event: Callable[[], None] | None = None,
 ) -> RunResult:
     """Run one scenario from time 0 to ``scenario.duration_s``.
 
@@ -315,6 +319,10 @@ def run_scenario(
             Defaults to logging everything. Use ``PASSENGER_EVENT_TYPES``
             from ``event_log`` to disable detailed passenger recording.
             All events still reach components and contribute to the summary.
+        on_event: called with no arguments before each event is processed.
+            The API passes its request time limit check here, so the
+            simulator never reads the clock and seeded runs stay identical.
+            Whatever it raises stops the run, like a component error.
 
     Raises:
         ValueError: scenario metadata, duration, master seed or log filter is invalid.
@@ -352,6 +360,7 @@ def run_scenario(
             events_path,
             scenario.duration_s,
             skipped_types,
+            on_event,
         )
         write_summary(summary, summary_path)
         write_manifest(_manifest_record(scenario, components), manifest_path)

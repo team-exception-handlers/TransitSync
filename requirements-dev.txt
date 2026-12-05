@@ -1,5 +1,5 @@
 # AI contribution: Below 50% AI-generated
--r requirements.txt
+-r requirements.in
 hypothesis==6.170.1
 httpx2==2.16.0
 pytest==9.1.1

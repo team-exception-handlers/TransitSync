@@ -57,3 +57,13 @@
 .preset-conditions { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 13px; }
 .preset-conditions dt { color: #5b6168; }
 .preset-conditions dd { margin: 0; font-family: "IBM Plex Mono", monospace; }
+.example-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.example-picker legend { width: 100%; padding-bottom: 8px; }
+.example-selection { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: #f3f4f1; color: #3d434a; font-size: 13px; }
+.how-it-works { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 20px; border: 1px solid #d8dbd5; border-radius: 12px; color: #16191d; box-shadow: 0 18px 50px rgba(22,25,29,0.22); }
+.how-it-works::backdrop { background: rgba(22,25,29,0.35); }
+.how-it-works-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.how-it-works-header h2 { margin: 0; }
+.how-it-works section { margin-top: 16px; }
+.how-it-works h3 { margin: 0 0 6px; font-size: 15px; }
+.how-it-works p, .how-it-works li { color: #3d434a; font-size: 14px; line-height: 1.55; }

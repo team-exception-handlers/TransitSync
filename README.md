@@ -145,9 +145,12 @@ Copy the `run_id` from the run response into `GET /simulation/runs/{run_id}/resu
 | `.env` (copy of `.env.example`) | `SUPABASE_DB_URL` | Supabase PostgreSQL connection string. Only needed for the data extraction scripts |
 | `.env` | `SUPABASE_SSL_ROOT_CERT` | Optional path to the Supabase CA certificate |
 | Process environment | `TRANSITSYNC_CORS_ORIGINS` | Comma-separated browser origins the API accepts. Defaults to `http://localhost:5173,http://127.0.0.1:5173` |
+| Process environment | `TRANSITSYNC_MAX_CONCURRENT_RUNS` | Most simulation requests that run at once. One more gets HTTP 503. Defaults to `4` |
+| Process environment | `TRANSITSYNC_RUN_REQUESTS_PER_MINUTE` | Most simulation requests one client can start in a minute. One more gets HTTP 429 with a `Retry-After` header. Defaults to `30` |
+| Process environment | `TRANSITSYNC_RUN_TIMEOUT_S` | Seconds one simulation request may run before it is stopped with HTTP 504. Defaults to `120` |
 | `web/.env` (copy of `web/.env.example`) | `VITE_API_URL` | Backend address for the front end, for example `http://localhost:8000` |
 
-`.env` files are git-ignored. Never commit a real connection string or key. The API reads `TRANSITSYNC_CORS_ORIGINS` from the shell, not from `.env`. To allow another origin in PowerShell:
+`.env` files are git-ignored. Never commit a real connection string or key. The API reads the `TRANSITSYNC_*` variables from the shell, not from `.env`; Docker Compose passes them to the backend container. The [Security wiki page](https://github.com/team-exception-handlers/TransitSync/wiki/Security#simulation-limits) explains the three simulation limits. To allow another origin in PowerShell:
 
 ```powershell
 $env:TRANSITSYNC_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
@@ -162,7 +165,7 @@ pytest -v                 # all Python tests (unit, Hypothesis property, determi
 pytest --cov              # with coverage
 ruff check .              # lint, including complexity and function size limits
 ruff format --check .     # formatting
-pip-audit -r requirements.lock --require-hashes --disable-pip   # known vulnerabilities, Docker image packages
+pip-audit -r requirements.txt --require-hashes --disable-pip    # known vulnerabilities, Docker image packages
 pip-audit -r requirements-dev.txt                               # known vulnerabilities, development tools
 docker compose config     # validate the container configuration
 ```
