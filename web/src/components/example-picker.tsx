@@ -17,6 +17,13 @@ export function ExamplePicker() {
   const draft = useRunSettingsStore((state) => state.draft);
   const update = useRunSettingsStore((state) => state.update);
 
+  function selectedExample(): ScenarioExample | null {
+    return SCENARIO_EXAMPLES.find((example) =>
+      (Object.keys(example.patch) as (keyof typeof draft)[])
+        .every((key) => draft[key] === example.patch[key]),
+    ) ?? null;
+  }
+
   function choose(example: ScenarioExample) {
     update(example.patch);
     usePlaybackStore.getState().pause();
@@ -24,23 +31,31 @@ export function ExamplePicker() {
   }
 
   function selected(example: ScenarioExample): boolean {
-    return (Object.keys(example.patch) as (keyof typeof draft)[])
-      .every((key) => draft[key] === example.patch[key]);
+    return selectedExample()?.name === example.name;
   }
 
+  const chosen = selectedExample();
+
   return (
-    <fieldset className="preset-picker example-picker">
-      <legend>Examples</legend>
-      {SCENARIO_EXAMPLES.map((example) => (
-        <label key={example.name} className="strategy-option">
-          <input type="radio" name={groupName} checked={selected(example)}
-            onChange={() => choose(example)} />
-          <span className="strategy-text">
-            {example.label}
-            <small>{example.description}</small>
-          </span>
-        </label>
-      ))}
-    </fieldset>
+    <>
+      <fieldset className="preset-picker example-picker">
+        <legend>Examples</legend>
+        {SCENARIO_EXAMPLES.map((example) => (
+          <label key={example.name} className="strategy-option">
+            <input type="radio" name={groupName} checked={selected(example)}
+              onChange={() => choose(example)} />
+            <span className="strategy-text">
+              {example.label}
+              <small>{example.description}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {chosen !== null && (
+        <p className="example-selection" aria-live="polite">
+          <strong>{chosen.label} selected:</strong> {chosen.description}
+        </p>
+      )}
+    </>
   );
 }

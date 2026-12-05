@@ -66,6 +66,24 @@ describe("preset picker", () => {
     expect(usePlaybackStore.getState().isPlaying).toBe(false);
   });
 
+  it("shows the afternoon peak values and selection summary for Busy peak", () => {
+    render(<Setup presets={[MORNING, SUNDAY]} />);
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Busy peak/ }));
+
+    expect(draft()).toMatchObject({
+      preset: "weekday_afternoon",
+      transfer_volume: 70,
+      onboard_load: 400,
+      walking_mean_s: 130,
+      max_hold_time: 60,
+      disruption_preset: "none",
+    });
+    expect(screen.getByText(/Busy peak selected:/)).toBeDefined();
+    expect(slider(/Transfer volume/).value).toBe("70");
+    expect(slider(/Onboard load/).value).toBe("400");
+  });
+
   it("is hidden when the API listed no presets", () => {
     render(<Setup presets={[]} />);
     expect(screen.queryByRole("group", { name: "Time of day" })).toBeNull();
