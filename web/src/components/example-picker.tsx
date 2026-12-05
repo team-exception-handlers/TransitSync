@@ -7,30 +7,37 @@
  * before explicitly choosing "Run scenario".
  */
 import { useId } from "react";
-import { SCENARIO_EXAMPLES, type ScenarioExample } from "../lib/scenario-presets";
+import { scenarioExamples, type ResolvedScenarioExample } from "../lib/scenario-presets";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useRunSettingsStore } from "../store/useRunSettingsStore";
+import type { ScenarioPreset } from "../types/runSettings";
 
-/** Render three named cards and apply the selected card to the draft. */
-export function ExamplePicker() {
+interface ExamplePickerProps {
+  /** Current values returned by GET /scenario/presets. */
+  presets: readonly ScenarioPreset[];
+}
+
+/** Render available example cards and apply the selected preset to the draft. */
+export function ExamplePicker({ presets }: Readonly<ExamplePickerProps>) {
   const groupName = useId();
   const draft = useRunSettingsStore((state) => state.draft);
   const update = useRunSettingsStore((state) => state.update);
+  const examples = scenarioExamples(presets);
 
-  function selectedExample(): ScenarioExample | null {
-    return SCENARIO_EXAMPLES.find((example) =>
+  function selectedExample(): ResolvedScenarioExample | null {
+    return examples.find((example) =>
       (Object.keys(example.patch) as (keyof typeof draft)[])
         .every((key) => draft[key] === example.patch[key]),
     ) ?? null;
   }
 
-  function choose(example: ScenarioExample) {
+  function choose(example: ResolvedScenarioExample) {
     update(example.patch);
     usePlaybackStore.getState().pause();
     usePlaybackStore.getState().seek(0);
   }
 
-  function selected(example: ScenarioExample): boolean {
+  function selected(example: ResolvedScenarioExample): boolean {
     return selectedExample()?.name === example.name;
   }
 
@@ -40,7 +47,7 @@ export function ExamplePicker() {
     <>
       <fieldset className="preset-picker example-picker">
         <legend>Examples</legend>
-        {SCENARIO_EXAMPLES.map((example) => (
+        {examples.map((example) => (
           <label key={example.name} className="strategy-option">
             <input type="radio" name={groupName} checked={selected(example)}
               onChange={() => choose(example)} />
