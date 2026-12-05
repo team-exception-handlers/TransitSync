@@ -10,43 +10,34 @@
  */
 import type { PresetConditions, RunSettings, ScenarioPreset } from "../types/runSettings";
 
-/** One fixed, friendly scenario that combines time, demand and disruption values. */
+/** Friendly label and disruption override layered on a server-owned preset. */
 export interface ScenarioExample {
   name: "normal_morning" | "bad_day" | "busy_peak";
   label: string;
   description: string;
-  patch: Partial<RunSettings>;
+  presetName: string;
+  disruption: Partial<RunSettings>;
 }
 
-/** Fixed examples for the onboarding picker (#472); they reuse existing preset and disruption controls. */
-export const SCENARIO_EXAMPLES: readonly ScenarioExample[] = [
+interface ScenarioExampleDefinition extends ScenarioExample {
+  presetName: "weekday_morning" | "weekday_afternoon";
+}
+
+/** Example descriptions and disruption-only overrides, not copied preset values. */
+const SCENARIO_EXAMPLE_DEFINITIONS: readonly ScenarioExampleDefinition[] = [
   {
     name: "normal_morning",
     label: "Normal weekday morning",
     description: "A typical 07:00 transfer period with no disruption.",
-    patch: {
-      preset: "weekday_morning",
-      transfer_volume: 80,
-      train_headway_s: null,
-      onboard_load: 450,
-      walking_mean_s: 130,
-      max_hold_time: 60,
-      disruption_preset: "none",
-      disruption_enabled: false,
-      disruption_magnitude: 60,
-    },
+    presetName: "weekday_morning",
+    disruption: { disruption_preset: "none", disruption_enabled: false },
   },
   {
     name: "bad_day",
     label: "Bad day",
     description: "A busy morning with a 60-second platform delay.",
-    patch: {
-      preset: "weekday_morning",
-      transfer_volume: 80,
-      train_headway_s: null,
-      onboard_load: 450,
-      walking_mean_s: 130,
-      max_hold_time: 60,
+    presetName: "weekday_morning",
+    disruption: {
       disruption_preset: "platform_delay",
       disruption_enabled: true,
       disruption_time_s: 120,
@@ -56,20 +47,32 @@ export const SCENARIO_EXAMPLES: readonly ScenarioExample[] = [
   {
     name: "busy_peak",
     label: "Busy peak",
-    description: "Afternoon peak demand with a fuller train and more transfers.",
-    patch: {
-      preset: "weekday_afternoon",
-      transfer_volume: 70,
-      train_headway_s: null,
-      onboard_load: 400,
-      walking_mean_s: 130,
-      max_hold_time: 60,
-      disruption_preset: "none",
-      disruption_enabled: false,
-      disruption_magnitude: 60,
-    },
+    description: "Weekday afternoon service using the preset's configured demand and onboard load.",
+    presetName: "weekday_afternoon",
+    disruption: { disruption_preset: "none", disruption_enabled: false },
   },
 ] as const;
+
+/** One example whose settings are derived from the current API preset list. */
+export interface ResolvedScenarioExample extends ScenarioExample {
+  patch: Partial<RunSettings>;
+}
+
+/** Build available examples from server-owned preset values and local disruption choices. */
+export function scenarioExamples(presets: readonly ScenarioPreset[]): ResolvedScenarioExample[] {
+  return SCENARIO_EXAMPLE_DEFINITIONS.flatMap((definition) => {
+    const preset = presets.find((item) => item.name === definition.presetName);
+    if (preset === undefined) return [];
+    return [{
+      name: definition.name,
+      label: definition.label,
+      description: definition.description,
+      presetName: definition.presetName,
+      disruption: definition.disruption,
+      patch: { ...presetPatch(preset), ...definition.disruption },
+    }];
+  });
+}
 
 /** Loads the preset list; the setup view accepts any function of this shape. */
 export type PresetLoader = (signal?: AbortSignal) => Promise<ScenarioPreset[]>;

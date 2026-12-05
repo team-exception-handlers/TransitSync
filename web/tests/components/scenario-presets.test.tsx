@@ -20,7 +20,7 @@ import { usePlaybackStore } from "../../src/store/usePlaybackStore";
 import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
 import { useViewStore } from "../../src/store/useViewStore";
 import type { ScenarioPreset } from "../../src/types/runSettings";
-import { MORNING, SUNDAY } from "../lib/preset-fixtures";
+import { AFTERNOON, MORNING, SUNDAY } from "../lib/preset-fixtures";
 
 const draft = () => useRunSettingsStore.getState().draft;
 const slider = (name: RegExp) => screen.getByRole("slider", { name }) as HTMLInputElement;
@@ -31,7 +31,7 @@ const runner: ScenarioRunner = vi.fn(async () => parseStationViewData(stationVie
 function Setup({ presets }: Readonly<{ presets: readonly ScenarioPreset[] }>) {
   return (
     <>
-      <ExamplePicker />
+      <ExamplePicker presets={presets} />
       <PresetPicker presets={presets} />
       <RunSettingsPanel runner={runner} />
     </>
@@ -48,7 +48,7 @@ afterEach(cleanup);
 describe("preset picker", () => {
   it("loads each fixed example and rewinds playback to the start", () => {
     usePlaybackStore.setState({ currentTime_s: 240, isPlaying: true, anchorTime_s: 240 });
-    render(<Setup presets={[MORNING, SUNDAY]} />);
+    render(<Setup presets={[MORNING, AFTERNOON, SUNDAY]} />);
 
     fireEvent.click(screen.getByRole("radio", { name: /^Bad day/ }));
 
@@ -67,7 +67,7 @@ describe("preset picker", () => {
   });
 
   it("shows the afternoon peak values and selection summary for Busy peak", () => {
-    render(<Setup presets={[MORNING, SUNDAY]} />);
+    render(<Setup presets={[MORNING, AFTERNOON, SUNDAY]} />);
 
     fireEvent.click(screen.getByRole("radio", { name: /^Busy peak/ }));
 
@@ -158,6 +158,13 @@ describe("Scenario setup through the API client", () => {
     expect(screen.queryByRole("heading", { name: "How it works" })).toBeNull();
     expect(usePlaybackStore.getState().currentTime_s).toBe(180);
     expect(usePlaybackStore.getState().isPlaying).toBe(true);
+    expect(draft().max_hold_time).toBe(45);
+
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog", { name: "How it works" })).toBeNull();
+    expect(usePlaybackStore.getState().currentTime_s).toBe(180);
     expect(draft().max_hold_time).toBe(45);
   });
 
