@@ -1,0 +1,68 @@
+# AI contribution: 50% or more AI-generated
+# Dependabot opens a pull request when a dependency has a newer version
+# (Release 1 feedback, Code Quality section 9). Updates come weekly and in
+# groups, so reviewers get a few pull requests instead of one per package.
+# Its pull requests run the same CI as everyone else's, including the
+# Security scan in .github/workflows/security.yml.
+#
+# Python: requirements.in lists the pins and pip-compile generates the hashed
+# requirements.txt from it. Dependabot recognises that pair, so a Python
+# update changes both files and reruns pip-compile with the options in the
+# requirements.txt header. .python-version keeps it on Python 3.12.
+version: 2
+
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore
+    open-pull-requests-limit: 5
+
+  # Major versions get their own pull request, since they can break the app
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+    groups:
+      web-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    # TypeScript 7 cannot install yet: openapi-typescript needs ^5 and
+    # typescript-eslint needs <6.1. Remove this once both support 7 (#496)
+    ignore:
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
+    commit-message:
+      prefix: chore
+    open-pull-requests-limit: 5
+
+  # Each FROM line names its tag next to the digest. Dependabot reads the tag
+  # to find newer images and moves the digest with it
+  - package-ecosystem: docker
+    directories:
+      - "/"
+      - "/web"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+
+  # Keeps every workflow on the same, current version of each action
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore

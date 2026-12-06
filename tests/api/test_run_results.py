@@ -122,7 +122,9 @@ def test_incomplete_cached_data_returns_a_controlled_error(monkeypatch):
     service = SimulationRunService(load_station_layouts())
     run_id = "a" * 64
     service._cache[run_id] = {"run_id": run_id}
-    monkeypatch.setattr(main, "SimulationRunService", lambda layouts: service)
+    monkeypatch.setattr(
+        main, "SimulationRunService", lambda layouts, **_options: service
+    )
     response = TestClient(create_app()).get(f"/simulation/runs/{run_id}/results")
     assert response.status_code == 500
     assert response.json()["detail"] == "Cached run results are invalid"

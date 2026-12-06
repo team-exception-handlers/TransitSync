@@ -13,6 +13,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ConnectionSelector } from "./components/connection-selector";
 import { ProvenanceBadge } from "./components/provenance-badge";
+import { HowItWorks } from "./components/how-it-works";
 import { SourcesView } from "./components/sources-view";
 import { connectionRuns } from "./data/connection-runs";
 import { stationViewData } from "./data/stationViewData";
@@ -93,6 +94,7 @@ export default function App({
   parameterProvenanceLoader = defaultParameterProvenanceLoader,
   presetLoader = defaultPresetLoader,
 }: Readonly<AppProps>) {
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   // Loaded once here and passed down, so every screen shows the same sources.
   const [provenance, setProvenance] = useState<ParameterProvenanceMap>({});
   // Time-of-day presets (#261), also loaded once: only the active screen is
@@ -204,6 +206,10 @@ export default function App({
           <ProvenanceBadge parameterKey="stm_schedule" label="STM schedule"
             provenance={provenance.stm_schedule} />
         </div>
+        <button type="button" className="playback-button how-it-works-button"
+          aria-haspopup="dialog" onClick={() => setHowItWorksOpen(true)}>
+          How it works
+        </button>
       </header>
 
       <div className="workspace">
@@ -226,6 +232,7 @@ export default function App({
           {screens[activeView]}
         </main>
       </div>
+      <HowItWorks open={howItWorksOpen} onClose={() => setHowItWorksOpen(false)} />
     </div>
   );
 }

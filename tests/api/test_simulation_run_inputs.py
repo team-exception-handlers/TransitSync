@@ -101,7 +101,9 @@ def test_every_strategy_observes_the_incoming_transfer_groups(monkeypatch, strat
             source_counts.append(len(sources))
             super().__init__(sources)
 
-    def fake_run_scenario(scenario, _streams, component_factory, output_dir: Path):
+    def fake_run_scenario(
+        scenario, _streams, component_factory, output_dir: Path, **_options
+    ):
         component_factory(scenario, StreamManager(42))
         events_path = output_dir / "events.jsonl"
         decisions_path = output_dir / "decisions.jsonl"

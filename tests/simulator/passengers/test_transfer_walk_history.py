@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Verify transfer walk snapshots remain available after corridor admission.
 
 The component is driven through its scheduler so the test covers both active

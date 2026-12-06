@@ -42,7 +42,7 @@ def recorded_scenario(monkeypatch):
         ]
         return scenario
 
-    def run(scenario, stream_factory, component_factory, output_dir):
+    def run(scenario, stream_factory, component_factory, output_dir, **_options):
         recorded["run"] = scenario
         component_factory(scenario, stream_factory(scenario.master_seed))
         events = output_dir / "events.jsonl"

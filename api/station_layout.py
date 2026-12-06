@@ -1,3 +1,4 @@
+# AI contribution: 50% or more AI-generated
 """Load and validate the static station layout catalog served by the API."""
 
 import json

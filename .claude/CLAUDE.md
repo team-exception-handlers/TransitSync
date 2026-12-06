@@ -40,12 +40,13 @@ py -3.12 -m venv .venv                   # once; project targets Python 3.12+
 .\.venv\Scripts\python.exe -m pytest     # all tests
 .\.venv\Scripts\python.exe -m ruff check .            # lint
 .\.venv\Scripts\python.exe -m ruff format --check .   # format check
+.\.venv\Scripts\pip-audit.exe -r requirements.txt --require-hashes --disable-pip   # known vulnerabilities (CI: security.yml)
 python scripts/load_gtfs.py data/rem --agency REM --dry-run
-# after changing requirements.txt, regenerate the hashed lock the Docker image uses
-.\.venv\Scripts\pip-compile.exe --allow-unsafe --generate-hashes --no-emit-index-url --output-file=requirements.lock --pip-args='--only-binary :all:' --strip-extras requirements.txt
+# after changing requirements.in, regenerate the hashed requirements.txt the Docker image uses
+.\.venv\Scripts\pip-compile.exe --allow-unsafe --generate-hashes --no-emit-index-url --output-file=requirements.txt --strip-extras requirements.in
 ```
 
-Always run Python tools through `.venv`; the system Python (3.14) does not have the project dependencies. `requirements.txt` holds runtime packages, `requirements-dev.txt` adds pytest, Hypothesis and ruff. Update this section as real commands are added.
+Always run Python tools through `.venv`; the system Python (3.14) does not have the project dependencies. `requirements.in` holds runtime packages and pip-compile turns it into the hashed `requirements.txt` (on Windows it also adds `tzdata`, which only Windows needs; delete that entry before committing). `requirements-dev.txt` adds pytest, Hypothesis and ruff. Update this section as real commands are added.
 
 ## Engine core (US-1.1)
 

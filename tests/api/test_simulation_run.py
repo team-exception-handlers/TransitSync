@@ -339,6 +339,7 @@ def test_every_registered_strategy_builds_through_the_api(
         _stream_factory,
         component_factory,
         output_dir: Path,
+        **_options,
     ) -> SimpleNamespace:
         component_factory(scenario, StreamManager(42))
         events_path = output_dir / "events.jsonl"

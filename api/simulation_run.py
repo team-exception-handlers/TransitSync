@@ -22,7 +22,7 @@ import logging
 import statistics
 import tempfile
 from collections import OrderedDict, defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future
 from copy import deepcopy
 from dataclasses import replace
@@ -268,14 +268,22 @@ class SimulationRunService:
     Scenario files and schedules remain read-only during independent runs.
     """
 
-    def __init__(self, station_layouts: Mapping[str, StationLayoutResponse]) -> None:
+    def __init__(
+        self,
+        station_layouts: Mapping[str, StationLayoutResponse],
+        *,
+        on_event: Callable[[], None] | None = None,
+    ) -> None:
         """Load fixed network data and prepare a bounded per-app result cache.
 
         The supplied layouts are validated at app startup. Connection lookups use
         the same index as the connection-data route, so both agree on which
         layout owns a connection; a repeated connection ID raises ValueError.
+        ``on_event`` goes to every run's runner; the app passes its request
+        time limit check (``RunLimits.check_deadline``).
         """
         self._connections = index_connections(station_layouts)
+        self._on_event = on_event
         self._network = load_reference_network()
         self._dataset = dataset_metadata(self._network)
         # Compile the prediction kernel during application setup, so the first
@@ -384,7 +392,11 @@ class SimulationRunService:
         )
         with tempfile.TemporaryDirectory(prefix="transitsync-api-run-") as folder:
             result = run_scenario(
-                scenario, StreamManager, build_components, Path(folder)
+                scenario,
+                StreamManager,
+                build_components,
+                Path(folder),
+                on_event=self._on_event,
             )
             export = _export_metadata(result.manifest_path)
             event_records = _read_json_lines(result.events_path)

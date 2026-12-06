@@ -386,3 +386,51 @@ def test_run_without_an_auditing_strategy_writes_an_empty_decision_log(
 ):
     result = run_scenario(minimal_scenario, build_streams, build_tiny_network, tmp_path)
     assert result.decisions_path.read_bytes() == b""
+
+
+def test_on_event_runs_once_before_each_event_without_changing_the_output(
+    tmp_path, minimal_scenario, build_streams, build_tiny_network
+):
+    """The API's time limit hook sees every event and leaves the log as it was."""
+    calls = []
+    hooked = run_scenario(
+        minimal_scenario,
+        build_streams,
+        build_tiny_network,
+        tmp_path / "hooked",
+        on_event=lambda: calls.append(len(calls)),
+    )
+    plain = run_scenario(
+        minimal_scenario, build_streams, build_tiny_network, tmp_path / "plain"
+    )
+    # 9 events in the hand-worked timeline, so 9 calls
+    assert len(calls) == len(EXPECTED_TIMELINE)
+    assert hooked.events_path.read_bytes() == plain.events_path.read_bytes()
+    assert hooked.summary_path.read_bytes() == plain.summary_path.read_bytes()
+
+
+def test_on_event_error_stops_the_run_and_leaves_no_output(
+    tmp_path, minimal_scenario, build_streams, build_tiny_network
+):
+    """Edge case: a run stopped mid-way (an API time limit) leaves nothing behind."""
+
+    class OutOfTimeError(Exception):
+        pass
+
+    seen = []
+
+    def stop_at_the_fifth_event():
+        seen.append(None)
+        if len(seen) == 5:
+            raise OutOfTimeError
+
+    with pytest.raises(OutOfTimeError):
+        run_scenario(
+            minimal_scenario,
+            build_streams,
+            build_tiny_network,
+            tmp_path,
+            on_event=stop_at_the_fifth_event,
+        )
+    assert len(seen) == 5
+    assert _output_files(tmp_path) == []

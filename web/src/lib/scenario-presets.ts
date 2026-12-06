@@ -10,6 +10,70 @@
  */
 import type { PresetConditions, RunSettings, ScenarioPreset } from "../types/runSettings";
 
+/** Friendly label and disruption override layered on a server-owned preset. */
+export interface ScenarioExample {
+  name: "normal_morning" | "bad_day" | "busy_peak";
+  label: string;
+  description: string;
+  presetName: string;
+  disruption: Partial<RunSettings>;
+}
+
+interface ScenarioExampleDefinition extends ScenarioExample {
+  presetName: "weekday_morning" | "weekday_afternoon";
+}
+
+/** Example descriptions and disruption-only overrides, not copied preset values. */
+const SCENARIO_EXAMPLE_DEFINITIONS: readonly ScenarioExampleDefinition[] = [
+  {
+    name: "normal_morning",
+    label: "Normal weekday morning",
+    description: "A typical 07:00 transfer period with no disruption.",
+    presetName: "weekday_morning",
+    disruption: { disruption_preset: "none", disruption_enabled: false },
+  },
+  {
+    name: "bad_day",
+    label: "Bad day",
+    description: "A busy morning with a 60-second platform delay.",
+    presetName: "weekday_morning",
+    disruption: {
+      disruption_preset: "platform_delay",
+      disruption_enabled: true,
+      disruption_time_s: 120,
+      disruption_magnitude: 60,
+    },
+  },
+  {
+    name: "busy_peak",
+    label: "Busy peak",
+    description: "Weekday afternoon service using the preset's configured demand and onboard load.",
+    presetName: "weekday_afternoon",
+    disruption: { disruption_preset: "none", disruption_enabled: false },
+  },
+] as const;
+
+/** One example whose settings are derived from the current API preset list. */
+export interface ResolvedScenarioExample extends ScenarioExample {
+  patch: Partial<RunSettings>;
+}
+
+/** Build available examples from server-owned preset values and local disruption choices. */
+export function scenarioExamples(presets: readonly ScenarioPreset[]): ResolvedScenarioExample[] {
+  return SCENARIO_EXAMPLE_DEFINITIONS.flatMap((definition) => {
+    const preset = presets.find((item) => item.name === definition.presetName);
+    if (preset === undefined) return [];
+    return [{
+      name: definition.name,
+      label: definition.label,
+      description: definition.description,
+      presetName: definition.presetName,
+      disruption: definition.disruption,
+      patch: { ...presetPatch(preset), ...definition.disruption },
+    }];
+  });
+}
+
 /** Loads the preset list; the setup view accepts any function of this shape. */
 export type PresetLoader = (signal?: AbortSignal) => Promise<ScenarioPreset[]>;
 

@@ -58,6 +58,7 @@ body {
 
 /* The two schedule credits stack beside the connection picker instead of stretching the top bar. */
 .schedule-sources { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
+.how-it-works-button { margin-left: auto; }
 
 /* BRANDING */
 
