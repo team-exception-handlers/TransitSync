@@ -67,3 +67,9 @@
 .how-it-works section { margin-top: 16px; }
 .how-it-works h3 { margin: 0 0 6px; font-size: 15px; }
 .how-it-works p, .how-it-works li { color: #3d434a; font-size: 14px; line-height: 1.55; }
+/* Save the current settings under a name (#468) */
+.save-scenario { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+.save-scenario label { font-weight: 500; }
+.save-scenario .save-scenario-name { width: 220px; }
+.save-scenario .playback-button { padding: 0 14px; font: 500 14px "IBM Plex Sans", Arial, sans-serif; cursor: pointer; }
+.save-scenario .run-settings-note { flex-basis: 100%; margin: 0; }
