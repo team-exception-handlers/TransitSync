@@ -34,6 +34,12 @@ updates:
         update-types:
           - minor
           - patch
+    # TypeScript 7 cannot install yet: openapi-typescript needs ^5 and
+    # typescript-eslint needs <6.1. Remove this once both support 7 (#496)
+    ignore:
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
     commit-message:
       prefix: chore
     open-pull-requests-limit: 5
