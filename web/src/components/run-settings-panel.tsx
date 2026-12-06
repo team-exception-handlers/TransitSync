@@ -13,7 +13,8 @@
  * called when "Run scenario" is clicked, never on a change, because a run is
  * a full simulation and dragging a slider would queue dozens of them.
  *
- * The current draft can be saved in the browser under a name (#468).
+ * The current draft can be saved in the browser under a name (#468), and a
+ * saved scenario loaded back into the controls or deleted (#469).
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
@@ -29,12 +30,13 @@ import {
   formatSeconds,
   formatThreshold,
 } from "../lib/run-settings";
-import type { DisruptionPreset } from "../types/runSettings";
+import type { DisruptionPreset, RunSettings } from "../types/runSettings";
 import type { ScenarioRunner } from "../lib/simulation-api";
 import type { ParameterProvenanceMap } from "../types/provenance";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useRunSettingsStore } from "../store/useRunSettingsStore";
 import { SaveScenario } from "./save-scenario";
+import { SavedScenarioList } from "./saved-scenario-list";
 import { SettingChoice } from "./setting-choice";
 import { SettingSlider } from "./setting-slider";
 import { ParameterControls } from "./parameter-controls";
@@ -114,6 +116,14 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
     setEntryErrors({});
     setResetCount((count) => count + 1);
   }
+  // Loading a saved scenario replaces the draft the same way: the settings go
+  // through the store's normalising update, and the rows remount so a bad
+  // typed entry does not hide the loaded value.
+  function loadScenario(settings: RunSettings) {
+    update(settings);
+    setEntryErrors({});
+    setResetCount((count) => count + 1);
+  }
 
   // A run belongs to the connection it was started for: leaving that
   // connection (or the page) cancels it so it cannot replace a newer view.
@@ -165,6 +175,7 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
       </div>
 
       <SaveScenario />
+      <SavedScenarioList onLoad={loadScenario} />
 
       {runner === null && (
         <p className="run-settings-note">
