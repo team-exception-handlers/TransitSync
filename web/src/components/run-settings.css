@@ -73,3 +73,10 @@
 .save-scenario .save-scenario-name { width: 220px; }
 .save-scenario .playback-button { padding: 0 14px; font: 500 14px "IBM Plex Sans", Arial, sans-serif; cursor: pointer; }
 .save-scenario .run-settings-note { flex-basis: 100%; margin: 0; }
+/* Saved scenarios: load or delete (#469) */
+.saved-scenarios { margin-top: 12px; }
+.saved-scenarios-title { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.saved-scenarios-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.saved-scenarios-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.saved-scenario-name { margin-right: auto; font-weight: 500; overflow-wrap: anywhere; }
+.saved-scenarios-list .playback-button { padding: 0 14px; font: 500 14px "IBM Plex Sans", Arial, sans-serif; cursor: pointer; }

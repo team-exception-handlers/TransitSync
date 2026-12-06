@@ -1,6 +1,6 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Scenarios the user saved by name (#468), kept in the browser's
+ * Scenarios the user saved by name (#468), listed, loaded and deleted (#469),, kept in the browser's
  * localStorage through Zustand's persist middleware, so they survive a
  * reload without a backend or a new library.
  *
@@ -29,6 +29,8 @@ interface SavedScenariosStore {
   // Save a copy of `settings` under `name`, replacing any scenario with that name.
   // Returns false (and saves nothing) when the name is blank.
   save: (name: string, settings: RunSettings) => boolean;
+  // Delete the scenario saved under `name`; does nothing if there is none.
+  remove: (name: string) => void;
 }
 
 /** The name a scenario is stored under. */
@@ -51,6 +53,14 @@ export const useSavedScenariosStore = create<SavedScenariosStore>()(
         set((state) => ({ scenarios: { ...state.scenarios, [key]: scenario } }));
         return true;
       },
+
+      remove: (name) => set((state) => {
+        const key = scenarioName(name);
+        if (!(key in state.scenarios)) return state;
+        const scenarios = { ...state.scenarios };
+        delete scenarios[key];
+        return { scenarios };
+      }),
     }),
     {
       name: SAVED_SCENARIOS_KEY,
@@ -61,3 +71,8 @@ export const useSavedScenariosStore = create<SavedScenariosStore>()(
     },
   ),
 );
+
+/** Saved scenarios sorted by name, as the list shows them. */
+export function sortedScenarios(scenarios: Readonly<Record<string, SavedScenario>>): SavedScenario[] {
+  return Object.values(scenarios).sort((a, b) => a.name.localeCompare(b.name));
+}
