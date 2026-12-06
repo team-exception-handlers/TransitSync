@@ -1,7 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /**
  * Load completed-transfer statistics for the active cached run.
- * Validate the approved fixed-bin contract before publishing API data.
+ * Validate API defined contiguous bins and reuse latest successful result
  */
 import { create } from "zustand";
 import { configuredApiUrl } from "../lib/simulation-api";
@@ -35,11 +35,7 @@ export function parseConnectionDistribution(
   if (body.run_id !== runId || typeof data !== "object" || data === null) {
     throw new TypeError("Run results do not match the requested run");
   }
-  const validBins = Array.isArray(data.bins) && data.bins.length === 20
-    && data.bins.every((bin, index) =>
-      typeof bin === "object" && bin !== null
-      && bin.lower_s === index * 30 && bin.upper_s === (index + 1) * 30
-      && isCount(bin.count));
+  const validBins = hasContiguousBins(data.bins);
   const validCounts = isCount(data.observed_count)
     && isCount(data.incomplete_count) && isCount(data.overflow_count);
   // Null percentiles mean no completed observations, never a zero-second wait.
@@ -75,6 +71,8 @@ export const useConnectionDistributionStore = create<DistributionState>((set, ge
   error: null,
   load: async (runId, signal) => {
     if (signal.aborted) return;
+    const current = get();
+    if (current.runId === runId && current.data !== null) return;
     set({ runId, data: null, error: null });
     try {
       const baseUrl = configuredApiUrl();
@@ -93,3 +91,26 @@ export const useConnectionDistributionStore = create<DistributionState>((set, ge
     }
   },
 }));
+
+/**
+ * Accept nonempty, contiguous intervals starting at zero.
+ * The API defines the number and width of bins; counts remain whole passengers.
+ */
+function hasContiguousBins(
+  value: unknown,
+): value is ConnectionDistribution["bins"] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+
+  let previousUpper = 0;
+  for (const bin of value) {
+    if (typeof bin !== "object" || bin === null
+      || !isTime(bin.lower_s) || !isTime(bin.upper_s)
+      || !isCount(bin.count)
+      || bin.lower_s !== previousUpper
+      || bin.upper_s <= bin.lower_s) {
+      return false;
+    }
+    previousUpper = bin.upper_s;
+  }
+  return true;
+}

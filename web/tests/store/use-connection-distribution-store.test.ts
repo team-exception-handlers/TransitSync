@@ -95,3 +95,76 @@ it("does not let an older run overwrite a newer result", async () => {
   expect(useConnectionDistributionStore.getState().data)
     .toEqual(payload(SECOND).connection_time_distribution);
 });
+
+it("accepts a longer contiguous API range", () => {
+  const body = payload();
+  body.connection_time_distribution.bins = Array.from({ length: 30 }, (_, index) => ({
+    lower_s: index * 30,
+    upper_s: (index + 1) * 30,
+    count: index === 0 ? 2 : 0,
+  }));
+
+  expect(parseConnectionDistribution(body, FIRST).bins).toHaveLength(30);
+});
+
+it("accepts contiguous bins with unequal widths", () => {
+  const body = payload();
+  body.connection_time_distribution.bins = [
+    { lower_s: 0, upper_s: 60, count: 2 },
+    { lower_s: 60, upper_s: 900, count: 0 },
+  ];
+
+  expect(parseConnectionDistribution(body, FIRST).bins)
+    .toEqual(body.connection_time_distribution.bins);
+});
+
+it.each(["empty", "gap", "overlap", "reversed", "non-finite"])(
+  "rejects %s bin definitions",
+  (problem) => {
+    const body = payload();
+    const bins = body.connection_time_distribution.bins;
+    if (problem === "empty") bins.length = 0;
+    if (problem === "gap") bins[1].lower_s = 31;
+    if (problem === "overlap") bins[1].lower_s = 29;
+    if (problem === "reversed") bins[0].upper_s = 0;
+    if (problem === "non-finite") bins[bins.length - 1].upper_s = Infinity;
+
+    expect(() => parseConnectionDistribution(body, FIRST)).toThrow(TypeError);
+  },
+);
+
+it("reuses successful results when reopening the same run", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(Response.json(payload()));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await useConnectionDistributionStore.getState().load(
+    FIRST, new AbortController().signal,
+  );
+  const loaded = useConnectionDistributionStore.getState().data;
+  await useConnectionDistributionStore.getState().load(
+    FIRST, new AbortController().signal,
+  );
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(useConnectionDistributionStore.getState().data).toBe(loaded);
+  expect(useConnectionDistributionStore.getState().error).toBeNull();
+});
+
+it("retries the same run after a failed request", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response("", { status: 404 }))
+    .mockResolvedValueOnce(Response.json(payload()));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await useConnectionDistributionStore.getState().load(
+    FIRST, new AbortController().signal,
+  );
+  await useConnectionDistributionStore.getState().load(
+    FIRST, new AbortController().signal,
+  );
+
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(useConnectionDistributionStore.getState().data)
+    .toEqual(payload().connection_time_distribution);
+  expect(useConnectionDistributionStore.getState().error).toBeNull();
+});

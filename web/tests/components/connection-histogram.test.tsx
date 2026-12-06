@@ -51,13 +51,17 @@ it("keeps coincident percentile labels on separate rows", () => {
   expect(screen.getByText("P95").getAttribute("y")).toBe("47");
 });
 
-it("reports overflow without drawing a false endpoint marker", () => {
-  const data = { ...distribution(), p95_s: 660, overflow_count: 1 };
+it("pins an overflowing percentile and preserves its actual value", () => {
+  const data = { ...distribution(), p95_s: 621, overflow_count: 20 };
   const { container } = render(<ConnectionHistogram data={data} />);
-  expect(container.querySelector('[data-percentile="P95"]')).toBeNull();
-  expect(screen.getByText("P95: 11 min 0 s (outside 0–10 min range)")).toBeDefined();
-  expect(screen.getByText("Over 10 min: 1 passengers")).toBeDefined();
-  expect(screen.getByText(/Incomplete transfers: 1/)).toBeDefined();
+  const marker = container.querySelector('[data-percentile="P95"]');
+
+  expect(marker?.getAttribute("x1")).toBe("600");
+  expect(screen.getByText("P95 > 10 min")).toBeDefined();
+  expect(screen.getByText(
+    "P95: 10 min 21 s (outside 0-10 min range)",
+  )).toBeDefined();
+  expect(screen.getByText("Over 10 min: 20 passengers")).toBeDefined();
 });
 
 it("shows an empty full-range chart with unavailable percentiles", () => {
@@ -71,4 +75,40 @@ it("shows an empty full-range chart with unavailable percentiles", () => {
   expect(container.querySelectorAll("[data-percentile]")).toHaveLength(0);
   expect(screen.getByText("No completed transfers.")).toBeDefined();
   expect(screen.getByText("Median (P50): —")).toBeDefined();
+});
+
+it("uses the API range for bars, ticks, and percentile positions", () => {
+  const data = distribution();
+  data.bins = Array.from({ length: 30 }, (_, index) => ({
+    lower_s: index * 30,
+    upper_s: (index + 1) * 30,
+    count: index === 0 ? 2 : 0,
+  }));
+  data.median_s = 450;
+  data.p95_s = 900;
+
+  const { container } = render(<ConnectionHistogram data={data} />);
+  const bars = container.querySelectorAll("rect");
+
+  expect(bars).toHaveLength(30);
+  expect(bars[0].getAttribute("width")).toBe("18");
+  expect(bars[29].getAttribute("x")).toBe("582");
+  expect(container.querySelector('[data-percentile="Median (P50)"]')
+    ?.getAttribute("x1")).toBe("330");
+  expect(container.querySelector('[data-percentile="P95"]')
+    ?.getAttribute("x1")).toBe("600");
+  expect(screen.getByText("15", { selector: "svg text" })).toBeDefined();
+  expect(screen.getByText("Over 15 min: 0 passengers")).toBeDefined();
+});
+
+it("pins both percentiles when both exceed the displayed range", () => {
+  const data = { ...distribution(), median_s: 610, p95_s: 621 };
+  const { container } = render(<ConnectionHistogram data={data} />);
+
+  expect(container.querySelector('[data-percentile="Median (P50)"]')
+    ?.getAttribute("x1")).toBe("600");
+  expect(container.querySelector('[data-percentile="P95"]')
+    ?.getAttribute("x1")).toBe("600");
+  expect(screen.getByText("Median (P50) > 10 min")).toBeDefined();
+  expect(screen.getByText("P95 > 10 min")).toBeDefined();
 });
