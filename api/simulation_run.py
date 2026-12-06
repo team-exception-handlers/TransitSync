@@ -587,7 +587,13 @@ def _build_components(
     connecting = platform_by_id[connection.to_platform_id]
     feeder_headway_s = _headway_targets(network, scenario)[feeder.platform_id]
     route = _build_transfer_route(scenario, feeder_headway_s, feeder, connecting)
-    transfers = TransferComponent([route], streams)
+    # The lambda reads ``trains`` only during the run, after it is assigned
+    # below; the two components need each other (#399)
+    transfers = TransferComponent(
+        [route],
+        streams,
+        feeder_delayed=lambda train_id: trains.system_delayed(train_id),
+    )
     trains = _build_train_component(
         scenario, network, connection, request, transfers, route, streams
     )
