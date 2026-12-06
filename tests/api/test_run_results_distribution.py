@@ -58,7 +58,11 @@ def cached_results(monkeypatch):
             "seed": 42,
             "replication_count": 1,
         }
-    monkeypatch.setattr(main, "SimulationRunService", lambda layouts: service)
+    monkeypatch.setattr(
+        main,
+        "SimulationRunService",
+        lambda layouts, *, on_event=None: service,
+        )
     return TestClient(create_app()), service
 
 
