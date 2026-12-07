@@ -1,0 +1,6 @@
+/* AI contribution: 50% or more AI-generated */
+.connection-histogram { min-width: 0; padding: 18px 20px; }
+.connection-histogram h2 { margin: 0; font-size: 18px; }
+.connection-histogram p { color: #5b6168; font-size: 13px; }
+.connection-histogram svg { display: block; width: 100%; height: auto; }
+.connection-histogram svg text { font-size: 12px; font-family: "IBM Plex Mono", monospace; }
