@@ -8,6 +8,7 @@ import {
   parseSimulationComparison,
   runComparison,
 } from "../../src/lib/simulation-api";
+import type { ConnectionDistribution } from "../../src/lib/connection-distribution";
 
 const CONNECTION = "mcgill-rem-green";
 
@@ -116,4 +117,40 @@ describe("parseSimulationComparison", () => {
     expect(() => parseSimulationComparison(BODY, "edouard_montpetit-rem-blue"))
       .toThrow("Run does not contain connection: edouard_montpetit-rem-blue");
   });
+});
+
+/** A compact valid distribution; algorithm correctness has separate tests. */
+function histogram(): ConnectionDistribution {
+  return {
+    bins: [{ lower_s: 0, upper_s: 600, count: 1 }],
+    observed_count: 1, incomplete_count: 0, overflow_count: 0,
+    median_s: 60, p95_s: 60,
+  };
+}
+
+it("parses distributions from the paired response", () => {
+  const holding = histogram();
+  const noHolding = histogram();
+  const pair = parseSimulationComparison({
+    ...BODY,
+    holding: { ...BODY.holding, run_id: "a".repeat(64) },
+    no_holding: { ...BODY.no_holding, run_id: "b".repeat(64) },
+    distributions: { holding, no_holding: noHolding },
+  }, CONNECTION);
+
+  expect(pair.distributions).toEqual({ holding, noHolding });
+});
+
+it("rejects paired distributions with different boundaries", () => {
+  const noHolding = histogram();
+  noHolding.bins[0].upper_s = 900;
+  const body = {
+    ...BODY,
+    holding: { ...BODY.holding, run_id: "a".repeat(64) },
+    no_holding: { ...BODY.no_holding, run_id: "b".repeat(64) },
+    distributions: { holding: histogram(), no_holding: noHolding },
+  };
+
+  expect(() => parseSimulationComparison(body, CONNECTION))
+    .toThrow("Comparison histogram bins differ");
 });

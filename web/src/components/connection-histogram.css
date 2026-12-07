@@ -4,3 +4,10 @@
 .connection-histogram p { color: #5b6168; font-size: 13px; }
 .connection-histogram svg { display: block; width: 100%; height: auto; }
 .connection-histogram svg text { font-size: 12px; font-family: "IBM Plex Mono", monospace; }
+
+/* Width and border differences distinguish the series without relying on color. */
+.histogram-legend { display: flex; flex-wrap: wrap; gap: 18px; padding: 0; list-style: none; }
+.histogram-legend li { display: flex; align-items: center; gap: 7px; }
+.histogram-legend li::before { content: ""; width: 14px; height: 12px; }
+.histogram-selected::before { background: #0b6e69; }
+.histogram-baseline::before { background: #b9bdb6; border: 1px dashed #5b6168; }

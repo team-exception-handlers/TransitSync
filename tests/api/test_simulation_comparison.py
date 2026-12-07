@@ -235,3 +235,22 @@ def test_baseline_runs_once_across_slider_changes(monkeypatch):
         ("connection_protection", 300),
         ("no_control", None),
     ]
+
+def test_distributions_match_each_paired_runs_cached_results(client, comparison):
+    """The overlay receives statistics from the exact two runs being compared."""
+    distributions = comparison["distributions"]
+    for side in ("holding", "no_holding"):
+        run_id = comparison[side]["run_id"]
+        response = client.get(f"/simulation/runs/{run_id}/results")
+        assert response.status_code == 200
+        assert distributions[side] == response.json()["connection_time_distribution"]
+
+    held_edges = [
+        (item["lower_s"], item["upper_s"])
+        for item in distributions["holding"]["bins"]
+    ]
+    base_edges = [
+        (item["lower_s"], item["upper_s"])
+        for item in distributions["no_holding"]["bins"]
+    ]
+    assert held_edges == base_edges
