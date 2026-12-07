@@ -62,7 +62,7 @@ def cached_results(monkeypatch):
         main,
         "SimulationRunService",
         lambda layouts, *, on_event=None: service,
-        )
+    )
     return TestClient(create_app()), service
 
 
