@@ -237,7 +237,10 @@ def test_master_seed_changes_the_run_id_only_when_set():
     seeded = SimulationRunRequest(connection_id="mcgill-rem-green", master_seed=7)
     other = SimulationRunRequest(connection_id="mcgill-rem-green", master_seed=8)
 
-    unset_json = plain.model_dump_json(exclude={"master_seed"}).encode("utf-8")
+    # The default run length is left out too (#452), so this is the same
+    # body the run ID hashed before either field existed
+    unset = {"master_seed", "run_length"}
+    unset_json = plain.model_dump_json(exclude=unset).encode("utf-8")
     assert plain.run_id == hashlib.sha256(unset_json).hexdigest()
     assert len({plain.run_id, seeded.run_id, other.run_id}) == 3
 

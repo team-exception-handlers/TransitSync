@@ -797,6 +797,12 @@ export interface components {
             irregularity_threshold?: number | null;
             /** Master Seed */
             master_seed?: number | null;
+            /**
+             * Run Length
+             * @default one_hour
+             * @enum {string}
+             */
+            run_length?: "one_hour" | "full_day";
         };
         /**
          * SimulationRunResponse

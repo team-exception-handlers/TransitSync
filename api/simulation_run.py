@@ -37,6 +37,7 @@ from pydantic_core import from_json
 
 from api.connection_data import index_connections
 from api.network_data import DATASET_ID, dataset_metadata, load_reference_network
+from api.run_length import RunLength, apply_run_length
 from api.run_results import RunResultsResponse
 from api.station_layout import Connection, StationLayoutResponse
 from api.station_layout import Platform as LayoutPlatform
@@ -186,6 +187,8 @@ class SimulationRunRequest(BaseModel):
     # scenario while holding and no-holding still share one. None keeps
     # the scenario's own seed, as every other optional field does.
     master_seed: int | None = Field(default=None, ge=0, strict=True)
+    # One hour (the default) or the full service day (US-8.1, #452)
+    run_length: RunLength = "one_hour"
 
     @model_validator(mode="before")
     @classmethod
@@ -209,10 +212,13 @@ class SimulationRunRequest(BaseModel):
     def run_id(self) -> str:
         """Identify this settings combination in the application's run cache.
 
-        An unset master_seed is left out, so a request without one keeps the
-        run ID it had before the field existed (#438, the #412 references).
+        An unset master_seed and the default one-hour run length are left out,
+        so such a request keeps the run ID it had before those fields existed
+        (#438, #452, the #412 references).
         """
-        unset = {"master_seed"} if self.master_seed is None else None
+        unset = {"master_seed"} if self.master_seed is None else set()
+        if self.run_length == "one_hour":
+            unset.add("run_length")
         return sha256(self.model_dump_json(exclude=unset).encode("utf-8")).hexdigest()
 
     @model_validator(mode="after")
@@ -466,6 +472,7 @@ class SimulationRunService:
         The maximum hold is set in both control search and operating safeguards.
         Prediction-error kappa is shared across arrival, transfer, and load inputs.
         Returned scenario state is replaced rather than mutating the committed data.
+        A full-day run length then widens the window before headways are read.
         """
         if request.preset is None:
             scenario = load_scenario_file(
@@ -475,6 +482,7 @@ class SimulationRunService:
             scenario = resolve_preset(
                 request.preset, self._dataset, interchanges=(interchange_id,)
             )
+        scenario = apply_run_length(scenario, request.run_length, self._dataset)
         parameters = _requested_parameters(scenario.parameters, request)
         max_hold_s = (
             scenario.operating_rules.max_hold_time
