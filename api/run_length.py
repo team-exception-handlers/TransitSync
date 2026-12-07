@@ -8,10 +8,9 @@ reaches a platform after 05:30 and the last one leaves before 01:46, so
 every train of the day is inside the window.
 """
 
-import json
 from typing import Literal
 
-from simulator.scenario import DatasetMetadata, Scenario, load_scenario_json
+from simulator.scenario import DatasetMetadata, Scenario, with_window
 
 RunLength = Literal["one_hour", "full_day"]
 
@@ -24,14 +23,10 @@ def apply_run_length(
 ) -> Scenario:
     """Return the scenario with the window ``run_length`` asks for.
 
-    One hour keeps the scenario as it is. Full day replaces only the start
-    time and duration, then loads the result again, so the scenario check
-    (dataset coverage, overnight service, workload cap) sees the new window.
+    One hour keeps the scenario as it is. Full day moves it to 05:30 to 02:00
+    through ``with_window``, so the scenario checks (dataset coverage,
+    overnight service, workload cap) see the new window.
     """
     if run_length == "one_hour":
         return scenario
-    values = scenario.to_dict()
-    # The saved UTC start belongs to the old start time and would be rejected
-    del values["resolved_start_utc"], values["resolved_start_utc_offset"]
-    values |= {"start_time": FULL_DAY_START, "duration_s": FULL_DAY_DURATION_S}
-    return load_scenario_json(json.dumps(values), {dataset.dataset_id: dataset})
+    return with_window(scenario, FULL_DAY_START, FULL_DAY_DURATION_S, dataset)

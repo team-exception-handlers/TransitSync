@@ -249,6 +249,28 @@ def resolve_preset(
     return _scenario_from_mapping(values, {dataset.dataset_id: dataset})
 
 
+def with_window(
+    scenario: Scenario,
+    start_time: str,
+    duration_s: int | float,
+    dataset: DatasetMetadata,
+    *,
+    dst_fold: int | None = None,
+) -> Scenario:
+    """Return ``scenario`` moved to a new time window, validated again.
+
+    Every other setting is kept. The window goes back through the loader's
+    own checks (coverage, overnight service, workload cap, clock changes), so
+    a window that would not load from a file is rejected here too. The saved
+    UTC start and fold belong to the old start time, so they are dropped; a
+    new start that occurs twice needs its own ``dst_fold``.
+    """
+    values = scenario.to_dict()
+    del values["resolved_start_utc"], values["resolved_start_utc_offset"]
+    values |= {"start_time": start_time, "duration_s": duration_s, "dst_fold": dst_fold}
+    return _scenario_from_mapping(values, {dataset.dataset_id: dataset})
+
+
 def _scenario_from_mapping(
     values: dict[str, Any], datasets: dict[str, DatasetMetadata]
 ) -> Scenario:
