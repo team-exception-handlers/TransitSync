@@ -30,11 +30,13 @@ CONTROL_ONLY_FIELDS = frozenset(
     {"irregularity_threshold", "error_magnitude", "max_hold_time"}
 )
 
+
 class ComparisonDistributions(BaseModel):
     """Connection-time distributions for the two runs in one paired comparison."""
 
     holding: ConnectionTimeDistribution
     no_holding: ConnectionTimeDistribution
+
 
 class SimulationComparisonResponse(BaseModel):
     """Both runs plus their shared date (ISO), seed and duration (seconds)."""
