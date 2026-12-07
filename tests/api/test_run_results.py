@@ -6,7 +6,9 @@ from fastapi.testclient import TestClient
 
 import api.main as main
 import api.simulation_run as simulation_run
+from api.connection_time_distribution import compute_connection_time_distribution
 from api.main import create_app
+from api.passenger_outcomes import PassengerOutcome
 from api.simulation_run import SimulationRunService
 from api.station_layout import load_station_layouts
 
@@ -43,6 +45,12 @@ def test_results_match_the_requested_run(monkeypatch, strategy):
     ):
         assert payload[key] == playback[key]
     assert "passenger_tracks" not in payload
+    # Real runs for both strategies must expose statistics from their own records.
+    outcomes = [
+        PassengerOutcome.model_validate(item) for item in playback["passenger_outcomes"]
+    ]
+    expected = compute_connection_time_distribution(outcomes).model_dump()
+    assert payload["connection_time_distribution"] == expected
 
 
 def test_same_settings_reuse_run_id_without_rerunning(monkeypatch):
