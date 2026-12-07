@@ -111,6 +111,27 @@ describe("full-day playback", () => {
     expect(state().currentTime_s).toBe(LATE_S + 80);
   });
 
+  it("jumps from late at night straight back to the morning and back again", () => {
+    // A fresh copy has empty caches, so it shows what a jump must look like
+    const fresh = fullDayRun();
+    state().seek(LATE_S + 115);
+    state().play();
+    frameAt(1000);
+    expect(state().snapshot()).toStrictEqual(getNetworkSnapshot(fresh, LATE_S + 116));
+
+    state().seek(115);
+    const morning = state().snapshot()!;
+    expect(morning).toStrictEqual(getNetworkSnapshot(fresh, 115));
+    expect(morning.passengers.length).toBeGreaterThan(0);
+    expect(morning.passengers.some((p) => p.passenger_id.startsWith("late-"))).toBe(false);
+    expect(state().isPlaying).toBe(true);
+
+    frameAt(2000);
+    expect(state().currentTime_s).toBe(116);
+    state().seek(LATE_S + 115);
+    expect(state().snapshot()).toStrictEqual(getNetworkSnapshot(fresh, LATE_S + 115));
+  });
+
   it("stops at 02:00 and rewinds from the end of the day", () => {
     state().seek(80000);
     expect(state().currentTime_s).toBe(73800);
