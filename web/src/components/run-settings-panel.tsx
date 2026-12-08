@@ -12,6 +12,8 @@
  * Controls only edit the draft in the run settings store. The simulator is
  * called when "Run scenario" is clicked, never on a change, because a run is
  * a full simulation and dragging a slider would queue dozens of them.
+ *
+ * The current draft can be saved in the browser under a name (#468).
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
@@ -34,6 +36,7 @@ import type { ScenarioRunner } from "../lib/simulation-api";
 import type { ParameterProvenanceMap } from "../types/provenance";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useRunSettingsStore } from "../store/useRunSettingsStore";
+import { SaveScenario } from "./save-scenario";
 import { SettingChoice } from "./setting-choice";
 import { SettingSlider } from "./setting-slider";
 import { ParameterControls } from "./parameter-controls";
@@ -165,6 +168,8 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
           </button>
         </div>
       </div>
+
+      <SaveScenario />
 
       {runner === null && (
         <p className="run-settings-note">
