@@ -13,6 +13,17 @@ export const MORNING: ScenarioPreset = {
   },
 };
 
+export const AFTERNOON: ScenarioPreset = {
+  name: "weekday_afternoon",
+  label: "Weekday afternoon peak",
+  start_time: "16:00:00",
+  duration_s: 3600,
+  conditions: {
+    transfer_volume: 70, train_headway_s: null, onboard_load: 400,
+    walking_mean_s: 130, max_hold_time: 60,
+  },
+};
+
 export const SUNDAY: ScenarioPreset = {
   name: "sunday_morning",
   label: "Sunday morning",

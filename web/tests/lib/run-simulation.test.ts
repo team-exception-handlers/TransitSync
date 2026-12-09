@@ -88,6 +88,34 @@ describe("runSimulation", () => {
       "The simulation run failed on the server (HTTP 500). Try again in a moment.");
   });
 
+  it("says when to run again after the API's rate limit (429)", async () => {
+    const error = await failure(vi.fn(async () => new Response(
+      JSON.stringify({ detail: "Too many simulation requests" }),
+      { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "42" } })));
+
+    expect(error.status).toBe(429);
+    expect(error.message).toBe(
+      "Too many runs from this browser in the last minute. Run again in 42 s.");
+  });
+
+  it("falls back to a minute when a 429 has no usable Retry-After", async () => {
+    const error = await failure(vi.fn(async () => new Response("", {
+      status: 429, headers: { "Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT" } })));
+
+    expect(error.message).toBe(
+      "Too many runs from this browser in the last minute. Run again in a minute.");
+  });
+
+  it("explains a busy simulator (503) and a run stopped at the time limit (504)", async () => {
+    const busy = await failure(vi.fn(async () => jsonResponse(503, { detail: "busy" })));
+    const stopped = await failure(vi.fn(async () => jsonResponse(504, { detail: "stopped" })));
+
+    expect(busy.message).toBe("The simulator is busy with other runs. Try again in a moment.");
+    expect(stopped.status).toBe(504);
+    expect(stopped.message).toBe("This run took longer than the server allows and was stopped. "
+      + "Try lighter settings, such as a lower transfer volume.");
+  });
+
   it("says the API is unreachable when fetch itself fails", async () => {
     const error = await failure(vi.fn(async () => {
       throw new TypeError("Failed to fetch");

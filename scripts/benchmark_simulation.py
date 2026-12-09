@@ -224,7 +224,7 @@ def source_metadata():
         path = Path(name)
         allowed = (
             path.suffix in (".py", ".toml", ".lock")
-            or name in ("requirements.txt", "requirements-dev.txt")
+            or name in ("requirements.in", "requirements.txt", "requirements-dev.txt")
             or name.startswith("config/")
         )
         if allowed and not path.name.startswith(".env") and path.is_file():

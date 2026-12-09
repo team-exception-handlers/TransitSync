@@ -17,6 +17,7 @@ from simulator.scenario import (
     load_scenario_file,
     load_scenario_json,
     resolve_preset,
+    with_window,
 )
 from simulator.scenario_parameters import ScenarioParameters
 
@@ -434,6 +435,55 @@ def test_elapsed_duration_across_fall_back_stays_within_25_hour_day(dataset):
     dataset = replace(dataset, coverage_end=date(2026, 11, 1))
     scenario = load(dataset, date="2026-11-01", start_time="00:30", duration_s=86400)
     assert scenario.duration_s == 86400
+
+
+def test_with_window_moves_only_the_window(dataset):
+    scenario = load(dataset, master_seed=7, parameters={"onboard_load": 300})
+
+    moved = with_window(scenario, "05:30", 73800, dataset)
+
+    assert (moved.start_time.isoformat(), moved.duration_s) == ("05:30:00", 73800)
+    # The window, plus the UTC start worked out from it
+    window = (
+        "start_time",
+        "duration_s",
+        "resolved_start_utc",
+        "resolved_start_utc_offset",
+    )
+    before, after = scenario.to_dict(), moved.to_dict()
+    for key in window:
+        del before[key], after[key]
+    assert after == before
+
+
+@pytest.mark.parametrize(
+    ("overrides", "start_time", "duration_s", "message"),
+    [
+        ({}, "05:30", 0, "duration_s: must be finite"),
+        ({}, "24:00", 3600, "start_time"),
+        ({"date": "2026-12-31"}, "05:30", 73800, "outside dataset coverage"),
+        ({"repetitions": 5}, "05:30", 73800, "100 simulated hours"),
+        ({"date": "2026-11-01"}, "01:30", 3600, "dst_fold.*occurs twice"),
+    ],
+)
+def test_with_window_rejects_a_window_that_would_not_load(
+    dataset, overrides, start_time, duration_s, message
+):
+    """Each case is a scenario that loads, moved to a window that does not."""
+    scenario = load(dataset, **overrides)
+
+    with pytest.raises(ScenarioValidationError, match=message):
+        with_window(scenario, start_time, duration_s, dataset)
+
+
+def test_with_window_drops_the_old_fold_and_takes_a_new_one(dataset):
+    repeated = load(dataset, date="2026-11-01", start_time="01:30", dst_fold=1)
+
+    morning = with_window(repeated, "07:00", 3600, dataset)
+    back = with_window(morning, "01:30", 3600, dataset, dst_fold=1)
+
+    assert morning.dst_fold is None
+    assert back == repeated
 
 
 @pytest.mark.parametrize(

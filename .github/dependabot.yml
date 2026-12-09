@@ -5,10 +5,10 @@
 # Its pull requests run the same CI as everyone else's, including the
 # Security scan in .github/workflows/security.yml.
 #
-# Python: CI fails while requirements.lock does not match requirements.txt.
-# If a Dependabot pull request changes requirements.txt without the lock,
-# regenerate the lock with the pip-compile command at the top of
-# requirements.txt and push it to that branch.
+# Python: requirements.in lists the pins and pip-compile generates the hashed
+# requirements.txt from it. Dependabot recognises that pair, so a Python
+# update changes both files and reruns pip-compile with the options in the
+# requirements.txt header. .python-version keeps it on Python 3.12.
 version: 2
 
 updates:
@@ -34,6 +34,12 @@ updates:
         update-types:
           - minor
           - patch
+    # TypeScript 7 cannot install yet: openapi-typescript needs ^5 and
+    # typescript-eslint needs <6.1. Remove this once both support 7 (#496)
+    ignore:
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
     commit-message:
       prefix: chore
     open-pull-requests-limit: 5

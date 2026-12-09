@@ -16,7 +16,7 @@ from simulator.network_config import load_network
 from simulator.trains.disruption import DelayInjection
 from simulator.trains.train import ScheduledStop, Train
 from simulator.trains.train_component import TrainComponent
-from simulator.trains.train_generator import generate_from_headway
+from tests.simulator.trains.headway_trains import headway_trains
 
 
 def _train(train_id: str, platform_b: str = "P-B") -> Train:
@@ -97,7 +97,7 @@ def test_named_delay_preset_runs_and_writes_a_reproducible_manifest(
     )
 
     def build_components(_scenario, _streams):
-        trains = generate_from_headway(
+        trains = headway_trains(
             start_s=0,
             end_s=0,
             headway_s=300,

@@ -10,8 +10,39 @@ import {
   presetDurationLabel,
   presetPatch,
   presetStartLabel,
+  scenarioExamples,
 } from "../../src/lib/scenario-presets";
-import { MORNING } from "./preset-fixtures";
+import { AFTERNOON, MORNING } from "./preset-fixtures";
+
+describe("scenarioExamples", () => {
+  it("derives example condition values from the loaded server presets", () => {
+    const examples = scenarioExamples([MORNING, AFTERNOON]);
+    const updatedAfternoon = {
+      ...AFTERNOON,
+      conditions: { ...AFTERNOON.conditions, transfer_volume: 110, onboard_load: 550 },
+    };
+    const updatedExamples = scenarioExamples([MORNING, updatedAfternoon]);
+    expect(examples.map((example) => example.name)).toStrictEqual([
+      "normal_morning", "bad_day", "busy_peak",
+    ]);
+    for (const example of examples) {
+      expect(example.description.length).toBeGreaterThan(10);
+      expect(example.patch.transfer_volume).toBeGreaterThan(0);
+      expect(example.patch.onboard_load).toBeGreaterThan(0);
+      expect(example.patch.max_hold_time).toBeGreaterThan(0);
+    }
+    expect(examples[0].patch.transfer_volume).toBe(MORNING.conditions.transfer_volume);
+    expect(updatedExamples[2].patch.transfer_volume).toBe(110);
+    expect(updatedExamples[2].patch.onboard_load).toBe(550);
+  });
+
+  it("omits examples whose required preset was not returned by the API", () => {
+    const examples = scenarioExamples([MORNING]);
+
+    expect(examples.map((example) => example.name)).toStrictEqual(["normal_morning", "bad_day"]);
+    expect(scenarioExamples([])).toStrictEqual([]);
+  });
+});
 
 describe("parseScenarioPresets", () => {
   it("accepts the API's list unchanged", () => {

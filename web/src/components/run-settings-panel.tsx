@@ -1,9 +1,9 @@
 // AI contribution: 50% or more AI-generated
 /**
  * Run settings panel of the Scenario setup view (#45, #50, #60, #183, #182,
- * #25): choose a strategy, the adaptive irregularity threshold, the
- * prediction-error magnitude and the demo disruption, plus the scenario
- * conditions (#251 to #257), then run the selected connection with those
+ * #25): choose a strategy, the run length (#450), the adaptive irregularity
+ * threshold, the prediction-error magnitude and the demo disruption, plus the
+ * scenario conditions (#251 to #257), then run the selected connection with those
  * values.
  *
  * Typed values are checked before a run (#256): while any entry is invalid,
@@ -20,10 +20,12 @@ import {
   DISRUPTION_PRESETS,
   DISRUPTION_TIME_RANGE,
   HEADWAY_IRREGULARITY_RANGE,
+  RUN_LENGTHS,
   STRATEGY_OPTIONS,
   THRESHOLD_RANGE,
   formatErrorMagnitude,
   formatHeadwayIrregularity,
+  formatRunLength,
   formatSeconds,
   formatThreshold,
 } from "../lib/run-settings";
@@ -44,12 +46,22 @@ const ERROR_MAGNITUDE_HELP =
 const DISRUPTION_HELP =
   "None leaves a baseline run. Platform delay and line suspension use seconds; uneven "
   + "headways uses a coefficient of variation (CV). Its start time begins irregular spacing.";
+const RUN_LENGTH_HELP =
+  "One hour runs the scenario's own hour. Full day runs every train from 05:30 to "
+  + "02:00, so morning, midday and evening demand are all in one run; it takes longer.";
 const DISRUPTION_LABELS: Record<DisruptionPreset, string> = {
   none: "None",
   platform_delay: "Platform delay",
   line_suspension: "Line suspension",
   uneven_headways: "Uneven headways",
 };
+const IRREGULARITY_HELP =
+  "For Adaptive, the recent difference in time until the next train. Above this level "
+  + "the strategy protects connections less and focuses on keeping train gaps even.";
+const DISRUPTION_START_HELP =
+  "Seconds after the run starts before this disruption begins.";
+const DISRUPTION_MAGNITUDE_HELP =
+  "How much the disruption changes service. Platform delay and line suspension use seconds.";
 
 /** Name the numeric control in units appropriate to the selected preset. */
 function disruptionMagnitudeLabel(preset: DisruptionPreset): string {
@@ -196,12 +208,16 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
           <SettingSlider label="Irregularity threshold (adaptive only)"
             value={draft.irregularity_threshold} range={THRESHOLD_RANGE}
             format={formatThreshold} disabled={draft.strategy !== "adaptive"}
+            help={IRREGULARITY_HELP}
             onChange={(value) => update({ irregularity_threshold: value })} />
           <ProvenanceBadge parameterKey="irregularity_threshold" label="Irregularity threshold"
             provenance={provenance?.irregularity_threshold} />
         </fieldset>
 
         <div className="run-settings-values" key={resetCount}>
+          <SettingChoice label="Run length" options={RUN_LENGTHS} value={draft.run_length}
+            format={formatRunLength} note={RUN_LENGTH_HELP}
+            onChange={(runLength) => update({ run_length: runLength })} />
           <ParameterControls provenance={provenance} onEntryError={reportEntryError} />
           <SettingSlider label="Error magnitude" value={draft.error_magnitude}
             range={ERROR_MAGNITUDE_RANGE} format={formatErrorMagnitude}
@@ -222,7 +238,7 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
             <>
               <SettingSlider label="Disruption start"
                 value={draft.disruption_time_s ?? 120} range={DISRUPTION_TIME_RANGE}
-                format={formatSeconds}
+                format={formatSeconds} help={DISRUPTION_START_HELP}
                 onChange={(value) => update({ disruption_time_s: value })} />
               <SettingSlider
                 label={disruptionMagnitudeLabel(draft.disruption_preset ?? "none")}
@@ -233,6 +249,9 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
                 format={draft.disruption_preset === "uneven_headways"
                   ? formatHeadwayIrregularity
                   : formatSeconds}
+                help={draft.disruption_preset === "uneven_headways"
+                  ? "How uneven the time between trains is. 1.0 CV means very uneven spacing."
+                  : DISRUPTION_MAGNITUDE_HELP}
                 onChange={(value) => update({ disruption_magnitude: value })} />
             </>
           )}

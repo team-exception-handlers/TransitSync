@@ -27,6 +27,9 @@ export type DisruptionPreset =
   | "line_suspension"
   | "uneven_headways";
 
+/** One hour (the scenario's own window) or the full service day (US-8.1). */
+export type RunLength = "one_hour" | "full_day";
+
 /** The values the run settings panel edits, in backend units. */
 export interface RunSettings {
   strategy: StrategyName;
@@ -69,6 +72,8 @@ export interface RunSettings {
    * (US-6.2, #438). null keeps the scenario's own seed.
    */
   master_seed?: number | null;
+  /** How much of the service day the run covers (#450); one hour by default. */
+  run_length: RunLength;
 }
 
 /** JSON body of one run request, exactly as the API schema defines it. */

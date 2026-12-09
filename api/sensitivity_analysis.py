@@ -176,9 +176,7 @@ def _configured_parameter(
         )
     classification = source.classification
     if classification == "published":
-        raise SensitivityConfigurationError(
-            f"{name} is published and cannot be swept"
-        )
+        raise SensitivityConfigurationError(f"{name} is published and cannot be swept")
     return SensitivityParameter(
         name=name,
         low=low,

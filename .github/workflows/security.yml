@@ -2,7 +2,7 @@
 # Dependency vulnerability scan (Release 1 feedback, Code Quality section 9).
 #
 # pip-audit checks Python packages against the Python Packaging Advisory
-# Database: requirements.lock is exactly what the Docker image installs, and
+# Database: requirements.txt is exactly what the Docker image installs, and
 # requirements-dev.txt adds the test and lint tools. npm audit checks the
 # front end's web/package-lock.json. A pull request fails if a package it
 # would merge has a known vulnerability. The weekly run catches a new
@@ -51,8 +51,8 @@ jobs:
 
       # --require-hashes checks every package against its hash in the lock;
       # --disable-pip audits the versions as pinned instead of resolving again
-      - name: Audit the Docker image's packages (requirements.lock)
-        run: pip-audit --requirement requirements.lock --require-hashes --disable-pip --progress-spinner off
+      - name: Audit the Docker image's packages (requirements.txt)
+        run: pip-audit --requirement requirements.txt --require-hashes --disable-pip --progress-spinner off
 
       - name: Audit the development tools (requirements-dev.txt)
         run: pip-audit --requirement requirements-dev.txt --progress-spinner off

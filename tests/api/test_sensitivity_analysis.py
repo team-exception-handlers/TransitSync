@@ -1,5 +1,5 @@
 # AI contribution: 50% or more AI-generated
-"""Test the parameter sensitivity configuration, sweep runner and API (#463, #464, #465).
+"""Test sensitivity configuration, sweep runner and API (#463, #464, #465).
 
 The simulation service is replaced by a stub that records each request and
 returns controlled passenger metrics, so the tests verify parameter
@@ -324,7 +324,8 @@ def test_empty_configuration_returns_clear_unavailable_error(tmp_path) -> None:
     config_path = tmp_path / "sensitivity_ranges.json"
     config_path.write_text('{"parameters": []}', encoding="utf-8")
     service = SensitivityAnalysisService(
-        FakeSimulationRuns(), config_path=config_path  # type: ignore[arg-type]
+        FakeSimulationRuns(),
+        config_path=config_path,  # type: ignore[arg-type]
     )
 
     with pytest.raises(

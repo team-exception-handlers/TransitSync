@@ -149,6 +149,19 @@ describe("run settings controls", () => {
     expect(delay.getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("stores the run length, One hour by default, with its help text", () => {
+    render(<RunSettingsPanel runner={null} />);
+    const oneHour = screen.getByRole("button", { name: "One hour" });
+    const fullDay = screen.getByRole("button", { name: "Full day" });
+    expect(oneHour.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/from 05:30 to 02:00/)).toBeDefined();
+
+    fireEvent.click(fullDay);
+
+    expect(draft().run_length).toBe("full_day");
+    expect(fullDay.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("shows CV and start-time controls for uneven headways", () => {
     render(<RunSettingsPanel runner={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Uneven headways" }));
@@ -195,6 +208,19 @@ describe("run settings controls", () => {
     fireEvent.click(help);
     expect(help.getAttribute("aria-expanded")).toBe("true");
     expect(note.hidden).toBe(false);
+  });
+
+  it("shows plain-language help for irregularity and custom train frequency", () => {
+    render(<RunSettingsPanel runner={null} />);
+    const irregularityHelp = screen.getByRole("button", { name: "What is irregularity threshold (adaptive only)?"
+    });
+    fireEvent.click(irregularityHelp);
+    expect(screen.getByText(/recent difference in time until the next train/).hidden).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    const frequencyHelp = screen.getByRole("button", { name: "What is time between trains?" });
+    fireEvent.click(frequencyHelp);
+    expect(screen.getByText(/plain-language meaning of train headway/).hidden).toBe(false);
   });
 
   it("restores the backend defaults with Reset to defaults", () => {
@@ -308,6 +334,20 @@ describe("Run scenario through the API client", () => {
     expect(summary.textContent).toContain("DisruptionPlatform delay");
   });
 
+  it("posts full_day and shows Full day with the run's settings", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, simulatedRun()));
+    render(<App runLoader={null} scenarioRunner={runnerWith(fetchImpl)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Full day" }));
+    fireEvent.click(runButton());
+    await waitFor(() => expect(usePlaybackStore.getState().runStatus).toBe("simulated"));
+
+    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(JSON.parse(init.body as string).run_length).toBe("full_day");
+    openStationView();
+    const summary = screen.getByLabelText("Settings used for this run");
+    expect(summary.textContent).toContain("Run lengthFull day");
+  });
+
   it("posts the configured start and CV for uneven headways", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(200, simulatedRun()));
     render(<App runLoader={null} scenarioRunner={runnerWith(fetchImpl)} />);
@@ -324,6 +364,7 @@ describe("Run scenario through the API client", () => {
     expect(body.disruption_magnitude).toBe(0.55);
     openStationView();
     const summary = screen.getByLabelText("Settings used for this run");
+    expect(summary.textContent).toContain("Run lengthOne hour");
     expect(summary.textContent).toContain("Disruption start300 s");
     expect(summary.textContent).toContain("Headway irregularity0.55 CV");
   });
