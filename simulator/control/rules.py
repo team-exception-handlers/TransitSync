@@ -14,6 +14,21 @@ class RuleViolationError(ValueError):
     """Raised when an action violates an unclampable operating rule."""
 
 
+def _only_cascaded_transfers(observation: ObservationSnapshot) -> bool:
+    """One-hop rule (Task 2.4.4, #53, #399): every group walking to this
+    train's platform came off a feeder that was itself late from a hold.
+
+    Holding then only passes a hold on to another train. If any group came
+    off an on-time feeder, the hold also protects them, so it is allowed.
+    """
+    groups = [
+        group
+        for group in observation.incoming_transfers
+        if group.platform_id == observation.platform_id
+    ]
+    return bool(groups) and all(group.feeder_system_delayed for group in groups)
+
+
 class OperatingRulesEnforcer:
     """Enforces scenario operating rules and connection
 
@@ -34,17 +49,12 @@ class OperatingRulesEnforcer:
         """
         duration = action.duration_s
 
-        # Task 2.4.4 (#53): One-hop constraint check
-        target_train = getattr(observation, "target_train", None)
-        is_delayed = getattr(target_train, "system_delayed", False) or getattr(
-            observation, "target_train_system_delayed", False
-        )
-        if observation and is_delayed:
+        if observation is not None and _only_cascaded_transfers(observation):
             return HoldDecision(
                 requested_s=duration,
                 applied_s=0.0,
                 reason="refused: one-hop constraint violation "
-                "(train already system-delayed)",
+                "(feeder already system-delayed)",
             )
 
         limit = self.rules.max_hold_time

@@ -70,7 +70,7 @@ def feeder(time_s, **overrides):
     return TrainArrival(**(values | overrides))
 
 
-def fixed_component(monkeypatch, walks=(20, 5, 10), routes=None):
+def fixed_component(monkeypatch, walks=(20, 5, 10), routes=None, **options):
     """Fix counts and walks while retaining real demand and destination logic."""
     streams = StreamManager(42)
     get_stream = streams.get_stream
@@ -88,7 +88,9 @@ def fixed_component(monkeypatch, walks=(20, 5, 10), routes=None):
     )
     # Groups draw from keyed child managers; keep them on the patched one
     monkeypatch.setattr(streams, "keyed", lambda *_key: streams)
-    component = TransferComponent([route()] if routes is None else routes, streams)
+    component = TransferComponent(
+        [route()] if routes is None else routes, streams, **options
+    )
     monkeypatch.setattr(
         component._walking_sampler, "sample", lambda **kwargs: np.array(walks)
     )
@@ -497,6 +499,24 @@ def test_incoming_transfers_keep_group_size_and_feeder_time_as_walkers_leave(
     assert group.passenger_count == 1
     assert group.group_size == 3
     assert group.feeder_arrival_s == 100
+
+
+def test_incoming_transfers_carry_whether_the_feeder_was_held(monkeypatch):
+    """The flag is read once, when the feeder arrives (#399)."""
+    held = {"rem-100"}
+    component, _ = fixed_component(
+        monkeypatch, feeder_delayed=lambda train_id: train_id in held
+    )
+    scheduler = Scheduler()
+    scheduler.schedule(feeder(100))
+    advance(component, scheduler, 100)
+    # The feeder's next decision clears it; its walkers keep the flag
+    held.clear()
+    assert [g.feeder_system_delayed for g in component.incoming_transfers()] == [True]
+
+    scheduler.schedule(feeder(200))
+    advance(component, scheduler, 200)
+    assert [g.feeder_system_delayed for g in component.incoming_transfers()] == [False]
 
 
 def test_passengers_queued_in_the_corridor_are_not_yet_counted(monkeypatch):

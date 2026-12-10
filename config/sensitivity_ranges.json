@@ -1,0 +1,23 @@
+
+{
+  "parameters": [
+    {
+      "name": "transfer_volume",
+      "low": 40,
+      "high": 80,
+      "unit": "passengers per REM train"
+    },
+    {
+  "name": "onboard_load",
+  "low": 200,
+  "high": 780,
+  "unit": "passengers"
+    },
+    {
+      "name": "walking_mean_s",
+      "low": 110,
+      "high": 130,
+      "unit": "seconds"
+    }
+  ]
+}
