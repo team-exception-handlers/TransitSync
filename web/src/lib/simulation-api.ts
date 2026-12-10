@@ -23,6 +23,10 @@ import { buildRunRequest } from "./run-settings";
 import { parseStationViewData } from "./validateStationView";
 import type { ParameterProvenance, ParameterProvenanceMap } from "../types/provenance";
 import { normalizeClassification } from "../types/provenance";
+import {
+  parseDistributionPair,
+  type DistributionPair,
+} from "./connection-distribution";
 
 /** Loads one run for a connection ID; the store accepts any function of this shape. */
 export type ConnectionRunLoader = (
@@ -368,6 +372,8 @@ export interface SimulationComparison {
   holdingStrategy: string;
   startingConditions: StartingConditions;
   passengerSplit: PassengerSplit;
+    /** Optional for older API responses and existing offline comparison fixtures. */
+  distributions?: DistributionPair;
 }
 
 /** Runs both sides of a comparison; the Compare screen accepts any function of this shape. */
@@ -440,7 +446,17 @@ export function parseSimulationComparison(
     throw new TypeError("Comparison runs do not share one duration");
   }
   const passengerSplit = checkPassengerSplit(body.passenger_split);
-  return { holding, noHolding, holdingStrategy: body.holding_strategy, startingConditions, passengerSplit };
+  const distributions = body.distributions === undefined 
+  ? undefined
+  : parseDistributionPair(body.distributions, holding.run_id, noHolding.run_id);
+  return {
+    holding,
+    noHolding,
+    holdingStrategy: body.holding_strategy,
+    startingConditions,
+    passengerSplit,
+    ...(distributions === undefined ? {} : { distributions }),
+  };
 }
 
 /**

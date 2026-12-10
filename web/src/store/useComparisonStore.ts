@@ -14,6 +14,7 @@ import { buildRunRequest } from "../lib/run-settings";
 import type { ComparisonRunner, PassengerSplit, StartingConditions } from "../lib/simulation-api";
 import type { StationViewData } from "../types/stationView";
 import type { RunSettings } from "../types/runSettings";
+import type { DistributionPair } from "../lib/connection-distribution";
 
 /** Nothing requested yet, a request in flight, a pair shown, or the last request failed. */
 export type ComparisonStatus = "idle" | "loading" | "ready" | "error";
@@ -28,6 +29,7 @@ interface ComparisonStore {
   startingConditions: StartingConditions | null;
   // Who holding helped or harmed in this pair (#285); null before the first load.
   passengerSplit: PassengerSplit | null;
+  distributions: DistributionPair | null;
   status: ComparisonStatus;
   // User-facing reason for the last failure; null unless status is "error".
   error: string | null;
@@ -58,6 +60,7 @@ export const EMPTY_COMPARISON = {
   status: "idle",
   error: null,
   selectedPassengerId: null,
+  distributions: null,
 } as const satisfies Omit<ComparisonStore, "loadComparison" | "selectPassenger">;
 
 // Numbers every load that really starts, so only the newest one may publish.
@@ -110,6 +113,7 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
         status: "ready",
         // A new pair may not hold the followed passenger, so start unpicked
         selectedPassengerId: null,
+        distributions: pair.distributions ?? null,
       });
       return true;
     } catch (error) {

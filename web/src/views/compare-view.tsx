@@ -27,6 +27,7 @@ import { useComparisonStore, type ComparisonStatus } from "../store/useCompariso
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { useRunSettingsStore } from "../store/useRunSettingsStore";
 import type { StationViewData } from "../types/stationView";
+import { ConnectionHistogram } from "../components/connection-histogram";
 import "./compare-view.css";
 
 interface CompareViewProps {
@@ -159,6 +160,16 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
       {pairIsForSelection && pair && <ComparisonSplitSummary pair={pair} />}
       {pairIsForSelection && holding && noHolding && holdingStrategy && (
         <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy} />
+      )}
+      {pairIsForSelection && comparison.distributions && holdingStrategy && (
+        <ConnectionHistogram
+          data={comparison.distributions.holding}
+          label={strategyLabel(holdingStrategy)}
+          comparison={{
+            data: comparison.distributions.noHolding,
+            label: "No control",
+          }}
+        />
       )}
 
       {/* The same controls as the station view: they drive the one shared
