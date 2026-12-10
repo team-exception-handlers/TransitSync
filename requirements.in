@@ -19,7 +19,7 @@ numpy==2.5.5
 numba==0.68.1
 
 # FastAPI backend and ASGI server.
-fastapi==0.165.0
+fastapi==0.165.2
 pydantic==2.14.4
 uvicorn==0.55.0
 
