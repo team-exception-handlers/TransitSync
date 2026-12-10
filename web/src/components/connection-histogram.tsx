@@ -139,6 +139,10 @@ export function ConnectionHistogram(
       {overlay && (
         <p>
           {overlay.label}: {overlay.data.observed_count} completed transfers;
+          {" "}median {overlay.data.median_s === null
+          ? "-" : formatDuration(overlay.data.median_s)};
+          {" "}P95 {overlay.data.p95_s === null
+          ? "-" : formatDuration(overlay.data.p95_s)};
           {" "}{overlay.data.overflow_count} over {endMinutes} min;
           {" "}{overlay.data.incomplete_count} incomplete.
         </p>

@@ -141,16 +141,21 @@ it("parses distributions from the paired response", () => {
   expect(pair.distributions).toEqual({ holding, noHolding });
 });
 
-it("rejects paired distributions with different boundaries", () => {
+it("preserves the comparison when valid distributions have different boundaries", () => {
+  const holding = histogram();
   const noHolding = histogram();
   noHolding.bins[0].upper_s = 900;
   const body = {
     ...BODY,
     holding: { ...BODY.holding, run_id: "a".repeat(64) },
     no_holding: { ...BODY.no_holding, run_id: "b".repeat(64) },
-    distributions: { holding: histogram(), no_holding: noHolding },
+    distributions: { holding, no_holding: noHolding },
   };
 
-  expect(() => parseSimulationComparison(body, CONNECTION))
-    .toThrow("Comparison histogram bins differ");
+  const pair = parseSimulationComparison(body, CONNECTION);
+
+  expect(pair.distributions).toEqual({ holding, noHolding });
+  expect(pair.passengerSplit).toEqual(SPLIT);
+  expect(pair.holding.run_id).toBe("a".repeat(64));
+  expect(pair.noHolding.run_id).toBe("b".repeat(64));
 });

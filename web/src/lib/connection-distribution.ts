@@ -71,7 +71,7 @@ function hasContiguousBins(
   return true;
 }
 
-/** Both distributions use one set of boundaries and a shared passenger scale. */
+/** Independently validated distributions; the chart checks overlay compatibility. */
 export interface DistributionPair {
   holding: ConnectionDistribution;
   noHolding: ConnectionDistribution;
@@ -88,7 +88,9 @@ export function sameConnectionBins(
       && bin.upper_s === second.bins[index].upper_s);
 }
 
-/** Validate the extra paired payload using the existing single-run validator. */
+/** Validate each paired distribution independently.
+ * Histogram handles incompatible boundaries without rejecting the runs.
+ */
 export function parseDistributionPair(
   value: unknown,
   holdingRunId: string | undefined,
@@ -107,8 +109,5 @@ export function parseDistributionPair(
     run_id: noHoldingRunId,
     connection_time_distribution: body.no_holding,
   }, noHoldingRunId);
-  if (!sameConnectionBins(holding, noHolding)) {
-    throw new TypeError("Comparison histogram bins differ");
-  }
   return { holding, noHolding };
 }

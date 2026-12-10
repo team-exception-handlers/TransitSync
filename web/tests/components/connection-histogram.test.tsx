@@ -151,3 +151,38 @@ it("preserves the selected histogram when overlay boundaries differ", () => {
   expect(container.querySelectorAll('[data-series="comparison"]')).toHaveLength(0);
   expect(container.querySelectorAll('[data-series="selected"]')).toHaveLength(20);
 });
+
+it("shows the comparison strategy's own median and P95", () => {
+  const baseline = distribution();
+  baseline.median_s = 120;
+  baseline.p95_s = 621;
+  baseline.observed_count = 3;
+  baseline.overflow_count = 1;
+
+  render(
+    <ConnectionHistogram data={distribution()} label="Connection protection"
+      comparison={{ data: baseline, label: "No control" }} />,
+  );
+
+  const summary = screen.getByText(/^No control: /, { selector: "p"});
+  expect(summary.textContent).toContain("median 2 min 0 s");
+  expect(summary.textContent).toContain("P95 10 min 21 s");
+  expect(summary.textContent).toContain("1 over 10 min");
+});
+
+it("shows unavailable comparison percentiles for an empty sample", () => {
+  const baseline = distribution();
+  baseline.bins = baseline.bins.map((bin) => ({ ...bin, count: 0 }));
+  baseline.observed_count = 0;
+  baseline.median_s = null;
+  baseline.p95_s = null;
+
+  render(
+    <ConnectionHistogram data={distribution()}
+      comparison={{ data: baseline, label: "No control" }} />,
+  );
+
+  const summary = screen.getByText(/^No control: /, {selector: "p"});
+  expect(summary.textContent).toContain("median -");
+  expect(summary.textContent).toContain("P95 -");
+});
