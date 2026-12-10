@@ -164,6 +164,60 @@ def test_requests_on_two_threads_share_the_slots():
         pass
 
 
+def test_background_work_waits_for_a_shared_run_slot():
+    limits = _limits(FakeClock(), max_concurrent_runs=1)
+    inside = threading.Event()
+    release = threading.Event()
+    background_started = threading.Event()
+
+    def hold_request() -> None:
+        with limits.guard("a"):
+            inside.set()
+            release.wait(timeout=5)
+
+    def run_background() -> None:
+        with limits.background_guard():
+            background_started.set()
+
+    holder = threading.Thread(target=hold_request)
+    background = threading.Thread(target=run_background)
+
+    holder.start()
+    assert inside.wait(timeout=5)
+
+    background.start()
+    try:
+        assert not background_started.wait(timeout=0.1)
+    finally:
+        release.set()
+        holder.join(timeout=5)
+        background.join(timeout=5)
+
+    assert background_started.is_set()
+    assert not holder.is_alive()
+    assert not background.is_alive()
+
+
+def test_background_work_has_deadline_without_using_client_rate_limit():
+    clock = FakeClock()
+    limits = _limits(clock, requests_per_minute=1, timeout_s=10.0)
+
+    with limits.background_guard():
+        clock.now = 10.001
+        with pytest.raises(RunTimeoutError):
+            limits.check_deadline()
+
+    # The background deadline is cleared when the work finishes.
+    limits.check_deadline()
+
+    # Background work did not consume the client's one allowed request.
+    with limits.guard("a"):
+        pass
+
+    with pytest.raises(RateLimitedError), limits.guard("a"):
+        pass
+
+
 # Time limit
 
 
