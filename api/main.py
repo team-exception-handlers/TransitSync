@@ -4,6 +4,9 @@ endpoints.
 """
 
 import logging
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -156,13 +159,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     as are the simulation limits, exposed as ``app.state.run_limits``.
     """
     app_settings = settings if settings is not None else Settings.from_environment()
-    application = FastAPI(title="TransitSync API")
     limits = RunLimits(
         max_concurrent_runs=app_settings.max_concurrent_runs,
         requests_per_minute=app_settings.run_requests_per_minute,
         timeout_s=app_settings.run_timeout_s,
     )
-    application.state.run_limits = limits
     # Parse static map data once so requests never observe a partial layout.
     station_layouts = load_station_layouts()
     # A connection ID repeated across interchanges stops startup here, so a
@@ -172,6 +173,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         station_layouts, on_event=limits.check_deadline
     )
     sensitivity_analysis = SensitivityAnalysisService(simulation_runs)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        """Precompute sensitivity sweeps in the background when the API starts."""
+
+        def precompute_sweeps() -> None:
+            for connection_id in connections:
+                try:
+                    with limits.background_guard():
+                        sensitivity_analysis.get_results(connection_id)
+                except Exception:
+                    log.exception(
+                        "Failed to precompute sensitivity analysis for %s",
+                        connection_id,
+                    )
+
+        worker = threading.Thread(
+            target=precompute_sweeps,
+            name="sensitivity-precomputation",
+            daemon=True,
+        )
+        worker.start()
+        try:
+            yield
+        finally:
+            worker.join()
+
+    application = FastAPI(title="TransitSync API", lifespan=lifespan)
+    application.state.run_limits = limits
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,
@@ -234,7 +264,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return data
 
     _add_simulation_routes(application, simulation_runs, limits)
-    _add_sensitivity_route(application, sensitivity_analysis)
+    _add_sensitivity_route(application, sensitivity_analysis, limits)
 
     @application.get(
         "/scenario/presets",
@@ -414,6 +444,7 @@ def _add_simulation_routes(
 def _add_sensitivity_route(
     application: FastAPI,
     sensitivity_analysis: SensitivityAnalysisService,
+    limits: RunLimits,
 ) -> None:
     """Register the sensitivity analysis endpoint."""
 
@@ -429,13 +460,19 @@ def _add_sensitivity_route(
         },
     )
     def sensitivity_results(
+        request: Request,
         connection_id: str,
     ) -> SensitivityAnalysisResponse:
         """Return ranked low/default/high sensitivity results for one connection."""
         try:
-            return sensitivity_analysis.get_results(connection_id)
+            with limits.guard(_client_address(request)):
+                return sensitivity_analysis.get_results(connection_id)
         except (UnknownConnectionError, SensitivityResultsUnavailableError) as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValidationError as error:
+            raise HTTPException(
+                status_code=422, detail="Invalid connection ID"
+            ) from error
         except (OSError, RunError, ValueError) as error:
             log.exception(
                 "sensitivity analysis failed for connection %s", connection_id

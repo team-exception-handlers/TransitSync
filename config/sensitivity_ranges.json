@@ -8,10 +8,10 @@
       "unit": "passengers per REM train"
     },
     {
-      "name": "onboard_load",
-      "low": 200,
-      "high": 400,
-      "unit": "passengers"
+  "name": "onboard_load",
+  "low": 200,
+  "high": 780,
+  "unit": "passengers"
     },
     {
       "name": "walking_mean_s",

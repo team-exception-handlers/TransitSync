@@ -80,7 +80,7 @@ class FakeSimulationRuns:
                 ("transfer_volume", 40): (50, 100),
                 ("transfer_volume", 80): (90, 100),
                 ("onboard_load", 200): (40, 100),
-                ("onboard_load", 400): (80, 100),
+                ("onboard_load", 780): (80, 100),
                 ("walking_mean_s", 110.0): (55, 100),
                 ("walking_mean_s", 130.0): (65, 100),
             }[(parameter, value)]
@@ -381,6 +381,45 @@ def test_endpoint_returns_clear_not_found_when_no_sweeps_exist(
 
     assert response.status_code == 404
     assert response.json() == {"detail": "No sensitivity results are configured"}
+
+
+def test_endpoint_returns_422_for_invalid_connection_id() -> None:
+    """Return 422 when the connection ID violates request validation."""
+    client = TestClient(create_app())
+
+    response = client.get(f"/simulation/sensitivity/{'a' * 300}")
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Invalid connection ID"}
+
+
+def test_startup_precomputes_sensitivity_for_every_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Precompute every connection's sensitivity results during app startup."""
+    precomputed: list[str] = []
+    completed = Event()
+    lock = Lock()
+
+    def record_precomputation(_self: object, connection_id: str) -> None:
+        with lock:
+            precomputed.append(connection_id)
+            if len(precomputed) == 3:
+                completed.set()
+
+    monkeypatch.setattr(
+        SensitivityAnalysisService, "get_results", record_precomputation
+    )
+
+    with TestClient(create_app()) as client:
+        response = client.get("/connections")
+        assert response.status_code == 200
+        expected_ids = {connection["id"] for connection in response.json()}
+
+        assert completed.wait(timeout=5)
+
+    assert set(precomputed) == expected_ids
+    assert len(precomputed) == len(expected_ids)
 
 
 def test_published_parameter_cannot_be_added_to_sweep(tmp_path) -> None:
