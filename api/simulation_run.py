@@ -36,7 +36,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pydantic_core import from_json
 
 from api.connection_data import index_connections
-from api.network_data import DATASET_ID, dataset_metadata, load_reference_network
+from api.network_data import (
+    DATASET_ID,
+    check_transfer_topology,
+    dataset_metadata,
+    load_reference_network,
+)
 from api.run_length import RunLength, apply_run_length
 from api.run_results import RunResultsResponse
 from api.station_layout import Connection, StationLayoutResponse
@@ -291,6 +296,10 @@ class SimulationRunService:
         self._connections = index_connections(station_layouts)
         self._on_event = on_event
         self._network = load_reference_network()
+        # Fail at startup if a layout connection does not match the topology.
+        check_transfer_topology(
+            self._network, (data.connection for data in self._connections.values())
+        )
         self._dataset = dataset_metadata(self._network)
         # Compile the prediction kernel during application setup, so the first
         # user request does not wait for it. Later planner kernels add their own.
