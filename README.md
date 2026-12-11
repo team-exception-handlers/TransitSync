@@ -118,8 +118,8 @@ Open <http://localhost:5173>. Set `VITE_API_URL=http://127.0.0.1:8000` before st
 ### 3. Using the app
 
 1. Pick an interchange connection (Gare Centrale / Bonaventure, McGill or Édouard-Montpetit)
-2. In **Run settings**, choose a strategy, the maximum hold, the prediction error, the passenger flow and whether to inject a disruption
-3. Press **Run scenario**. The backend simulates one hour of weekday morning service and the station view replays trains, transferring passengers and each hold decision, with a summary of the results
+2. In **Run settings**, pick a time-of-day preset or a prepared example, then choose a strategy, the maximum hold, the prediction error, the transfer volume, the train frequency, the onboard load, the walking time, a disruption and the run length (one hour or a full service day)
+3. Press **Run scenario**. The backend simulates the chosen window and the station view replays trains, transferring passengers and each hold decision, with a summary of the results
 
 The same run can be started without the front end from the Swagger page with `POST /simulation/run`, for example:
 
@@ -129,12 +129,13 @@ The same run can be started without the front end from the Swagger page with `PO
   "strategy": "connection_protection",
   "max_hold_time": 120,
   "error_magnitude": 1,
-  "passenger_flow": "Normal",
+  "preset": "weekday_morning",
+  "transfer_volume": 40,
   "disruption_enabled": false
 }
 ```
 
-Valid connection IDs are `gare_centrale_bonaventure-rem-orange`, `mcgill-rem-green` and `edouard_montpetit-rem-blue`, and `GET /connections` lists them. Valid strategies are `no_control`, `schedule_based`, `headway_regulation`, `connection_protection`, `rolling_horizon` and `adaptive`.
+Valid connection IDs are `gare_centrale_bonaventure-rem-orange`, `mcgill-rem-green` and `edouard_montpetit-rem-blue`, and `GET /connections` lists them. Valid strategies are `no_control`, `schedule_based`, `headway_regulation`, `connection_protection`, `rolling_horizon` and `adaptive`. Valid presets are `weekday_morning`, `weekday_afternoon`, `saturday_morning` and `sunday_morning`, and `GET /scenario/presets` lists them with their values. Any setting left out keeps the preset's value. Add `"run_length": "full_day"` for a full service day, which takes several minutes, so raise `TRANSITSYNC_RUN_TIMEOUT_S` first (see [Environment variables](#4-environment-variables)).
 
 Copy the `run_id` from the run response into `GET /simulation/runs/{run_id}/results` in Swagger. The response contains `passenger_metrics`, the `time_series` delay buckets and hold markers, and `passenger_outcomes` for passenger-level charts. The API keeps the eight most recently used runs in memory. If a run was evicted or the API restarted, submit the same settings again to repopulate the cache.
 
