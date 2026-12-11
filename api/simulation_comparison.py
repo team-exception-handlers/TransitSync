@@ -13,6 +13,10 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.connection_time_distribution import (
+    ConnectionTimeDistribution,
+    compute_connection_time_distribution,
+)
 from api.passenger_outcomes import match_passengers
 from api.passenger_split import PassengerSplit, split_passengers
 from api.simulation_run import SimulationRunRequest, SimulationRunService
@@ -27,6 +31,13 @@ CONTROL_ONLY_FIELDS = frozenset(
 )
 
 
+class ComparisonDistributions(BaseModel):
+    """Connection-time distributions for the two runs in one paired comparison."""
+
+    holding: ConnectionTimeDistribution
+    no_holding: ConnectionTimeDistribution
+
+
 class SimulationComparisonResponse(BaseModel):
     """Both runs plus their shared date (ISO), seed and duration (seconds)."""
 
@@ -39,6 +50,7 @@ class SimulationComparisonResponse(BaseModel):
     master_seed: int = Field(ge=0)
     duration_s: float = Field(gt=0, allow_inf_nan=False)
     passenger_split: PassengerSplit
+    distributions: ComparisonDistributions
 
 
 def paired_requests(
@@ -91,4 +103,12 @@ def run_comparison(
             scenario.master_seed if request.master_seed is None else request.master_seed
         ),
         duration_s=float(scenario.duration_s),
+        distributions=ComparisonDistributions(
+            holding=compute_connection_time_distribution(
+                holding.passenger_outcomes,
+            ),
+            no_holding=compute_connection_time_distribution(
+                no_holding.passenger_outcomes,
+            ),
+        ),
     )

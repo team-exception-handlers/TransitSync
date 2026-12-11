@@ -64,6 +64,28 @@ const PAIR: SimulationComparison = {
   },
 };
 
+/** Small valid summaries supplied by the paired runner, independent of playback. */
+function comparisonDistributions(): NonNullable<SimulationComparison["distributions"]> {
+  return {
+    holding: {
+      bins: [{ lower_s: 0, upper_s: 600, count: 1 }],
+      observed_count: 1,
+      incomplete_count: 0,
+      overflow_count: 0,
+      median_s: 60,
+      p95_s: 60,
+    },
+    noHolding: {
+      bins: [{ lower_s: 0, upper_s: 600, count: 1 }],
+      observed_count: 1,
+      incomplete_count: 0,
+      overflow_count: 0,
+      median_s: 120,
+      p95_s: 120,
+    },
+  };
+}
+
 const panel = (name: string) => screen.getByRole("region", { name });
 /** The simulation time each panel's canvas announces, e.g. "120.0". */
 function panelTimes(): string[] {
@@ -93,8 +115,10 @@ beforeEach(() => {
   useViewStore.setState({ activeView: "station" });
   useComparisonStore.setState(EMPTY_COMPARISON);
   useRunSettingsStore.setState({ draft: DEFAULT_RUN_SETTINGS, applied: {} });
-  usePlaybackStore.setState({ data: null, currentTime_s: 0, selectedConnectionId: null,
-    availableRuns: [], availableConnections: null, isPlaying: false, updatedAt_ms: null });
+  usePlaybackStore.setState({
+    data: null, currentTime_s: 0, selectedConnectionId: null,
+    availableRuns: [], availableConnections: null, isPlaying: false, updatedAt_ms: null
+  });
 });
 
 afterEach(() => {
@@ -304,5 +328,48 @@ describe("CompareView", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("HTTP 500");
     expect(screen.getByText("Comparison failed")).toBeDefined();
+  });
+
+  it("shows both strategy distributions supplied by the paired runner", async () => {
+    const distributions = comparisonDistributions();
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      distributions,
+    })));
+
+    const histogram = screen.getByRole("region", {
+      name: "Connection time distribution",
+    });
+    const legend = within(histogram).getByRole("list", {
+      name: "Strategy legend",
+    });
+
+    expect(within(legend).getAllByRole("listitem").map((item) => item.textContent))
+      .toEqual(["Connection protection", "No control"]);
+    expect(histogram.querySelectorAll('[data-series="selected"]')).toHaveLength(1);
+    expect(histogram.querySelectorAll('[data-series="comparison"]')).toHaveLength(1);
+  });
+
+  it("keeps the runs, delay chart, and split when overlay boundaries differ", async () => {
+    const distributions = comparisonDistributions();
+    distributions.noHolding.bins[0].upper_s = 900;
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      distributions,
+    })));
+
+    expect(screen.getByRole("alert").textContent)
+      .toBe("Comparison unavailable: histogram bins differ.");
+    expect(panel("No holding")).toBeDefined();
+    expect(panel(HOLDING_TITLE)).toBeDefined();
+    expect(screen.getByRole("region", { name: CHART_TITLE })).toBeDefined();
+    expect(screen.getByText(/not compared yet/)).toBeDefined();
+    expect(screen.queryByText("Comparison failed")).toBeNull();
+
+    const histogram = screen.getByRole("region", {
+      name: "Connection time distribution",
+    });
+    expect(histogram.querySelectorAll('[data-series="selected"]')).toHaveLength(1);
+    expect(histogram.querySelectorAll('[data-series="comparison"]')).toHaveLength(0);
   });
 });

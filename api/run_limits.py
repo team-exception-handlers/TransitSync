@@ -135,6 +135,21 @@ class RunLimits:
             _deadline.reset(token)
             self._slots.release()
 
+    @contextmanager
+    def background_guard(self) -> Iterator[None]:
+        """Run background work using a shared slot and the normal time limit.
+
+        Background work waits for an available slot and does not consume a
+        client's request quota.
+        """
+        self._slots.acquire()
+        token = _deadline.set(self._clock() + self.timeout_s)
+        try:
+            yield
+        finally:
+            _deadline.reset(token)
+            self._slots.release()
+
     def check_deadline(self) -> None:
         """Raise ``RunTimeoutError`` once the current request is out of time.
 
