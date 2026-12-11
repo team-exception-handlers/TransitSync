@@ -150,6 +150,17 @@ class RunLimits:
             _deadline.reset(token)
             self._slots.release()
 
+    def remaining_s(self) -> float | None:
+        """Seconds left before the current request's deadline, at least 0.
+
+        None outside ``guard``. Worker processes cannot read the context
+        variable, so the run pool passes them this value instead (#334).
+        """
+        deadline = _deadline.get()
+        if deadline is None:
+            return None
+        return max(0.0, deadline - self._clock())
+
     def check_deadline(self) -> None:
         """Raise ``RunTimeoutError`` once the current request is out of time.
 

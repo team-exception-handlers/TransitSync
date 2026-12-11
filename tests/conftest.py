@@ -28,6 +28,19 @@ from simulator.engine.events import (
 MASTER_SEED = 20261017
 
 
+@pytest.fixture(scope="session", autouse=True)
+def run_comparisons_in_process():
+    """Keep comparisons in the test process unless a test builds a pool (#334).
+
+    Spawned workers re-import the code, so a monkeypatch in a test would not
+    reach them. Session scope sets this before module-scoped apps are built.
+    tests/api/test_run_pool.py passes its own Settings to test the pool.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TRANSITSYNC_RUN_WORKERS", "0")
+        yield
+
+
 @dataclass(frozen=True)
 class MinimalScenario:
     """Smallest scenario the runner accepts."""
