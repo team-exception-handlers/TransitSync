@@ -15,6 +15,7 @@ LIMIT_VARIABLES = {
     "max_concurrent_runs": "TRANSITSYNC_MAX_CONCURRENT_RUNS",
     "run_requests_per_minute": "TRANSITSYNC_RUN_REQUESTS_PER_MINUTE",
     "run_timeout_s": "TRANSITSYNC_RUN_TIMEOUT_S",
+    "run_workers": "TRANSITSYNC_RUN_WORKERS",
 }
 
 
@@ -30,6 +31,10 @@ class Settings(BaseModel):
     # For all runs of one request: about 5 times the slowest normal request
     # (a 22 s comparison). Coordinated runs are slower (Performance wiki page).
     run_timeout_s: float = Field(default=120.0, gt=0, le=3600, allow_inf_nan=False)
+    # Worker processes for the two sides of a comparison (#334). Fixed rather
+    # than os.cpu_count(), which ignores a container's CPU limit. Two lets one
+    # comparison run both sides at once; 0 runs them in the API process.
+    run_workers: int = Field(default=2, ge=0, le=64)
 
     @classmethod
     def from_environment(cls) -> "Settings":
