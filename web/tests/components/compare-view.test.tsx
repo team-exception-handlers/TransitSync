@@ -203,6 +203,31 @@ describe("CompareView", () => {
     expect(within(panel(HOLDING_TITLE)).queryByText("Holding")).toBeNull();
   });
 
+  it("updates one outcome panel per scenario at the same playhead", async () => {
+    const finalMetrics = {
+      total_affected_passengers: 4, successful_connections: 3, missed_connections: 0,
+      average_transfer_time_s: 120, average_passenger_delay_s: 0,
+    };
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      holding: { ...HOLDING_RUN, passenger_metrics: finalMetrics },
+      noHolding: { ...NO_HOLDING_RUN, passenger_metrics: { ...finalMetrics, average_transfer_time_s: 180 } },
+    })));
+    const values = (title: string) => {
+      const outcomes = within(panel(title)).getByRole("region", { name: "Connection outcomes" });
+      return within(outcomes).getAllByRole("definition").map((item) => item.textContent);
+    };
+
+    const slider = screen.getByRole("slider", { name: "Seek simulation time" });
+    fireEvent.change(slider, { target: { value: "100" } });
+    expect(values(HOLDING_TITLE)).toEqual(["4", "1", "0", "—", "—"]);
+    expect(values("No holding")).toEqual(["4", "0", "0", "—", "—"]);
+
+    fireEvent.change(slider, { target: { value: "360" } });
+    expect(values(HOLDING_TITLE)).toEqual(["4", "3", "0", "120.0 s", "0.0 s"]);
+    expect(values("No holding")).toEqual(["4", "3", "0", "180.0 s", "0.0 s"]);
+  });
+
   it("starts both runs at time 0 when a new pair loads", async () => {
     render(<App runLoader={null} comparisonRunner={null} />);
     act(() => usePlaybackStore.getState().seek(200));

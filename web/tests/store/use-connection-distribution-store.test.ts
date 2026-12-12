@@ -13,10 +13,14 @@ vi.mock("../../src/lib/simulation-api", () => ({
 const FIRST = "a".repeat(64);
 const SECOND = "b".repeat(64);
 
-/** An internally consistent API distribution for two completed transfers. */
+/** Cached results for two completed transfers and one passenger still waiting. */
 function payload(runId = FIRST) {
   return {
     run_id: runId,
+    passenger_metrics: {
+      total_affected_passengers: 3, successful_connections: 1, missed_connections: 2,
+      average_transfer_time_s: 20, average_passenger_delay_s: 15,
+    },
     connection_time_distribution: {
       bins: Array.from({ length: 20 }, (_, index) => ({
         lower_s: index * 30, upper_s: (index + 1) * 30,
@@ -29,7 +33,7 @@ function payload(runId = FIRST) {
 }
 
 beforeEach(() => {
-  useConnectionDistributionStore.setState({ runId: null, data: null, error: null });
+  useConnectionDistributionStore.setState({ runId: null, data: null, passengerMetrics: null, error: null });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,6 +47,18 @@ it("loads and publishes the requested cached run", async () => {
   );
   expect(useConnectionDistributionStore.getState().data)
     .toEqual(payload().connection_time_distribution);
+  expect(useConnectionDistributionStore.getState().passengerMetrics)
+    .toEqual(payload().passenger_metrics);
+});
+
+it("preserves the histogram when passenger totals are malformed", async () => {
+  const body = payload();
+  body.passenger_metrics.successful_connections = 0.5;
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body)));
+  await useConnectionDistributionStore.getState().load(FIRST, new AbortController().signal);
+
+  expect(useConnectionDistributionStore.getState().passengerMetrics).toBeNull();
+  expect(useConnectionDistributionStore.getState().data).toEqual(body.connection_time_distribution);
 });
 
 it.each(["wrong run", "wrong boundary", "negative count", "bad total", "bad percentile"])(

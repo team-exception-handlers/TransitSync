@@ -1,0 +1,102 @@
+// AI contribution: 50% or more AI-generated
+// @vitest-environment jsdom
+/** Results integration through the shared controls, cached results request and run changes. */
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { startPlaybackClock } from "../../src/lib/playback-clock";
+import { useConnectionDistributionStore } from "../../src/store/use-connection-distribution-store";
+import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { ResultsView } from "../../src/views/results-view";
+import { JOURNEY_RUN, outcome } from "../fixtures/journeyRun";
+
+// A third passenger misses the same train and never boards. They count as
+// affected and missed but contribute neither a transfer time nor a delay.
+const run = {
+  ...JOURNEY_RUN,
+  passenger_outcomes: [
+    { ...JOURNEY_RUN.passenger_outcomes![0], transfer_time_s: 100 },
+    { ...JOURNEY_RUN.passenger_outcomes![1], transfer_time_s: 165 },
+    outcome({ passenger_id: "p-003", status: "missed", alighting_s: 150, missed_train_ids: ["metro-001"] }),
+  ],
+};
+
+const panel = () => within(screen.getByRole("region", { name: "Connection outcomes" }));
+const values = () => panel().getAllByRole("definition").map((item) => item.textContent);
+const seek = (time: number) => fireEvent.change(screen.getByRole("slider", { name: "Seek simulation time" }), {
+  target: { value: String(time) },
+});
+
+beforeEach(() => {
+  usePlaybackStore.getState().loadData(run);
+  useConnectionDistributionStore.setState({ runId: null, data: null, passengerMetrics: null, error: null });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it("shows only observed outcomes as playback advances and rewinds", () => {
+  vi.useFakeTimers();
+  const start = Date.now();
+  vi.spyOn(performance, "now").mockImplementation(() => Date.now() - start);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+    setTimeout(() => callback(performance.now()), 16));
+  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+  const stop = startPlaybackClock();
+  try {
+    render(<ResultsView />);
+    expect(panel().getAllByRole("term").map((item) => item.textContent)).toEqual([
+      "Total passengers affected", "Successful connections", "Missed connections",
+      "Average transfer time", "Average passenger delay",
+    ]);
+    expect(values()).toEqual(["0", "0", "0", "—", "—"]);
+    seek(170);
+    expect(values()).toEqual(["3", "0", "0", "100.0 s", "—"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    act(() => vi.advanceTimersByTime(5010));
+    expect(values()).toEqual(["3", "1", "2", "100.0 s", "0.0 s"]);
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+
+    seek(235);
+    expect(values()).toEqual(["3", "1", "2", "132.5 s", "0.0 s"]);
+    seek(250);
+    expect(values()).toEqual(["3", "1", "2", "132.5 s", "37.5 s"]);
+    fireEvent.click(screen.getByRole("button", { name: "Rewind 30 seconds" }));
+    expect(values()).toEqual(["3", "1", "2", "100.0 s", "0.0 s"]);
+  } finally {
+    stop();
+  }
+});
+
+it("uses the selected run's final API metrics with whole counts and seconds", async () => {
+  const runId = "f".repeat(64);
+  const secondRunId = "0".repeat(64);
+  vi.stubEnv("VITE_API_URL", "https://api.example.test");
+  const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({
+    run_id: runId,
+    passenger_metrics: {
+      total_affected_passengers: 1200, successful_connections: 1111, missed_connections: 50,
+      average_transfer_time_s: 85.25, average_passenger_delay_s: 0,
+    },
+  })).mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", fetchMock);
+  usePlaybackStore.setState({ data: { ...run, run_id: runId } });
+
+  render(<ResultsView />);
+  seek(run.duration_s);
+  await panel().findByText("1,200");
+  expect(values()).toEqual(["1,200", "1,111", "50", "85.3 s", "0.0 s"]);
+  expect(fetchMock).toHaveBeenCalledWith(
+    `https://api.example.test/simulation/runs/${runId}/results`, expect.anything(),
+  );
+
+  // The second run has outcome records but its cached results are unavailable.
+  act(() => usePlaybackStore.setState({ data: { ...run, run_id: secondRunId } }));
+  expect(values()).toEqual(["3", "1", "2", "132.5 s", "37.5 s"]);
+  await screen.findByText(/Could not load connection times/);
+});
