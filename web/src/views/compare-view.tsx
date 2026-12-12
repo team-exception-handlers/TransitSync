@@ -15,6 +15,7 @@ import { useEffect, useMemo } from "react";
 import { ComparisonChart } from "../components/ComparisonChart";
 import { ComparisonPanelStats, ComparisonSplitSummary } from "../components/comparison-panel-stats";
 import { FollowedPassengerBar, PassengerJourney } from "../components/passenger-journey";
+import { PassengerMetricsPanel } from "../components/passenger-metrics-panel";
 import { PlaybackControls } from "../components/playback-controls";
 import { PlaybackTimeline } from "../components/PlaybackTimeline";
 import { SpeedSelector } from "../components/speed-selector";
@@ -76,12 +77,13 @@ interface ComparisonPanelProps {
   selection: PassengerSelection;
 }
 
-/** One labelled side: its canvas, its holding stats and the followed passenger. */
+/** One labelled side: its canvas, connection outcomes, holding stats and followed passenger. */
 function ComparisonPanel({ title, run, pair, side, selection }: Readonly<ComparisonPanelProps>) {
   return (
     <section className="panel comparison-panel" aria-label={title}>
       <h2 className="comparison-panel-title">{title}</h2>
       <StationCanvas data={run} selection={selection} label={title} />
+      <PassengerMetricsPanel run={run} embedded />
       <ComparisonPanelStats run={run} pair={pair} side={side} />
       <PassengerJourney run={run} />
     </section>

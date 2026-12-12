@@ -1,21 +1,10 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Running totals for one Compare panel (US-4.1), and each side's time saved
- * and lost against the other side so far (US-4.3). Pure, so a backwards seek
- * gives exact totals again.
+ * Hold counts and matched-passenger changes for Compare (US-4.1 and US-4.3).
+ * Also supplies the first missed departure for the journey and outcomes panels.
+ * Each calculation works from the requested time, including on backward seeks.
  */
 import type { PassengerOutcome, StationViewData } from "../types/stationView";
-
-/** What a panel shows about holding at one moment of its run. */
-export interface ComparisonStats {
-  holdingNow: boolean;
-  /** Holds started so far. */
-  holds: number;
-  /** Transfers whose train has left with them on board, on time or late. */
-  made: number;
-  /** Transfers whose first possible train has left without them. */
-  missed: number;
-}
 
 /** Key for one train at one platform; a train can visit several platforms. */
 const visitKey = (trainId: string, platformId: string) => `${trainId}|${platformId}`;
@@ -63,29 +52,14 @@ function firstMissAt(
 }
 
 /**
- * Count holds and connection outcomes at `time_s` (seconds since run start).
- * A hold is active for `applied_s` seconds from its start. A made connection
- * counts once the passenger's train departs. A missed one counts once the
- * first train they missed departs, whether or not they board a later one
- * before the run ends. Mock runs without these fields count zero.
+ * Count the holds started by `time_s` (seconds since run start) and indicate
+ * whether any is still active. A hold lasts `applied_s` seconds from its start.
  */
-export function comparisonStatsAt(run: StationViewData, time_s: number): ComparisonStats {
+export function holdStatsAt(run: StationViewData, time_s: number) {
   const holdEvents = run.time_series?.hold_events ?? [];
   const started = holdEvents.filter((hold) => hold.time_s <= time_s);
   const holdingNow = started.some((hold) => time_s < hold.time_s + hold.applied_s);
-  const toPlatform = transferPlatforms(run);
-  const departures = departuresByVisit(run);
-  let made = 0;
-  let missed = 0;
-  for (const outcome of run.passenger_outcomes ?? []) {
-    if (outcome.status === "made") {
-      if (outcome.departure_s !== null && outcome.departure_s <= time_s) made += 1;
-    } else if (outcome.status === "missed") {
-      const missAt = firstMissAt(outcome, toPlatform, departures);
-      if (missAt !== null && missAt <= time_s) missed += 1;
-    }
-  }
-  return { holdingNow, holds: started.length, made, missed };
+  return { holdingNow, holds: started.length };
 }
 
 /**
