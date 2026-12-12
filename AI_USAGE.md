@@ -1088,10 +1088,11 @@ Design-pattern documentation is on the [Design Patterns wiki page](https://githu
 ## Connection outcome summaries (#270, #271)
 
 - **Tool and level** — Codex (OpenAI), 50% or more AI-generated
-- **Task** — Show one statistics panel per run, format passenger counts as whole numbers, and use seconds for both averages
+- **Task** — Show one statistics panel per run, format passenger counts as whole numbers, and use consistent time units for both averages
 - **Files and PR** — See the feature table and [PR #527](https://github.com/team-exception-handlers/TransitSync/pull/527)
 - **Verification** — Results playback shows two transfers missed at 175 s. The passenger who never boards contributes to the missed count, while the two observed transfers yield a 132.5 s average transfer time. The two observed delays average 37.5 s at 250 s. Rewinding removes observations after the playhead. Tests also check API totals for each Compare scenario and the fallback when cached Results are unavailable
 - **Review fix** — The Results panel now reads final totals from the loaded run. A regression test confirms those totals stay visible when a cached response has conflicting totals and is missing the histogram
+- **Review fix** — Both averages use the shared duration formatter. Tests check that a 182 s average displays as `3 min 2 s`, zero as `0 s`, and a missing average as `—`
 
 ## Keeping this file up to date
 

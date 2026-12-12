@@ -211,7 +211,7 @@ describe("CompareView", () => {
     await openCompare(vi.fn<ComparisonRunner>(async () => ({
       ...PAIR,
       holding: { ...HOLDING_RUN, passenger_metrics: finalMetrics },
-      noHolding: { ...NO_HOLDING_RUN, passenger_metrics: { ...finalMetrics, average_transfer_time_s: 180 } },
+      noHolding: { ...NO_HOLDING_RUN, passenger_metrics: { ...finalMetrics, average_transfer_time_s: 182 } },
     })));
     const values = (title: string) => {
       const outcomes = within(panel(title)).getByRole("region", { name: "Connection outcomes" });
@@ -224,8 +224,8 @@ describe("CompareView", () => {
     expect(values("No holding")).toEqual(["4", "0", "0", "—", "—"]);
 
     fireEvent.change(slider, { target: { value: "360" } });
-    expect(values(HOLDING_TITLE)).toEqual(["4", "3", "0", "120.0 s", "0.0 s"]);
-    expect(values("No holding")).toEqual(["4", "3", "0", "180.0 s", "0.0 s"]);
+    expect(values(HOLDING_TITLE)).toEqual(["4", "3", "0", "2 min 0 s", "0 s"]);
+    expect(values("No holding")).toEqual(["4", "3", "0", "3 min 2 s", "0 s"]);
   });
 
   it("starts both runs at time 0 when a new pair loads", async () => {

@@ -55,19 +55,19 @@ it("shows only observed outcomes as playback advances and rewinds", () => {
     ]);
     expect(values()).toEqual(["0", "0", "0", "—", "—"]);
     seek(170);
-    expect(values()).toEqual(["3", "0", "0", "100.0 s", "—"]);
+    expect(values()).toEqual(["3", "0", "0", "1 min 40 s", "—"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
     act(() => vi.advanceTimersByTime(5010));
-    expect(values()).toEqual(["3", "1", "2", "100.0 s", "0.0 s"]);
+    expect(values()).toEqual(["3", "1", "2", "1 min 40 s", "0 s"]);
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
 
     seek(235);
-    expect(values()).toEqual(["3", "1", "2", "132.5 s", "0.0 s"]);
+    expect(values()).toEqual(["3", "1", "2", "2 min 13 s", "0 s"]);
     seek(250);
-    expect(values()).toEqual(["3", "1", "2", "132.5 s", "37.5 s"]);
+    expect(values()).toEqual(["3", "1", "2", "2 min 13 s", "38 s"]);
     fireEvent.click(screen.getByRole("button", { name: "Rewind 30 seconds" }));
-    expect(values()).toEqual(["3", "1", "2", "100.0 s", "0.0 s"]);
+    expect(values()).toEqual(["3", "1", "2", "1 min 40 s", "0 s"]);
   } finally {
     stop();
   }
@@ -91,15 +91,15 @@ it("uses the selected run's final metrics even when the histogram is unavailable
 
   render(<ResultsView />);
   seek(run.duration_s);
-  expect(values()).toEqual(["1,200", "1,111", "50", "85.3 s", "0.0 s"]);
+  expect(values()).toEqual(["1,200", "1,111", "50", "1 min 25 s", "0 s"]);
   await screen.findByText(/Could not load connection times/);
-  expect(values()).toEqual(["1,200", "1,111", "50", "85.3 s", "0.0 s"]);
+  expect(values()).toEqual(["1,200", "1,111", "50", "1 min 25 s", "0 s"]);
   expect(fetchMock).toHaveBeenCalledWith(
     `https://api.example.test/simulation/runs/${runId}/results`, expect.anything(),
   );
 
   // The second run has outcome records but its cached results are unavailable.
   act(() => usePlaybackStore.setState({ data: { ...run, run_id: secondRunId } }));
-  expect(values()).toEqual(["3", "1", "2", "132.5 s", "37.5 s"]);
+  expect(values()).toEqual(["3", "1", "2", "2 min 13 s", "38 s"]);
   await screen.findByText(/Could not load connection times/);
 });

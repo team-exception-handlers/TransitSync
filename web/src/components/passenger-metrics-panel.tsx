@@ -1,6 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /** Render one run's connection outcome statistics at the shared playback position. */
 import { useId, useMemo } from "react";
+import { formatDuration } from "../lib/comparisonStats";
 import { buildPassengerMetricsTimeline, passengerMetricsAt } from "../lib/passenger-metrics";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import type { StationViewData } from "../types/stationView";
@@ -12,13 +13,12 @@ interface PassengerMetricsPanelProps {
   embedded?: boolean;
 }
 
-// Both scenarios use the same precision even when they have different sample sizes.
+// Both scenarios display counts as whole passengers.
 const count = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
-const seconds = new Intl.NumberFormat("en-CA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** Keep a measured zero distinct from an average with no observations yet. */
 function duration(value: number | null): string {
-  return value === null ? "—" : `${seconds.format(value)} s`;
+  return value === null ? "—" : formatDuration(value);
 }
 
 /**
