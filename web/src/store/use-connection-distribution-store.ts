@@ -1,12 +1,9 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Load the histogram and final passenger totals from one cached run response.
- * Validate each section independently so one can survive a problem with the other.
+ * Load the connection-time histogram from the cached results for a simulation run.
  */
 import { create } from "zustand";
 import { configuredApiUrl } from "../lib/simulation-api";
-import { isPassengerMetrics } from "../lib/passenger-metrics";
-import type { PassengerMetrics } from "../types/stationView";
 import {
   parseConnectionDistribution,
   type ConnectionDistribution,
@@ -18,7 +15,6 @@ export type { ConnectionDistribution } from "../lib/connection-distribution";
 interface DistributionState {
   runId: string | null;
   data: ConnectionDistribution | null;
-  passengerMetrics: PassengerMetrics | null;
   error: string | null;
   load: (runId: string, signal: AbortSignal) => Promise<void>;
 }
@@ -33,7 +29,6 @@ let latestLoad = 0;
 export const useConnectionDistributionStore = create<DistributionState>((set, get) => ({
   runId: null,
   data: null,
-  passengerMetrics: null,
   error: null,
   load: async (runId, signal) => {
     if (signal.aborted) return;
@@ -42,8 +37,7 @@ export const useConnectionDistributionStore = create<DistributionState>((set, ge
     if (current.runId === runId && current.data !== null) return;
     const load = ++latestLoad;
     const isCurrent = () => !signal.aborted && load === latestLoad;
-    set({ runId, data: null, passengerMetrics: null, error: null });
-    let passengerMetrics: PassengerMetrics | null = null;
+    set({ runId, data: null, error: null });
     try {
       const baseUrl = configuredApiUrl();
       if (baseUrl === null) throw new Error("Simulation API is not configured");
@@ -51,17 +45,12 @@ export const useConnectionDistributionStore = create<DistributionState>((set, ge
         `${baseUrl}/simulation/runs/${encodeURIComponent(runId)}/results`, { signal },
       );
       if (!response.ok) throw new Error("Run results are unavailable");
-      const body = await response.json() as { run_id?: unknown; passenger_metrics?: unknown } | null;
-      // Read final totals before parsing the histogram so valid totals survive a bad chart.
-      if (body?.run_id === runId && isPassengerMetrics(body.passenger_metrics)) {
-        passengerMetrics = body.passenger_metrics;
-      }
-      const data = parseConnectionDistribution(body, runId);
-      if (isCurrent()) set({ data, passengerMetrics });
+      const data = parseConnectionDistribution(await response.json(), runId);
+      if (isCurrent()) set({ data });
     } catch {
       // Server details and network exceptions stay out of the user message.
       if (isCurrent()) {
-        set({ passengerMetrics, error: "Could not load connection times. Run the scenario again." });
+        set({ error: "Could not load connection times. Run the scenario again." });
       }
     }
   },

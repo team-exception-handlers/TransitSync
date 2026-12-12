@@ -28,7 +28,7 @@ const seek = (time: number) => fireEvent.change(screen.getByRole("slider", { nam
 
 beforeEach(() => {
   usePlaybackStore.getState().loadData(run);
-  useConnectionDistributionStore.setState({ runId: null, data: null, passengerMetrics: null, error: null });
+  useConnectionDistributionStore.setState({ runId: null, data: null, error: null });
 });
 
 afterEach(() => {
@@ -73,23 +73,26 @@ it("shows only observed outcomes as playback advances and rewinds", () => {
   }
 });
 
-it("uses the selected run's final API metrics with whole counts and seconds", async () => {
+it("uses the selected run's final metrics even when the histogram is unavailable", async () => {
   const runId = "f".repeat(64);
   const secondRunId = "0".repeat(64);
+  const passengerMetrics = {
+    total_affected_passengers: 1200, successful_connections: 1111, missed_connections: 50,
+    average_transfer_time_s: 85.25, average_passenger_delay_s: 0,
+  };
   vi.stubEnv("VITE_API_URL", "https://api.example.test");
+  // The cached response is missing its histogram and reports a different total.
   const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({
     run_id: runId,
-    passenger_metrics: {
-      total_affected_passengers: 1200, successful_connections: 1111, missed_connections: 50,
-      average_transfer_time_s: 85.25, average_passenger_delay_s: 0,
-    },
+    passenger_metrics: { ...passengerMetrics, total_affected_passengers: 1300 },
   })).mockResolvedValueOnce(new Response(null, { status: 404 }));
   vi.stubGlobal("fetch", fetchMock);
-  usePlaybackStore.setState({ data: { ...run, run_id: runId } });
+  usePlaybackStore.setState({ data: { ...run, run_id: runId, passenger_metrics: passengerMetrics } });
 
   render(<ResultsView />);
   seek(run.duration_s);
-  await panel().findByText("1,200");
+  expect(values()).toEqual(["1,200", "1,111", "50", "85.3 s", "0.0 s"]);
+  await screen.findByText(/Could not load connection times/);
   expect(values()).toEqual(["1,200", "1,111", "50", "85.3 s", "0.0 s"]);
   expect(fetchMock).toHaveBeenCalledWith(
     `https://api.example.test/simulation/runs/${runId}/results`, expect.anything(),
