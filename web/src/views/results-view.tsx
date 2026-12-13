@@ -2,6 +2,8 @@
 /**
  * Results screen: passenger delay and completed-transfer distributions.
  * Distribution requests follow the displayed run ID, independently of playback.
+ * The sensitivity chart follows the run's connection, because its sweep uses
+ * that connection's default settings rather than this run's.
  */
 import { useEffect } from "react";
 import { ConnectionHistogram } from "../components/connection-histogram";
@@ -9,6 +11,8 @@ import { useConnectionDistributionStore } from "../store/use-connection-distribu
 
 import { DelayChart } from "../components/DelayChart";
 import { ExportControl } from "../components/ExportControl";
+import { SensitivityChart } from "../components/sensitivity-chart";
+import { useSensitivityStore } from "../store/use-sensitivity-store";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 
 /**
@@ -20,6 +24,10 @@ export function ResultsView() {
   const hasTimeSeries = usePlaybackStore((state) => Boolean(state.data?.time_series));
   const runId = usePlaybackStore((state) => state.data?.run_id);
   const distribution = useConnectionDistributionStore();
+  // Only simulator runs have a run ID; the bundled mock has no sweep to show.
+  const connectionId = usePlaybackStore((state) =>
+    state.data?.run_id ? state.selectedConnectionId : null);
+  const sensitivity = useSensitivityStore();
 
   useEffect(() => {
     if (!runId) return;
@@ -28,8 +36,16 @@ export function ResultsView() {
     return () => controller.abort();
   }, [runId]);
 
+  useEffect(() => {
+    if (!connectionId) return;
+    const controller = new AbortController();
+    void useSensitivityStore.getState().load(connectionId, controller.signal);
+    return () => controller.abort();
+  }, [connectionId]);
+
   // Hide a previous run immediately, including before the loading effect runs.
   const currentDistribution = distribution.runId === runId ? distribution : null;
+  const currentSensitivity = sensitivity.connectionId === connectionId ? sensitivity : null;
   return (
     <>
       <h1 className="view-title">Results</h1>
@@ -44,7 +60,7 @@ export function ResultsView() {
           from Scenario setup to see passenger delay over time.
         </p>
       )}
-            {runId && (
+      {runId && (
         <>
           {currentDistribution?.data ? (
             <ConnectionHistogram data={currentDistribution.data} />
@@ -54,6 +70,15 @@ export function ResultsView() {
             </p>
           )}
         </>
+      )}
+      {connectionId && (
+        currentSensitivity?.data ? (
+          <SensitivityChart data={currentSensitivity.data} />
+        ) : (
+          <p className="panel view-message">
+            {currentSensitivity?.error ?? "Loading parameter sensitivity…"}
+          </p>
+        )
       )}
     </>
   );

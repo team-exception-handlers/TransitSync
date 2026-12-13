@@ -1,0 +1,14 @@
+/* AI contribution: 50% or more AI-generated */
+/* Same panel spacing and muted caption as the connection histogram. */
+.sensitivity-chart { min-width: 0; padding: 18px 20px; }
+.sensitivity-chart h2 { margin: 0; font-size: 18px; }
+.sensitivity-chart p { color: #5b6168; font-size: 13px; }
+.sensitivity-chart-canvas { width: 100%; }
+
+/* The table carries the exact values the bars round off. */
+.sensitivity-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sensitivity-table th, .sensitivity-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #d8dbd5;
+  text-align: left;
+}
