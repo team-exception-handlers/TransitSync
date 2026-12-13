@@ -1,26 +1,30 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Results screen: passenger delay and completed-transfer distributions.
- * Distribution requests follow the displayed run ID, independently of playback.
+ * Show connection outcomes at the playhead and charts for the completed run.
+ * Playback data supplies the passenger totals and the delay series.
+ * The histogram loads from the cached results for the selected run.
  */
 import { useEffect } from "react";
 import { ConnectionHistogram } from "../components/connection-histogram";
-import { useConnectionDistributionStore } from "../store/use-connection-distribution-store";
-
 import { DelayChart } from "../components/DelayChart";
 import { ExportControl } from "../components/ExportControl";
+import { PassengerMetricsPanel } from "../components/passenger-metrics-panel";
+import { PlaybackControls } from "../components/playback-controls";
+import { PlaybackTimeline } from "../components/PlaybackTimeline";
+import { SpeedSelector } from "../components/speed-selector";
+import { useConnectionDistributionStore } from "../store/use-connection-distribution-store";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 
 /**
- * Show delay and connection-time charts for the displayed simulation run.
- * Explain loading failures and cancel distribution requests when leaving the view.
+ * Show the selected run and let users play or seek through its outcomes here.
+ * Cancel the cached results request when the run changes or the view closes.
  */
 export function ResultsView() {
-  // Only simulator output carries a time series; the bundled mocks do not.
-  const hasTimeSeries = usePlaybackStore((state) => Boolean(state.data?.time_series));
-  const runId = usePlaybackStore((state) => state.data?.run_id);
-  const distribution = useConnectionDistributionStore();
+  const run = usePlaybackStore((state) => state.data);
+  const runId = run?.run_id;
+  const results = useConnectionDistributionStore();
 
+  // The histogram is available for runs without per-passenger playback data.
   useEffect(() => {
     if (!runId) return;
     const controller = new AbortController();
@@ -28,32 +32,40 @@ export function ResultsView() {
     return () => controller.abort();
   }, [runId]);
 
-  // Hide a previous run immediately, including before the loading effect runs.
-  const currentDistribution = distribution.runId === runId ? distribution : null;
+  // Key the response to the visible run even before the loading effect runs.
+  const currentResults = results.runId === runId ? results : null;
+  // Playback keeps its outcomes and totals even if the API evicts the cached histogram.
+  const hasPassengerResults = Boolean(run?.passenger_outcomes || run?.passenger_metrics);
   return (
     <>
       <h1 className="view-title">Results</h1>
-      {hasTimeSeries ? (
+      {run && hasPassengerResults && (
+        <>
+          <section className="panel playback-region" aria-label="Results playback">
+            <PlaybackControls />
+            <PlaybackTimeline />
+            <SpeedSelector />
+          </section>
+          <PassengerMetricsPanel run={run} />
+        </>
+      )}
+      {/* The charts describe the completed run, independently of the playhead. */}
+      {run?.time_series ? (
         <>
           <ExportControl />
           <DelayChart />
         </>
-      ) : (
+      ) : !hasPassengerResults && (
         <p className="panel view-message">
           Results appear here once a simulation run is loaded. Run a scenario
           from Scenario setup to see passenger delay over time.
         </p>
       )}
-            {runId && (
-        <>
-          {currentDistribution?.data ? (
-            <ConnectionHistogram data={currentDistribution.data} />
-          ) : (
-            <p className="panel view-message">
-              {currentDistribution?.error ?? "Loading connection times…"}
-            </p>
-          )}
-        </>
+      {runId && currentResults?.data && <ConnectionHistogram data={currentResults.data} />}
+      {runId && !currentResults?.data && (
+        <p className="panel view-message">
+          {currentResults?.error ?? "Loading connection times…"}
+        </p>
       )}
     </>
   );

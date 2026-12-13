@@ -1,0 +1,27 @@
+/* AI contribution: 50% or more AI-generated */
+/* One shared layout and value scale for Results and Compare. */
+/* Keep the Results controls in document order at station-layout breakpoints. */
+.content--results .playback-region { grid-row: auto; }
+.passenger-metrics { padding: 12px 16px; }
+.passenger-metrics :is(h2, h3) { margin: 0 0 10px; font-size: 15px; }
+.passenger-metrics p { margin: 0; font-size: 13px; color: #5b6168; }
+
+.passenger-metrics-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+/* Identical columns keep both scenarios' metrics in matching positions. */
+.comparison-panel .passenger-metrics { border-top: 1px solid #d8dbd5; }
+.comparison-panel .passenger-metrics-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.passenger-metrics-values dt { font-size: 12px; color: #5b6168; }
+/* Fixed-width digits keep values steady when the playhead moves. */
+.passenger-metrics-values dd {
+  margin: 2px 0 0;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

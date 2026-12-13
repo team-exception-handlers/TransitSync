@@ -2,7 +2,8 @@
 /** Running hold and connection totals for one Compare panel (US-4.1, #230). */
 import { describe, expect, it } from "vitest";
 import { stationViewData } from "../../src/data/stationViewData";
-import { comparisonStatsAt, formatDuration, splitAt } from "../../src/lib/comparisonStats";
+import { formatDuration, holdStatsAt, splitAt } from "../../src/lib/comparisonStats";
+import { buildPassengerMetricsTimeline, passengerMetricsAt } from "../../src/lib/passenger-metrics";
 import type {
   PassengerOutcome, StationViewData, TrainMovementEvent,
 } from "../../src/types/stationView";
@@ -61,7 +62,7 @@ const RUN: StationViewData = {
   ],
 };
 
-describe("comparisonStatsAt", () => {
+describe("running hold and connection totals", () => {
   it.each([
     // time, holding now, holds so far, made, missed
     [0, false, 0, 0, 0],
@@ -73,7 +74,10 @@ describe("comparisonStatsAt", () => {
     [205, true, 2, 1, 2],
     [360, false, 2, 2, 2],
   ])("at %d s", (time, holdingNow, holds, made, missed) => {
-    expect(comparisonStatsAt(RUN, time)).toEqual({ holdingNow, holds, made, missed });
+    expect(holdStatsAt(RUN, time)).toEqual({ holdingNow, holds });
+    expect(passengerMetricsAt(buildPassengerMetricsTimeline(RUN), time)).toMatchObject({
+      successful_connections: made, missed_connections: missed,
+    });
   });
 
   it("uses the first departure of the missed train after the passenger alights", () => {
@@ -84,13 +88,13 @@ describe("comparisonStatsAt", () => {
       train_events: [departure("m1", TO_PLATFORM, 150), departure("m1", TO_PLATFORM, 300)],
       passenger_outcomes: [{ ...outcome("f", "missed", null, ["m1"]), alighting_s: 200 }],
     };
-    expect(comparisonStatsAt(run, 299).missed).toBe(0);
-    expect(comparisonStatsAt(run, 300).missed).toBe(1);
+    const timeline = buildPassengerMetricsTimeline(run);
+    expect(passengerMetricsAt(timeline, 299).missed_connections).toBe(0);
+    expect(passengerMetricsAt(timeline, 300).missed_connections).toBe(1);
   });
 
-  it("counts zero for a run without a time series or outcomes", () => {
-    expect(comparisonStatsAt(stationViewData, 200))
-      .toEqual({ holdingNow: false, holds: 0, made: 0, missed: 0 });
+  it("counts zero holds for a run without a time series", () => {
+    expect(holdStatsAt(stationViewData, 200)).toEqual({ holdingNow: false, holds: 0 });
   });
 });
 
