@@ -93,7 +93,8 @@ export function parseStationViewData(
     };
 }
 
-function checkPassengerMetrics(metrics: StationViewData["passenger_metrics"]): void {
+/** Validate the metrics shared by station playback and run results. */
+export function checkPassengerMetrics(metrics: StationViewData["passenger_metrics"]): void {
     if (metrics === undefined) return;
     if (metrics === null || typeof metrics !== "object" || Array.isArray(metrics)) {
         throw new Error("Invalid passenger metrics");
