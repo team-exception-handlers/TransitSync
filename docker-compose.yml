@@ -10,6 +10,11 @@ services:
       TRANSITSYNC_MAX_CONCURRENT_RUNS: ${TRANSITSYNC_MAX_CONCURRENT_RUNS:-4}
       TRANSITSYNC_RUN_REQUESTS_PER_MINUTE: ${TRANSITSYNC_RUN_REQUESTS_PER_MINUTE:-30}
       TRANSITSYNC_RUN_TIMEOUT_S: ${TRANSITSYNC_RUN_TIMEOUT_S:-120}
+      # Worker processes for the two sides of a comparison (#334)
+      TRANSITSYNC_RUN_WORKERS: ${TRANSITSYNC_RUN_WORKERS:-2}
+    # Python cannot see this limit (os.cpu_count() reports the host), which is
+    # why the worker count above is set here and not read from the CPU count.
+    cpus: 4
     ports:
       - "8000:8000"
     healthcheck:
