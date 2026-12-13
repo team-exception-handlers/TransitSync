@@ -13,7 +13,7 @@ vi.mock("../../src/lib/simulation-api", () => ({
 const FIRST = "a".repeat(64);
 const SECOND = "b".repeat(64);
 
-/** An internally consistent API distribution for two completed transfers. */
+/** Cached results for two completed transfers and one passenger still waiting. */
 function payload(runId = FIRST) {
   return {
     run_id: runId,
@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("loads and publishes the requested cached run", async () => {
+it("loads and publishes the requested histogram from a histogram-only response", async () => {
   const fetchMock = vi.fn().mockResolvedValue(Response.json(payload()));
   vi.stubGlobal("fetch", fetchMock);
   const signal = new AbortController().signal;
@@ -43,6 +43,7 @@ it("loads and publishes the requested cached run", async () => {
   );
   expect(useConnectionDistributionStore.getState().data)
     .toEqual(payload().connection_time_distribution);
+  expect(useConnectionDistributionStore.getState().error).toBeNull();
 });
 
 it.each(["wrong run", "wrong boundary", "negative count", "bad total", "bad percentile"])(
