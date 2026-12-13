@@ -8,7 +8,7 @@
  * rounded to whole seconds or passengers.
  *
  * A simulated run supplies its own decisions and estimates (see
- * lib/runDecisions.ts), so each strategy shows what it really did, No
+ * lib/run-decisions.ts), so each strategy shows what it really did, No
  * control shows nothing, and the seen-versus-true gaps follow the error
  * magnitude. Mock playback uses the fixture in web/src/data/decisions.ts.
  */

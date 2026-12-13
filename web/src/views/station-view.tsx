@@ -3,7 +3,7 @@
  * Station view screen (#408): the Canvas map with its heading, the clock,
  * operating rules and decisions, and the playback timeline.
  *
- * Moved out of `App.tsx` unchanged when the sidebar gained its other screens.
+ * Moved out of `app.tsx` unchanged when the sidebar gained its other screens.
  * Every panel reads the run and playback position from `usePlaybackStore`, so
  * leaving this screen and coming back shows the same moment of the same run.
  */

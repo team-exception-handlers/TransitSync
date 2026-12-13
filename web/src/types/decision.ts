@@ -4,7 +4,7 @@
  * context recorded on the Hold event (simulator/engine/events.py), for
  * US-2.5 Task 2.5.2, and the "estimates" record of decisions.jsonl (US-2.1,
  * #39). Simulated runs carry them in `decisions` and `estimates`
- * (lib/runDecisions.ts); mock playback uses web/src/data/decisions.ts.
+ * (lib/run-decisions.ts); mock playback uses web/src/data/decisions.ts.
  */
 
 /** Outcome of a hold decision once operating rules were applied. */

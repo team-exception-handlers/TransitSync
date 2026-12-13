@@ -4,7 +4,7 @@
  * which rules clamp vs refuse a hold that violates them (US-2.5,
  * Task 2.5.1, #57).
  *
- * A simulated run supplies the rules it used (lib/runOperatingRules.ts), so
+ * A simulated run supplies the rules it used (lib/run-operating-rules.ts), so
  * the limits match the run settings, such as the chosen maximum hold. Mock
  * playback uses the fixture in web/src/data/operating-rules.ts.
  */

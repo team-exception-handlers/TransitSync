@@ -14,7 +14,7 @@ export type AppView = "station" | "compare" | "results" | "setup" | "sources";
 
 /**
  * Lookup table the sidebar renders from, so adding a screen is one new row
- * here plus its entry in the view table in `App.tsx`.
+ * here plus its entry in the view table in `app.tsx`.
  */
 export const VIEWS: readonly { id: AppView; label: string }[] = [
   { id: "station", label: "Station view" },
