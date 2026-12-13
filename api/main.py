@@ -7,9 +7,9 @@ import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -56,6 +56,7 @@ from api.simulation_run import (
 )
 from api.station_layout import StationLayoutResponse, load_station_layouts
 from api.station_view import RunId, SimulationRunResponse
+from api.time_of_day import TIME_OF_DAY_BAND_PATTERN
 from simulator.engine.runner import RunError
 from simulator.parameter_provenance import load_parameter_provenance
 
@@ -95,7 +96,7 @@ def _cached_results(service: SimulationRunService, run_id: str) -> RunResultsRes
     """Translate missing or unreadable result sections to API errors."""
     try:
         results = service.results(run_id)
-    except ValidationError as error:
+    except ValueError as error:
         log.exception("Invalid cached results for run %s", run_id)
         raise HTTPException(500, "Cached run results are invalid") from error
     if results is None:
@@ -334,12 +335,21 @@ def _add_simulation_routes(
             500: {"description": "Cached run results are incomplete or invalid"},
         },
     )
-    def run_results(run_id: RunId) -> RunResultsResponse:
+    def run_results(
+        run_id: RunId,
+        band: Annotated[
+            str | None,
+            Query(
+                pattern=TIME_OF_DAY_BAND_PATTERN,
+                description="Return only this service period in time_of_day_metrics.",
+            ),
+        ] = None,
+    ) -> RunResultsResponse:
         """Read statistics and chart data using the ID returned by POST /simulation/run.
 
         Unknown or evicted runs return 404. Malformed identifiers return 422.
         """
-        return _cached_results(simulation_runs, run_id)
+        return _cached_results(simulation_runs, run_id).with_time_of_day_band(band)
 
     @application.post(
         "/simulation/passenger-comparison",
