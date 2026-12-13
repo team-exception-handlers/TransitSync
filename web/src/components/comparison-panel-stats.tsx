@@ -1,14 +1,14 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Holding badge and running totals under one Compare panel (US-4.1, #230),
+ * Holding badge and hold count under one Compare panel (US-4.1, #230),
  * then the time saved and lost so far against the other side (US-4.3), and
  * the summary under both panels.
  *
  * Reads only the shared playback time, so both panels update on the same
- * clock tick. The numbers come from `comparisonStatsAt` and `splitAt`.
+ * clock tick. The numbers come from `holdStatsAt` and `splitAt`.
  */
 import {
-  comparisonStatsAt, formatDuration, splitAt, type ComparedPair,
+  holdStatsAt, formatDuration, splitAt, type ComparedPair,
 } from "../lib/comparisonStats";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import type { StationViewData } from "../types/stationView";
@@ -24,10 +24,10 @@ interface ComparisonPanelStatsProps {
 
 const passengers = (count: number) => `${count} passenger${count === 1 ? "" : "s"}`;
 
-/** Show whether a train is held now, and holds, connections and time so far. */
+/** Show whether a train is held now, and holds and time saved or lost so far. */
 export function ComparisonPanelStats({ run, pair, side }: Readonly<ComparisonPanelStatsProps>) {
   const time = usePlaybackStore((state) => state.currentTime_s);
-  const stats = comparisonStatsAt(run, time);
+  const stats = holdStatsAt(run, time);
   const change = pair && splitAt(pair, time)[side];
 
   return (
@@ -36,8 +36,6 @@ export function ComparisonPanelStats({ run, pair, side }: Readonly<ComparisonPan
       {stats.holdingNow && <span className="hold-badge">Holding</span>}
       <dl className="comparison-stats-values">
         <div><dt>Holds so far</dt><dd>{stats.holds}</dd></div>
-        <div><dt>Connections made</dt><dd>{stats.made}</dd></div>
-        <div><dt>Connections missed</dt><dd>{stats.missed}</dd></div>
         {/* Only passengers outside the threshold; the summary has the rest. */}
         {change && (
           <>

@@ -2,8 +2,8 @@
 /** journeyAt says where the followed passenger is and how their connection went, as playback runs (#239). */
 import { describe, expect, it } from "vitest";
 import { stationViewData } from "../../src/data/stationViewData";
-import { comparisonStatsAt } from "../../src/lib/comparisonStats";
 import { journeyAt } from "../../src/lib/passengerJourney";
+import { buildPassengerMetricsTimeline, passengerMetricsAt } from "../../src/lib/passenger-metrics";
 import type { StationViewData } from "../../src/types/stationView";
 import { JOURNEY_RUN as RUN, outcome } from "../fixtures/journeyRun";
 
@@ -52,11 +52,12 @@ describe("journeyAt", () => {
         boarding_s: 235, departure_s: 250,
       })],
     };
+    const timeline = buildPassengerMetricsTimeline(run);
     for (const time of [100, 175, 250]) {
       const kinds = ["p-001", "p-002", "p-003"].map((id) => journeyAt(run, id, time).outcome.kind);
-      const stats = comparisonStatsAt(run, time);
-      expect(kinds.filter((kind) => kind === "made").length).toBe(stats.made);
-      expect(kinds.filter((kind) => kind === "missed").length).toBe(stats.missed);
+      const stats = passengerMetricsAt(timeline, time);
+      expect(kinds.filter((kind) => kind === "made").length).toBe(stats.successful_connections);
+      expect(kinds.filter((kind) => kind === "missed").length).toBe(stats.missed_connections);
     }
     expect(journeyAt(run, "p-003", 250).outcome).toEqual(OPEN);
   });
