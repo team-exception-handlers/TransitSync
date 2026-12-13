@@ -1,7 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Results screen: passenger delay and completed-transfer distributions.
- * Distribution requests follow the displayed run ID, independently of playback.
+ * Results screen: delay, completed transfers and statistics by time of day.
+ * Cached results follow the displayed run ID independently of playback.
  */
 import { useEffect } from "react";
 import { ConnectionHistogram } from "../components/connection-histogram";
@@ -9,11 +9,11 @@ import { useConnectionDistributionStore } from "../store/use-connection-distribu
 
 import { DelayChart } from "../components/DelayChart";
 import { ExportControl } from "../components/ExportControl";
+import { TimeOfDayChart } from "../components/time-of-day-chart";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 
 /**
- * Show delay and connection-time charts for the displayed simulation run.
- * Explain loading failures and cancel distribution requests when leaving the view.
+ * Show results for the displayed simulation run and cancel requests on navigation.
  */
 export function ResultsView() {
   // Only simulator output carries a time series; the bundled mocks do not.
@@ -29,7 +29,7 @@ export function ResultsView() {
   }, [runId]);
 
   // Hide a previous run immediately, including before the loading effect runs.
-  const currentDistribution = distribution.runId === runId ? distribution : null;
+  const currentResults = distribution.runId === runId ? distribution : null;
   return (
     <>
       <h1 className="view-title">Results</h1>
@@ -44,13 +44,18 @@ export function ResultsView() {
           from Scenario setup to see passenger delay over time.
         </p>
       )}
-            {runId && (
+      {runId && (
         <>
-          {currentDistribution?.data ? (
-            <ConnectionHistogram data={currentDistribution.data} />
+          {currentResults?.data ? (
+            <ConnectionHistogram data={currentResults.data} />
           ) : (
             <p className="panel view-message">
-              {currentDistribution?.error ?? "Loading connection times…"}
+              {currentResults?.error ?? "Loading connection times…"}
+            </p>
+          )}
+          {currentResults?.timeOfDay ? <TimeOfDayChart key={runId} data={currentResults.timeOfDay} /> : (
+            <p className="panel view-message">
+              {currentResults?.timeOfDayError ?? "Loading time-of-day results…"}
             </p>
           )}
         </>
