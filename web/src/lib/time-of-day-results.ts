@@ -4,9 +4,9 @@
  * The endpoint controls the cutoffs and supplies them in service-day seconds.
  * The frontend supplies readable names for the stable band IDs.
  */
-import type { StationViewData } from "../types/stationView";
+import type { PassengerMetrics } from "../types/stationView";
+import { isPassengerMetrics } from "./passenger-metrics";
 import { formatTime } from "./time";
-import { checkPassengerMetrics } from "./validateStationView";
 
 export const BAND_LABELS = {
   early: "Early morning", am: "Morning", midday: "Midday",
@@ -18,7 +18,7 @@ export interface TimeOfDayBand {
   band: keyof typeof BAND_LABELS;
   start_clock_s: number;
   end_clock_s: number | null;
-  passenger_metrics: NonNullable<StationViewData["passenger_metrics"]>;
+  passenger_metrics: PassengerMetrics;
 }
 
 /** Complete run window and ordered periods, including periods with no outcomes. */
@@ -52,8 +52,7 @@ function parseBands(value: unknown): TimeOfDayBand[] {
     if (last ? end !== null : !isTime(end) || end <= expectedStart) {
       throw new TypeError("Invalid time band end");
     }
-    if (band.passenger_metrics === undefined) throw new TypeError("Missing band metrics");
-    checkPassengerMetrics(band.passenger_metrics);
+    if (!isPassengerMetrics(band.passenger_metrics)) throw new TypeError("Invalid band metrics");
     expectedStart = end ?? expectedStart;
   }
   return bands;

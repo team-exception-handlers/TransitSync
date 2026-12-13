@@ -14,7 +14,7 @@ vi.mock("../../src/lib/simulation-api", () => ({
 const FIRST = "a".repeat(64);
 const SECOND = "b".repeat(64);
 
-/** An internally consistent API distribution for two completed transfers. */
+/** Cached results for two completed transfers and one passenger still waiting. */
 function payload(runId = FIRST) {
   return {
     run_id: runId,
@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("loads and publishes the requested cached run", async () => {
+it("loads and publishes the requested histogram and time bands", async () => {
   const fetchMock = vi.fn().mockResolvedValue(Response.json(payload()));
   vi.stubGlobal("fetch", fetchMock);
   const signal = new AbortController().signal;
@@ -49,6 +49,7 @@ it("loads and publishes the requested cached run", async () => {
     .toEqual(payload().connection_time_distribution);
   expect(useConnectionDistributionStore.getState().timeOfDay?.bands)
     .toEqual(payload().time_of_day_metrics);
+  expect(useConnectionDistributionStore.getState().error).toBeNull();
 });
 
 it("keeps the histogram when the backend omits the time bands", async () => {
@@ -58,6 +59,7 @@ it("keeps the histogram when the backend omits the time bands", async () => {
 
   const state = useConnectionDistributionStore.getState();
   expect(state.data).toEqual(body.connection_time_distribution);
+  expect(state.error).toBeNull();
   expect(state.timeOfDay).toBeNull();
   expect(state.timeOfDayError).toContain("Could not load time-of-day results");
 });
@@ -124,6 +126,25 @@ it("does not let an older run overwrite a newer result", async () => {
   expect(useConnectionDistributionStore.getState().data)
     .toEqual(payload(SECOND).connection_time_distribution);
   expect(useConnectionDistributionStore.getState().timeOfDay?.start_clock_s).toBe(28800);
+});
+
+it("keeps the newest histogram and time bands even when both loads use the same run ID", async () => {
+  let resolve!: (response: Response) => void;
+  const older = payload();
+  const newer = { ...payload(), start_clock_s: 28800 };
+  newer.connection_time_distribution.p95_s = 28;
+  vi.stubGlobal("fetch", vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }))
+    .mockResolvedValueOnce(Response.json(newer)));
+
+  const original = useConnectionDistributionStore.getState().load(FIRST, new AbortController().signal);
+  await useConnectionDistributionStore.getState().load(FIRST, new AbortController().signal);
+  resolve(Response.json(older));
+  await original;
+
+  const state = useConnectionDistributionStore.getState();
+  expect(state.data?.p95_s).toBe(28);
+  expect(state.timeOfDay?.start_clock_s).toBe(28800);
 });
 
 it("accepts a longer contiguous API range", () => {
