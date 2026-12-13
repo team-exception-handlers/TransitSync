@@ -154,7 +154,8 @@ class RunLimits:
         """Seconds left before the current request's deadline, at least 0.
 
         None outside ``guard``. Worker processes cannot read the context
-        variable, so the run pool passes them this value instead (#334).
+        variable, so the run pool turns this value into a deadline on the
+        system-wide monotonic clock and passes that instead (#334).
         """
         deadline = _deadline.get()
         if deadline is None:

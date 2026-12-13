@@ -8,8 +8,11 @@ lifespan would also start the background sensitivity sweeps, so each test
 stops its pool itself.
 """
 
+import os
+import time
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
 
 import pytest
@@ -96,7 +99,7 @@ def test_worker_stops_its_own_run_at_the_time_limit(monkeypatch):
     run_pool._start_worker()
     request = SimulationRunRequest.model_validate(SETTINGS)
     with pytest.raises(RunTimeoutError):
-        run_pool._run_in_worker(request, 0.0)
+        run_pool._run_in_worker(request, time.monotonic() - 1.0)
     # The limit belongs to one run, so the worker's next run starts fresh
     assert run_pool._worker_deadline is None
 
@@ -142,3 +145,102 @@ def test_invalid_worker_count_is_rejected(monkeypatch, value):
     monkeypatch.setenv("TRANSITSYNC_RUN_WORKERS", value)
     with pytest.raises(ValueError, match="run_workers"):
         Settings.from_environment()
+
+
+class FakeExecutor:
+    """Stands in for a ProcessPoolExecutor: records submits, never starts a process.
+
+    ``broken`` makes ``submit`` refuse, as a pool whose worker already died
+    does; ``outcome`` is what each future returns or raises.
+    """
+
+    def __init__(self, broken=False, outcome=None):
+        self.broken = broken
+        self.outcome = outcome
+        self.submitted = []
+        self.shut_down = False
+
+    def submit(self, function, *args):
+        if self.broken:
+            raise BrokenProcessPool("a worker died")
+        self.submitted.append(args)
+        future = Future()
+        if isinstance(self.outcome, BaseException):
+            future.set_exception(self.outcome)
+        else:
+            future.set_result(self.outcome)
+        return future
+
+    def shutdown(self, wait=True, cancel_futures=False):
+        self.shut_down = True
+
+
+def pool_with(monkeypatch, *executors):
+    """Build a RunPool whose executors are the given fakes, in order."""
+    queue = list(executors)
+    monkeypatch.setattr(RunPool, "_new_executor", lambda _pool: queue.pop(0))
+    return RunPool(2)
+
+
+def test_worker_skips_a_run_whose_request_timed_out_in_the_queue(monkeypatch):
+    # The run is picked up after its deadline, so the simulator never starts
+    started = []
+
+    class Service:
+        def run_without_cache(self, request):
+            started.append(request)
+
+    monkeypatch.setattr(run_pool, "_worker_service", Service())
+    with pytest.raises(RunTimeoutError):
+        run_pool._run_in_worker(object(), time.monotonic() - 1.0)
+    assert started == []
+    assert run_pool._worker_deadline is None
+
+
+def test_both_sides_get_the_same_absolute_deadline(monkeypatch):
+    # Queue time counts: a side submitted later still gets the request's deadline
+    executor = FakeExecutor(outcome="response")
+    pool = pool_with(monkeypatch, executor)
+    before = time.monotonic()
+    run = pool.runner(30.0)
+    after = time.monotonic()
+    assert run("holding") == run("no holding") == "response"
+    (_, first), (_, second) = executor.submitted
+    assert first == second
+    assert before + 30.0 <= first <= after + 30.0
+
+
+def test_no_time_limit_sends_no_deadline(monkeypatch):
+    executor = FakeExecutor(outcome="response")
+    pool = pool_with(monkeypatch, executor)
+    assert pool.runner(None)("request") == "response"
+    assert executor.submitted == [("request", None)]
+
+
+def test_a_pool_broken_before_a_run_is_replaced_and_the_run_goes_ahead(monkeypatch):
+    broken, fresh = FakeExecutor(broken=True), FakeExecutor(outcome="response")
+    pool = pool_with(monkeypatch, broken, fresh)
+    assert pool.runner(None)("request") == "response"
+    assert broken.shut_down
+    assert fresh.submitted == [("request", None)]
+
+
+def test_a_worker_dying_during_a_run_fails_that_run_only(monkeypatch):
+    dying = FakeExecutor(outcome=BrokenProcessPool("a worker died"))
+    fresh = FakeExecutor(outcome="response")
+    pool = pool_with(monkeypatch, dying, fresh)
+    with pytest.raises(BrokenProcessPool):
+        pool.runner(None)("first")
+    # Not retried (the run may be what killed the worker), but the next is fine
+    assert dying.submitted == [("first", None)]
+    assert pool.runner(None)("second") == "response"
+
+
+def test_a_comparison_works_after_a_real_worker_dies():
+    # Kills a real spawned worker, as an out-of-memory kill would
+    with pooled_client(Settings(run_workers=1)) as client:
+        pool = client.app.state.run_pool
+        with pytest.raises(BrokenProcessPool):
+            pool._executor.submit(os._exit, 1).result(timeout=120)
+        response = client.post("/simulation/comparison", json=SETTINGS)
+    assert response.status_code == 200
