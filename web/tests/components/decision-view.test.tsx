@@ -7,9 +7,9 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { DecisionView } from "../../src/components/decision-view";
 import { decisionRecords, estimateRecords } from "../../src/data/decisions";
 import { decisionStatus, estimatesFor } from "../../src/types/decision";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { connectionRuns } from "../../src/data/connection-runs";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 
 describe("DecisionView", () => {
   beforeEach(() => {

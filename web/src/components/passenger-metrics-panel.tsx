@@ -1,10 +1,10 @@
 // AI contribution: 50% or more AI-generated
 /** Render one run's connection outcome statistics at the shared playback position. */
 import { useId, useMemo } from "react";
-import { formatDuration } from "../lib/comparisonStats";
+import { formatDuration } from "../lib/comparison-stats";
 import { buildPassengerMetricsTimeline, passengerMetricsAt } from "../lib/passenger-metrics";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import type { StationViewData } from "../types/stationView";
+import { usePlaybackStore } from "../store/use-playback-store";
+import type { StationViewData } from "../types/station-view";
 import "./passenger-metrics-panel.css";
 
 interface PassengerMetricsPanelProps {

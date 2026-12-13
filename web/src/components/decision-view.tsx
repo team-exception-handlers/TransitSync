@@ -14,7 +14,7 @@
  */
 import { useMemo } from "react";
 import { decisionRecords, estimateRecords } from "../data/decisions";
-import { runDecisions, runEstimates } from "../lib/runDecisions";
+import { runDecisions, runEstimates } from "../lib/run-decisions";
 import { decisionStatus, estimatesFor } from "../types/decision";
 import type {
   EstimatesRecord,
@@ -23,7 +23,7 @@ import type {
 } from "../types/decision";
 import type { ParameterProvenanceMap } from "../types/provenance";
 import { ProvenanceBadge } from "./provenance-badge";
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 interface DecisionViewProps {
   /** Parameter sources from GET /parameters; only max hold is shown here. */

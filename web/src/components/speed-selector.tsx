@@ -6,7 +6,7 @@
  */
 import { useId } from "react";
 import { PLAYBACK_SPEEDS } from "../types/playback-speed";
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 /** A pressed button exposes the active speed to sighted and assistive users. */
 export function SpeedSelector() {

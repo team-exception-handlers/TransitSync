@@ -8,7 +8,7 @@ import type {
   OperatingRule,
   OperatingRulesConfig,
   RuleName,
-} from "../types/operatingRules";
+} from "../types/operating-rules";
 
 export const operatingRulesConfig: OperatingRulesConfig = {
   max_hold_time: 300,

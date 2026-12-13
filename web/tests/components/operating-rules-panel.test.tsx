@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { OperatingRulesPanel } from "../../src/components/operating-rules-panel";
 import { operatingRulesConfig } from "../../src/data/operating-rules";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { formatTime } from "../../src/lib/time";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 
 describe("OperatingRulesPanel", () => {
   afterEach(() => {

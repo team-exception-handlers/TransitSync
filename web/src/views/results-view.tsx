@@ -6,14 +6,14 @@
  */
 import { useEffect } from "react";
 import { ConnectionHistogram } from "../components/connection-histogram";
-import { DelayChart } from "../components/DelayChart";
-import { ExportControl } from "../components/ExportControl";
+import { DelayChart } from "../components/delay-chart";
+import { ExportControl } from "../components/export-control";
 import { PassengerMetricsPanel } from "../components/passenger-metrics-panel";
 import { PlaybackControls } from "../components/playback-controls";
-import { PlaybackTimeline } from "../components/PlaybackTimeline";
+import { PlaybackTimeline } from "../components/playback-timeline";
 import { SpeedSelector } from "../components/speed-selector";
 import { useConnectionDistributionStore } from "../store/use-connection-distribution-store";
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 /**
  * Show the selected run and let users play or seek through its outcomes here.
