@@ -1,7 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /**
- * Station view screen (#408): the Canvas map with its heading, the clock,
- * operating rules and decisions, and the playback timeline.
+ * Station view screen (#408): the Canvas map with its heading and legend,
+ * the clock, operating rules and decisions, and the playback timeline.
  *
  * Moved out of `App.tsx` unchanged when the sidebar gained its other screens.
  * Every panel reads the run and playback position from `usePlaybackStore`, so
@@ -15,6 +15,7 @@ import { RunSummary } from "../components/run-summary";
 import { SimulationClock } from "../components/simulation-clock";
 import { SpeedSelector } from "../components/speed-selector";
 import { StationCanvas } from "../components/station-canvas";
+import { StationLegend } from "../components/station-legend";
 import { usePlaybackStore, type RunStatus } from "../store/usePlaybackStore";
 import type { ParameterProvenanceMap } from "../types/provenance";
 
@@ -64,6 +65,7 @@ export function StationView({ provenance }: Readonly<StationViewProps>) {
           <RunSummary />
         </div>
         <StationCanvas />
+        <StationLegend />
       </section>
 
       {/* Right-hand panels: simulation time, operating rules, decisions. */}
