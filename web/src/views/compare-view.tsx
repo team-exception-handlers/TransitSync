@@ -29,6 +29,7 @@ import { usePlaybackStore } from "../store/use-playback-store";
 import { useRunSettingsStore } from "../store/use-run-settings-store";
 import type { StationViewData } from "../types/station-view";
 import { ConnectionHistogram } from "../components/connection-histogram";
+import { PassengerComparisonResults } from "../components/passenger-comparison-results";
 import "./compare-view.css";
 
 interface CompareViewProps {
@@ -160,6 +161,9 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
       )}
       {pairIsForSelection && holding && noHolding && <FollowedPassengerBar />}
       {pairIsForSelection && pair && <ComparisonSplitSummary pair={pair} />}
+      {pairIsForSelection && holding && noHolding && comparison.passengerSplit && (
+        <PassengerComparisonResults split={comparison.passengerSplit} />
+      )}
       {pairIsForSelection && holding && noHolding && holdingStrategy && (
         <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy} />
       )}

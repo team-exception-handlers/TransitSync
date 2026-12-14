@@ -264,6 +264,12 @@ describe("CompareView", () => {
     expect(screen.queryByRole("region", { name: HOLDING_TITLE })).toBeNull();
     expect(screen.queryByText(/Same starting conditions/)).toBeNull();
     expect(screen.queryByRole("region", { name: CHART_TITLE })).toBeNull();
+        expect(screen.queryByRole("region", { name: CHART_TITLE })).toBeNull();
+
+    // Hide the previous connection's completed passenger results too.
+    expect(screen.queryByRole("table", {
+      name: "Passenger comparison results",
+    })).toBeNull();
   });
 
   it("follows a passenger clicked in one panel in both panels as playback runs (#238, #239)", async () => {
@@ -397,4 +403,80 @@ describe("CompareView", () => {
     expect(histogram.querySelectorAll('[data-series="selected"]')).toHaveLength(1);
     expect(histogram.querySelectorAll('[data-series="comparison"]')).toHaveLength(0);
   });
+
+  it("shows completed group counts and averages before playback", async () => {
+    await openCompare();
+
+    const table = screen.getByRole("table", {
+      name: "Passenger comparison results",
+    });
+    const cells = (name: string) =>
+      within(within(table).getByRole("row", { name }))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+
+    expect(cells("Better off 1 200.0 s gained"))
+      .toEqual(["1", "200.0 s gained"]);
+    expect(cells("Worse off 1 50.0 s lost"))
+      .toEqual(["1", "50.0 s lost"]);
+    expect(cells("Unaffected 1 -")).toEqual(["1", "-"]);
+
+    // Seeking changes playback statistics, not completed comparison results.
+    act(() => usePlaybackStore.getState().seek(360));
+
+    expect(cells("Better off 1 200.0 s gained"))
+      .toEqual(["1", "200.0 s gained"]);
+  });
+
+  it("updates counts and averages when the paired results ch654ange", async () => {
+    await openCompare();
+
+    act(() => useComparisonStore.setState({
+      passengerSplit: {
+        ...PAIR.passengerSplit,
+        better_off: 2,
+        total_time_saved_s: 121,
+        average_time_saved_s: 60.5,
+      },
+    }));
+
+    const table = screen.getByRole("table", {
+      name: "Passenger comparison results",
+    });
+    const row = within(table).getByRole("row", {
+      name: "Better off 2 60.5 s gained",
+    });
+
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent))
+      .toEqual(["2", "60.5 s gained"]);
+  });
+
+  it("shows no average for empty better-off and worse-off groups", async () => {
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      passengerSplit: {
+        ...PAIR.passengerSplit,
+        better_off: 0,
+        worse_off: 0,
+        unaffected: 3,
+        total_time_saved_s: 0,
+        total_time_lost_s: 0,
+        average_time_saved_s: null,
+        average_time_lost_s: null,
+      },
+    })));
+
+    const table = screen.getByRole("table", {
+      name: "Passenger comparison results",
+    });
+
+    expect(within(table).getByRole("row", {
+      name: "Better off 0 - gained",
+    })).toBeDefined();
+    expect(within(table).getByRole("row", {
+      name: "Worse off 0 - lost",
+    })).toBeDefined();
+    expect(within(table).queryByText(/NaN|Infinity/)).toBeNull();
+  });
+
 });
