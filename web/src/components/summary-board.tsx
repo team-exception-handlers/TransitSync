@@ -5,12 +5,12 @@
  * time lost, the holds used and the conditions both runs shared, so someone
  * can tell in a few seconds whether holding was worth it.
  */
-import { formatDuration } from "../lib/comparisonStats";
-import { runOperatingRules } from "../lib/runOperatingRules";
+import { formatDuration } from "../lib/comparison-stats";
+import { runOperatingRules } from "../lib/run-operating-rules";
 import { strategyLabel } from "../lib/run-settings";
 import type { StartingConditions } from "../lib/simulation-api";
 import { passengerMinutes, type SimulationSummary } from "../lib/simulation-summary";
-import type { StationViewData } from "../types/stationView";
+import type { StationViewData } from "../types/station-view";
 import "./summary-board.css";
 
 interface SummaryBoardProps {

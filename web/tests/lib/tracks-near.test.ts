@@ -6,9 +6,9 @@
  * against a plain scan of all tracks.
  */
 import { describe, expect, it } from "vitest";
-import { stationViewData } from "../../src/data/stationViewData";
-import { getNetworkSnapshot, tracksNear } from "../../src/lib/getNetworkSnapshot";
-import type { PassengerTrack, StationViewData } from "../../src/types/stationView";
+import { stationViewData } from "../../src/data/station-view-data";
+import { getNetworkSnapshot, tracksNear } from "../../src/lib/get-network-snapshot";
+import type { PassengerTrack, StationViewData } from "../../src/types/station-view";
 
 const DAY_S = 73800;
 const EDGES = [0, 299, 300, 301, 599, 600, 601, 73500, 73799, 73800];

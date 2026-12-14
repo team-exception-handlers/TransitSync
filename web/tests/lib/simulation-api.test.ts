@@ -1,7 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /** The run client sends the selected connection and rejects unusable responses (#79). */
 import { describe, expect, it, vi } from "vitest";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import {
   SimulationRunError,
   configuredApiUrl,

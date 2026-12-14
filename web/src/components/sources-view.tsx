@@ -8,8 +8,8 @@
 import { useMemo } from "react";
 import { buildSourceRows, FIXED_VALUE, runValues } from "../lib/parameter-sources";
 import { DEFAULT_RUN_SETTINGS } from "../lib/run-settings";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
+import { usePlaybackStore } from "../store/use-playback-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
 import type { ParameterProvenanceMap } from "../types/provenance";
 import { SourcesTable } from "./sources-table";
 

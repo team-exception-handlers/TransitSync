@@ -16,11 +16,11 @@
  * each checked exactly like a single run, plus the passengers holding
  * helped or harmed (#285).
  */
-import type { LineId, StationViewData } from "../types/stationView";
-import type { RunSettings } from "../types/runSettings";
+import type { LineId, StationViewData } from "../types/station-view";
+import type { RunSettings } from "../types/run-settings";
 import type { ExportMetadata } from "./csv";
 import { buildRunRequest } from "./run-settings";
-import { parseStationViewData } from "./validateStationView";
+import { parseStationViewData } from "./validate-station-view";
 import { parseSimulationSummary, type SimulationSummary } from "./simulation-summary";
 import type { ParameterProvenance, ParameterProvenanceMap } from "../types/provenance";
 import { normalizeClassification } from "../types/provenance";

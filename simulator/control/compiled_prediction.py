@@ -55,6 +55,13 @@ def train_values(
 
 @lru_cache(maxsize=1)
 def warmup():
-    """Compile the kernel for a run's array types before the first request."""
+    """Compile the kernels for a run's array types before the first request.
+
+    That includes the keyed draws the prediction error model batches (#414),
+    so the API's one warm-up call covers every kernel a decision uses.
+    """
+    from simulator.engine.compiled_keys import warmup as warmup_draws
+
     with _WARMUP_LOCK:
         train_values(np.zeros((1, 3)), np.zeros(1), 0.0, 1.0, 1.0, 0.1, 60.0, 1.4)
+    warmup_draws()

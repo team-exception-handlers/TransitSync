@@ -12,9 +12,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { StationCanvas } from "../../src/components/station-canvas";
-import { stationViewData } from "../../src/data/stationViewData";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import type { StationViewData } from "../../src/types/stationView";
+import { stationViewData } from "../../src/data/station-view-data";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import type { StationViewData } from "../../src/types/station-view";
 
 const CROWD = 150;
 const BUDGET = 60;

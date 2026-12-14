@@ -4,10 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StationCanvas } from "../../src/components/station-canvas";
-import { stationViewData } from "../../src/data/stationViewData";
-import { samplePassengers } from "../../src/lib/samplePassengers";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import type { PassengerTrack, StationViewData } from "../../src/types/stationView";
+import { stationViewData } from "../../src/data/station-view-data";
+import { samplePassengers } from "../../src/lib/sample-passengers";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import type { PassengerTrack, StationViewData } from "../../src/types/station-view";
 
 const RING = (x: number, y: number) => [x, y, 8, 0, 2 * Math.PI];
 

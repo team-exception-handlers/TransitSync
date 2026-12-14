@@ -1,7 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /** runComparison posts the panel's settings and checks both runs (US-4.1, #230). */
 import { describe, expect, it, vi } from "vitest";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import {
   SimulationRunError,

@@ -149,6 +149,7 @@ Copy the `run_id` from the run response into `GET /simulation/runs/{run_id}/resu
 | Process environment | `TRANSITSYNC_MAX_CONCURRENT_RUNS` | Most simulation requests that run at once. One more gets HTTP 503. Defaults to `4` |
 | Process environment | `TRANSITSYNC_RUN_REQUESTS_PER_MINUTE` | Most simulation requests one client can start in a minute. One more gets HTTP 429 with a `Retry-After` header. Defaults to `30` |
 | Process environment | `TRANSITSYNC_RUN_TIMEOUT_S` | Seconds one simulation request may run before it is stopped with HTTP 504. Defaults to `120` |
+| Process environment | `TRANSITSYNC_RUN_WORKERS` | Worker processes that run the holding and no-holding sides of a comparison at the same time. `0` runs both in the API process, one after the other. Set it from the CPUs the container may use, not the host's. Defaults to `2` |
 | `web/.env` (copy of `web/.env.example`) | `VITE_API_URL` | Backend address for the front end, for example `http://localhost:8000` |
 
 `.env` files are git-ignored. Never commit a real connection string or key. The API reads the `TRANSITSYNC_*` variables from the shell, not from `.env`; Docker Compose passes them to the backend container. The [Security wiki page](https://github.com/team-exception-handlers/TransitSync/wiki/Security#simulation-limits) explains the three simulation limits. To allow another origin in PowerShell:

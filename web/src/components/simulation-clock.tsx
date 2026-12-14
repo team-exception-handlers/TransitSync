@@ -5,7 +5,7 @@
  * offset used by both this display and the existing timeline.
  */
 import { formatTime } from "../lib/time";
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 /** Display simulation seconds using the loaded run's clock offset. */
 export function SimulationClock() {

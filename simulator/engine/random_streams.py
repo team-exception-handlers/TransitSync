@@ -75,6 +75,9 @@ def _prefixed_normal(prefix: tuple[object, ...]) -> Callable[..., float]:
         return inv_cdf((top + 0.5) / 2**_MANTISSA_BITS)
 
     draw.bind = lambda *more: _prefixed_normal((*prefix, *more))
+    # The exact bytes hashed before each key's tail, so compiled_keys can
+    # draw many keys in one call with the same numbers (#414)
+    draw.key_opening = opening.encode()
     return draw
 
 

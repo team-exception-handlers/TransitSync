@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { connectionRuns } from "../../src/data/connection-runs";
 import mapping from "../../src/data/interchange_mapping.json";
-import { parseStationViewData } from "../../src/lib/validateStationView";
+import { parseStationViewData } from "../../src/lib/validate-station-view";
 
 describe("connection mock catalog", () => {
   it.each(connectionRuns)("validates $interchange.id with its real backend platform metadata", (run) => {

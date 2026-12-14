@@ -8,9 +8,9 @@
  */
 import { useId } from "react";
 import { scenarioExamples, type ResolvedScenarioExample } from "../lib/scenario-presets";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
-import type { ScenarioPreset } from "../types/runSettings";
+import { usePlaybackStore } from "../store/use-playback-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
+import type { ScenarioPreset } from "../types/run-settings";
 
 interface ExamplePickerProps {
   /** Current values returned by GET /scenario/presets. */

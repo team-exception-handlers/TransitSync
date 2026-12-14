@@ -3,7 +3,7 @@
  * Completed-transfer histogram and exact percentile positions.
  * SVG coordinates share one seconds scale for bars, ticks, and markers.
  */
-import { formatDuration } from "../lib/comparisonStats";
+import { formatDuration } from "../lib/comparison-stats";
 import "./connection-histogram.css";
 import {
   sameConnectionBins,

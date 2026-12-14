@@ -29,11 +29,11 @@ import {
   formatSeconds,
   formatThreshold,
 } from "../lib/run-settings";
-import type { DisruptionPreset } from "../types/runSettings";
+import type { DisruptionPreset } from "../types/run-settings";
 import type { ScenarioRunner } from "../lib/simulation-api";
 import type { ParameterProvenanceMap } from "../types/provenance";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
+import { usePlaybackStore } from "../store/use-playback-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
 import { SettingChoice } from "./setting-choice";
 import { SettingSlider } from "./setting-slider";
 import { ParameterControls } from "./parameter-controls";

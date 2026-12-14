@@ -13,22 +13,23 @@
  */
 import { useEffect, useMemo } from "react";
 
-import { ComparisonChart } from "../components/ComparisonChart";
+import { ComparisonChart } from "../components/comparison-chart";
 import { ComparisonPanelStats, ComparisonSplitSummary } from "../components/comparison-panel-stats";
 import { FollowedPassengerBar, PassengerJourney } from "../components/passenger-journey";
+import { PassengerMetricsPanel } from "../components/passenger-metrics-panel";
 import { PlaybackControls } from "../components/playback-controls";
-import { PlaybackTimeline } from "../components/PlaybackTimeline";
+import { PlaybackTimeline } from "../components/playback-timeline";
 import { SpeedSelector } from "../components/speed-selector";
 import { SummaryBoard } from "../components/summary-board";
 import { StationCanvas, type PassengerSelection } from "../components/station-canvas";
-import { comparisonSeries } from "../lib/comparisonSeries";
-import type { ComparedPair } from "../lib/comparisonStats";
+import { comparisonSeries } from "../lib/comparison-series";
+import type { ComparedPair } from "../lib/comparison-stats";
 import { DEFAULT_RUN_SETTINGS, strategyLabel } from "../lib/run-settings";
 import type { ComparisonRunner } from "../lib/simulation-api";
-import { useComparisonStore, type ComparisonStatus } from "../store/useComparisonStore";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
-import type { StationViewData } from "../types/stationView";
+import { useComparisonStore, type ComparisonStatus } from "../store/use-comparison-store";
+import { usePlaybackStore } from "../store/use-playback-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
+import type { StationViewData } from "../types/station-view";
 import { ConnectionHistogram } from "../components/connection-histogram";
 import "./compare-view.css";
 
@@ -78,12 +79,13 @@ interface ComparisonPanelProps {
   selection: PassengerSelection;
 }
 
-/** One labelled side: its canvas, its holding stats and the followed passenger. */
+/** One labelled side: its canvas, connection outcomes, holding stats and followed passenger. */
 function ComparisonPanel({ title, run, pair, side, selection }: Readonly<ComparisonPanelProps>) {
   return (
     <section className="panel comparison-panel" aria-label={title}>
       <h2 className="comparison-panel-title">{title}</h2>
       <StationCanvas data={run} selection={selection} label={title} />
+      <PassengerMetricsPanel run={run} embedded />
       <ComparisonPanelStats run={run} pair={pair} side={side} />
       <PassengerJourney run={run} />
     </section>
