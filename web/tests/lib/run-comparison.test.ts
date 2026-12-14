@@ -67,13 +67,16 @@ describe("runComparison", () => {
     expect(pair.passengerSplit).toEqual(SPLIT);
   });
 
-  it("keeps a valid summary and rejects a broken one (US-12.1)", () => {
+  it("keeps a valid summary and drops only a broken one (US-12.1)", () => {
     expect(parseSimulationComparison({ ...BODY, summary: MCGILL_SUMMARY }, CONNECTION).summary)
       .toEqual(MCGILL_SUMMARY);
     expect(parseSimulationComparison(BODY, CONNECTION).summary).toBeUndefined();
-    expect(() => parseSimulationComparison(
+    // 803 - 726 is 77, so a gain of 1 is inconsistent; the runs are still returned.
+    const broken = parseSimulationComparison(
       { ...BODY, summary: { ...MCGILL_SUMMARY, connections_gained: 1 } }, CONNECTION,
-    )).toThrow("Invalid comparison summary");
+    );
+    expect(broken.summary).toBeUndefined();
+    expect(broken.holdingStrategy).toBe("connection_protection");
   });
 
   it("explains an unknown connection (404)", async () => {

@@ -452,7 +452,7 @@ export function parseSimulationComparison(
   const distributions = body.distributions === undefined 
   ? undefined
   : parseDistributionPair(body.distributions, holding.run_id, noHolding.run_id);
-  const summary = body.summary === undefined ? undefined : parseSimulationSummary(body.summary);
+  const summary = optionalSummary(body.summary);
   return {
     holding,
     noHolding,
@@ -462,6 +462,17 @@ export function parseSimulationComparison(
     ...(distributions === undefined ? {} : { distributions }),
     ...(summary === undefined ? {} : { summary }),
   };
+}
+
+/** A malformed summary hides only the summary board; both runs still show. */
+function optionalSummary(value: unknown): SimulationSummary | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return parseSimulationSummary(value);
+  } catch {
+    // The board is extra information, so it is dropped instead of failing Compare
+    return undefined;
+  }
 }
 
 /**
