@@ -37,6 +37,9 @@ const MAX_PASSENGER_MARKERS = 60;
  * Draws one passenger marker. Each non-walking phase uses a distinct shape
  * and outline, not just a different fill color, so the state reads even
  * without color vision (see connection-selector.tsx for the same approach).
+ * station-legend.tsx draws these shapes again as SVG swatches, along with the
+ * selection ring and the train, so a change to a marker here needs the same
+ * change to its swatch there.
  */
 function drawPassengerMarker(
   context: CanvasRenderingContext2D,
