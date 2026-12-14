@@ -1,7 +1,9 @@
 # AI contribution: 50% or more AI-generated
 """Run R paired replications of a scenario's holding vs. no-holding strategies.
 
-Implements US-6.2 (#438) from Mathematical Foundations sections 9 and 10.
+Implements US-6.2 (#438) from the Mathematical Foundations wiki page:
+section 9 ("Common random numbers") and section 10 ("Confidence intervals
+and replication count"). Later mentions of a section refer to that page.
 Replication r of both runs shares its random scenario: one
 `numpy.random.SeedSequence` is spawned into R child sequences and child r's
 seed becomes `master_seed` for both the holding and no-holding run of
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 from statistics import NormalDist, fmean, stdev
 from typing import Final
 
@@ -255,6 +258,48 @@ def _replication_summary(
     )
 
 
+@dataclass(frozen=True)
+class IntervalEstimate:
+    """Mean, sample SD, standard error and CI of one sample (section 10)."""
+
+    mean_s: float | None
+    sample_std_s: float | None = None
+    standard_error_s: float | None = None
+    confidence_interval_s: tuple[float, float] | None = None
+
+
+def interval_statistics(
+    values: Sequence[float],
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+) -> IntervalEstimate:
+    """Mathematical Foundations section 10's confidence interval for a mean,
+    `Y_bar ± t_{alpha/2, R-1} · s / sqrt(R)`.
+
+    Shared by `D_bar` and each strategy's mean, so every reported interval
+    uses the same exact t table. Needs 2 or more values (fewer give only the
+    mean) and at most MAX_REPLICATIONS, one per replication. Raises
+    ValueError for a level with no table.
+    """
+    if confidence_level not in _T_CRITICAL:
+        raise ValueError(
+            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
+            f"got {confidence_level!r}"
+        )
+    if len(values) < 2:
+        return IntervalEstimate(mean_s=values[0] if values else None)
+    mean = fmean(values)
+    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
+    standard_error = sample_std / math.sqrt(len(values))
+    # The table starts at df = 1, so R values sit at index R - 2
+    half_width = _T_CRITICAL[confidence_level][len(values) - 2] * standard_error
+    return IntervalEstimate(
+        mean_s=mean,
+        sample_std_s=sample_std,
+        standard_error_s=standard_error,
+        confidence_interval_s=(mean - half_width, mean + half_width),
+    )
+
+
 def replication_statistics(
     mean_differences: Sequence[float | None],
     confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
@@ -269,46 +314,26 @@ def replication_statistics(
     The replication count needs a spread to plan from: with fewer than two
     D_r values, or all of them equal (no hold ever happened, say), it is None.
     """
-    if confidence_level not in _T_CRITICAL:
-        raise ValueError(
-            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
-            f"got {confidence_level!r}"
-        )
     values = [value for value in mean_differences if value is not None]
-    counts = {"replications": len(mean_differences), "replications_used": len(values)}
-    if len(values) < 2:
-        return ReplicationStatistics(
-            **counts,
-            detectable_difference_s=detectable_difference_s,
-            required_replications=None,
-            mean_difference_s=values[0] if values else None,
-            sample_std_s=None,
-            standard_error_s=None,
-            confidence_level=confidence_level,
-            confidence_interval_s=None,
-        )
-    mean = fmean(values)
-    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
-    standard_error = sample_std / math.sqrt(len(values))
-    t_critical = _T_CRITICAL[confidence_level][len(values) - 2]
-    half_width = t_critical * standard_error
+    estimate = interval_statistics(values, confidence_level)
     required = None
-    if sample_std > 0:
+    if estimate.sample_std_s is not None and estimate.sample_std_s > 0:
         required = required_replications(
-            sample_std,
+            estimate.sample_std_s,
             detectable_difference_s,
             alpha=1 - confidence_level,
             power=PLANNING_POWER,
         )
     return ReplicationStatistics(
-        **counts,
+        replications=len(mean_differences),
+        replications_used=len(values),
         detectable_difference_s=detectable_difference_s,
         required_replications=required,
-        mean_difference_s=mean,
-        sample_std_s=sample_std,
-        standard_error_s=standard_error,
+        mean_difference_s=estimate.mean_s,
+        sample_std_s=estimate.sample_std_s,
+        standard_error_s=estimate.standard_error_s,
         confidence_level=confidence_level,
-        confidence_interval_s=(mean - half_width, mean + half_width),
+        confidence_interval_s=estimate.confidence_interval_s,
     )
 
 

@@ -5,11 +5,15 @@ import hashlib
 
 import pytest
 from fastapi.testclient import TestClient
+from hypothesis import given
+from hypothesis import strategies as st
 
 from api import simulation_run
 from api.main import create_app
 from api.simulation_replication import (
+    CONFIDENCE_LEVELS,
     MAX_REPLICATIONS,
+    interval_statistics,
     replication_statistics,
     required_replications,
     spawn_seeds,
@@ -146,6 +150,59 @@ def test_replication_statistics_cover_the_replication_cap():
     stats = replication_statistics([float(d) for d in range(MAX_REPLICATIONS)])
 
     assert stats.confidence_interval_s == pytest.approx((20.357, 28.643), abs=1e-3)
+
+
+def test_interval_statistics_match_hand_calculation():
+    """Y = [1, 2, 6]: mean 3, s = 2.6458, SE = 1.5275, t(df = 2) = 4.3027."""
+    estimate = interval_statistics([1.0, 2.0, 6.0])
+
+    # The hand values are rounded to 4 decimals, so 1e-4 (1e-3 for the
+    # bounds, which add two rounded terms) is the tightest fair tolerance
+    assert estimate.mean_s == pytest.approx(3.0)
+    assert estimate.sample_std_s == pytest.approx(2.6458, abs=1e-4)
+    assert estimate.standard_error_s == pytest.approx(1.5275, abs=1e-4)
+    assert estimate.confidence_interval_s == pytest.approx((-3.5725, 9.5725), abs=1e-3)
+
+
+@pytest.mark.parametrize(("values", "mean"), [([], None), ([40.0], 40.0)])
+def test_interval_statistics_need_two_values_for_an_interval(
+    values: list[float], mean: float | None
+):
+    """One value has a mean but no spread; no values have neither."""
+    estimate = interval_statistics(values)
+
+    assert estimate.mean_s == mean
+    assert estimate.sample_std_s is None
+    assert estimate.standard_error_s is None
+    assert estimate.confidence_interval_s is None
+
+
+@pytest.mark.parametrize("values", [[], [40.0], [1.0, 2.0]])
+def test_interval_statistics_reject_a_level_without_a_table(values: list[float]):
+    """The level is checked before the short-sample return, so a bucket
+    holding one value cannot slip an unsupported level through."""
+    with pytest.raises(ValueError, match="confidence_level"):
+        interval_statistics(values, 0.5)
+
+
+@given(
+    values=st.lists(
+        st.floats(min_value=-3600, max_value=3600, allow_nan=False),
+        min_size=2,
+        max_size=MAX_REPLICATIONS,
+    ),
+    level=st.sampled_from(CONFIDENCE_LEVELS),
+)
+def test_interval_statistics_contain_their_mean(values: list[float], level: float):
+    """Any 2 to MAX_REPLICATIONS values within an hour either way give an
+    interval centred on the mean, at every level a request may choose."""
+    estimate = interval_statistics(values, level)
+
+    assert estimate.confidence_interval_s is not None
+    lower, upper = estimate.confidence_interval_s
+    assert lower <= estimate.mean_s <= upper
+    # Subtracting near 3600 s loses about 1e-12 s, far inside 1e-9 s
+    assert estimate.mean_s - lower == pytest.approx(upper - estimate.mean_s, abs=1e-9)
 
 
 def test_replication_comparison_rejects_too_many_replications(client: TestClient):
