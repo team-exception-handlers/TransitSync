@@ -9,6 +9,7 @@ import {
   runComparison,
 } from "../../src/lib/simulation-api";
 import type { ConnectionDistribution } from "../../src/lib/connection-distribution";
+import { MCGILL_SUMMARY } from "../fixtures/simulation-summary";
 
 const CONNECTION = "mcgill-rem-green";
 
@@ -64,6 +65,15 @@ describe("runComparison", () => {
     expect(pair.holding.connections.map((item) => item.id)).toContain(CONNECTION);
     expect(pair.noHolding.duration_s).toBe(360);
     expect(pair.passengerSplit).toEqual(SPLIT);
+  });
+
+  it("keeps a valid summary and rejects a broken one (US-12.1)", () => {
+    expect(parseSimulationComparison({ ...BODY, summary: MCGILL_SUMMARY }, CONNECTION).summary)
+      .toEqual(MCGILL_SUMMARY);
+    expect(parseSimulationComparison(BODY, CONNECTION).summary).toBeUndefined();
+    expect(() => parseSimulationComparison(
+      { ...BODY, summary: { ...MCGILL_SUMMARY, connections_gained: 1 } }, CONNECTION,
+    )).toThrow("Invalid comparison summary");
   });
 
   it("explains an unknown connection (404)", async () => {
