@@ -24,6 +24,8 @@ ENTRY_POINTS = frozenset({"api.main"})
 WAITING_FOR_A_TASK = {
     # US-1.4: the dwell model is wired into train departures by #393
     "simulator.trains.dwell": "#393",
+    # US-6.2: the paired comparison route returns these results in #280
+    "api.paired_comparison": "#280",
 }
 
 
