@@ -10,12 +10,12 @@
  * share a single pick between its two canvases (#238).
  */
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
-import { fitLayout } from "../lib/fitLayout";
-import { getNetworkSnapshot } from "../lib/getNetworkSnapshot";
+import { fitLayout } from "../lib/fit-layout";
+import { getNetworkSnapshot } from "../lib/get-network-snapshot";
+import { pickPassenger } from "../lib/pick-passenger";
+import { samplePassengers } from "../lib/sample-passengers";
 import { MARKER_COLORS } from "../lib/station-markers";
-import { pickPassenger } from "../lib/pickPassenger";
-import { samplePassengers } from "../lib/samplePassengers";
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 import type {
   PassengerPosition,
   Platform,
@@ -23,7 +23,7 @@ import type {
   StationViewData,
   TrainAtPlatform,
   TransferCorridor,
-} from "../types/stationView";
+} from "../types/station-view";
 
 interface ViewSize {
   width: number;

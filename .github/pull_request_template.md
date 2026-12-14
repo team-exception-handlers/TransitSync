@@ -13,6 +13,14 @@ Closes #
 - [ ] `ruff format --check .` passes
 - [ ] `pytest` passes, including the determinism test
 
+## Story, review and wiki
+
+<!-- From the Release 1 feedback. Tick each box, or say why it does not apply. -->
+
+- [ ] The parent story's **Tests:** line names the test files this PR adds or changes
+- [ ] Review points left for later are open issues, linked in a comment on this PR
+- [ ] Wiki pages this change affects are updated, and `scripts/check_wiki.py` passes
+
 ## AI declaration
 
 <!-- Required on every feature or fix PR. A good-faith estimate for the code

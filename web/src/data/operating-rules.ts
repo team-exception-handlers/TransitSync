@@ -2,13 +2,13 @@
 /**
  * Fixture mirroring simulator/control/settings.py OperatingRulesConfig
  * defaults (US-2.5, Task 2.5.1). Shown only for mock playback; a simulated
- * run brings the rules it used (lib/runOperatingRules.ts).
+ * run brings the rules it used (lib/run-operating-rules.ts).
  */
 import type {
   OperatingRule,
   OperatingRulesConfig,
   RuleName,
-} from "../types/operatingRules";
+} from "../types/operating-rules";
 
 export const operatingRulesConfig: OperatingRulesConfig = {
   max_hold_time: 300,

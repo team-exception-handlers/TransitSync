@@ -6,10 +6,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import App from "../../src/App";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useViewStore } from "../../src/store/useViewStore";
-import type { TimeSeriesData } from "../../src/types/stationView";
+import App from "../../src/app";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useViewStore } from "../../src/store/use-view-store";
+import type { TimeSeriesData } from "../../src/types/station-view";
 
 // Looked up inside the sidebar so a same-named button elsewhere cannot match.
 const navItem = (label: string) =>

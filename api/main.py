@@ -6,6 +6,7 @@ endpoints.
 import logging
 import threading
 from collections.abc import AsyncIterator
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -27,6 +28,7 @@ from api.run_limits import (
     RunTimeoutError,
     ServerBusyError,
 )
+from api.run_pool import RunPool
 from api.run_results import RunResultsResponse
 from api.scenario_presets import ScenarioPreset, list_presets
 from api.sensitivity_analysis import (
@@ -173,6 +175,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         station_layouts, on_event=limits.check_deadline
     )
     sensitivity_analysis = SensitivityAnalysisService(simulation_runs)
+    # Only comparisons use worker processes (#334); 0 workers keeps them here.
+    run_pool = RunPool(app_settings.run_workers) if app_settings.run_workers else None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -199,9 +203,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             worker.join()
+            if run_pool is not None:
+                run_pool.shutdown()
 
     application = FastAPI(title="TransitSync API", lifespan=lifespan)
     application.state.run_limits = limits
+    # Exposed so tests can stop the workers without running the lifespan
+    application.state.run_pool = run_pool
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,
@@ -263,7 +271,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return data
 
-    _add_simulation_routes(application, simulation_runs, limits)
+    _add_simulation_routes(application, simulation_runs, limits, run_pool)
     _add_sensitivity_route(application, sensitivity_analysis, limits)
 
     @application.get(
@@ -287,6 +295,7 @@ def _add_simulation_routes(
     application: FastAPI,
     simulation_runs: SimulationRunService,
     limits: RunLimits,
+    run_pool: RunPool | None = None,
 ) -> None:
     """Register the routes that run simulations through the shared run cache.
 
@@ -295,6 +304,7 @@ def _add_simulation_routes(
     file or value failure to a logged 500. Each POST route enters
     ``limits.guard`` once, so it can also return 429 (rate limit), 503 (every
     run slot taken) or 504 (over the time limit); see ``_add_limit_handlers``.
+    ``run_pool``, when given, runs the two sides of a comparison in parallel.
     """
 
     def run_one(settings: SimulationRunRequest) -> SimulationRunResponse:
@@ -389,10 +399,16 @@ def _add_simulation_routes(
         """
         try:
             with limits.guard(_client_address(request)):
-                return run_comparison(simulation_runs, settings)
+                # The deadline is read inside guard, so workers get what is left
+                runner = (
+                    run_pool.runner(limits.remaining_s())
+                    if run_pool is not None
+                    else None
+                )
+                return run_comparison(simulation_runs, settings, runner)
         except UnknownConnectionError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
-        except (OSError, RunError, ValueError) as error:
+        except (BrokenProcessPool, OSError, RunError, ValueError) as error:
             log.exception(
                 "simulation comparison failed for connection %s",
                 settings.connection_id,

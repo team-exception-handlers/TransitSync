@@ -7,19 +7,19 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import App from "../../src/App";
+import App from "../../src/app";
 import { PresetPicker } from "../../src/components/preset-picker";
 import { ExamplePicker } from "../../src/components/example-picker";
 import { RunSettingsPanel } from "../../src/components/run-settings-panel";
 import { connectionRuns } from "../../src/data/connection-runs";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import type { ScenarioRunner } from "../../src/lib/simulation-api";
-import { parseStationViewData } from "../../src/lib/validateStationView";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useViewStore } from "../../src/store/useViewStore";
-import type { ScenarioPreset } from "../../src/types/runSettings";
+import { parseStationViewData } from "../../src/lib/validate-station-view";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useViewStore } from "../../src/store/use-view-store";
+import type { ScenarioPreset } from "../../src/types/run-settings";
 import { AFTERNOON, MORNING, SUNDAY } from "../lib/preset-fixtures";
 
 const draft = () => useRunSettingsStore.getState().draft;

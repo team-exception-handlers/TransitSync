@@ -16,7 +16,7 @@ import type {
   RunRequestBody,
   RunSettings,
   StrategyName,
-} from "../types/runSettings";
+} from "../types/run-settings";
 
 /** One strategy as shown on a radio card. */
 export interface StrategyOption {

@@ -3,20 +3,20 @@
  * Station view screen (#408): the Canvas map with its heading and legend,
  * the clock, operating rules and decisions, and the playback timeline.
  *
- * Moved out of `App.tsx` unchanged when the sidebar gained its other screens.
+ * Moved out of `app.tsx` unchanged when the sidebar gained its other screens.
  * Every panel reads the run and playback position from `usePlaybackStore`, so
  * leaving this screen and coming back shows the same moment of the same run.
  */
 import { DecisionView } from "../components/decision-view";
 import { OperatingRulesPanel } from "../components/operating-rules-panel";
 import { PlaybackControls } from "../components/playback-controls";
-import { PlaybackTimeline } from "../components/PlaybackTimeline";
+import { PlaybackTimeline } from "../components/playback-timeline";
 import { RunSummary } from "../components/run-summary";
 import { SimulationClock } from "../components/simulation-clock";
 import { SpeedSelector } from "../components/speed-selector";
 import { StationCanvas } from "../components/station-canvas";
+import { usePlaybackStore, type RunStatus } from "../store/use-playback-store";
 import { StationLegend } from "../components/station-legend";
-import { usePlaybackStore, type RunStatus } from "../store/usePlaybackStore";
 import type { ParameterProvenanceMap } from "../types/provenance";
 
 // Subtitle under the heading, so viewers always know whether they are looking

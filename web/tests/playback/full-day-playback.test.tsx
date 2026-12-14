@@ -7,12 +7,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { PlaybackTimeline } from "../../src/components/PlaybackTimeline";
-import { stationViewData } from "../../src/data/stationViewData";
-import { getNetworkSnapshot, tracksNear } from "../../src/lib/getNetworkSnapshot";
+import { PlaybackTimeline } from "../../src/components/playback-timeline";
+import { stationViewData } from "../../src/data/station-view-data";
+import { getNetworkSnapshot, tracksNear } from "../../src/lib/get-network-snapshot";
 import { startPlaybackClock } from "../../src/lib/playback-clock";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import type { StationViewData } from "../../src/types/stationView";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import type { StationViewData } from "../../src/types/station-view";
 
 const LATE_S = 70000;
 

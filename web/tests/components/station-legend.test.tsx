@@ -5,9 +5,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { StationLegend } from "../../src/components/station-legend";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { MARKER_COLORS } from "../../src/lib/station-markers";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { StationView } from "../../src/views/station-view";
 
 beforeEach(() => {
