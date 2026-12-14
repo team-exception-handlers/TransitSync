@@ -82,11 +82,12 @@ def _boarded_during_hold(
     held = passenger.selected_strategy
     if held is None or held.boarding_s is None:
         return False
-    # A hold starts when the train was due to leave, so boarding inside the
-    # window [time, time + applied] would have missed the train without it
+    # A hold starts when the train was due to leave. Boarding at that instant
+    # runs before the hold decision (EVENT_PRIORITY), so only boarding in
+    # (time, time + applied] would have missed the train without the hold
     return any(
         d.train_id == held.boarded_train_id
-        and d.time_s <= held.boarding_s <= d.time_s + d.applied_s
+        and d.time_s < held.boarding_s <= d.time_s + d.applied_s
         for d in decisions
         if d.applied_s > 0
     )

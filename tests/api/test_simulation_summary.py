@@ -151,8 +151,12 @@ def test_time_lost_is_unknown_when_a_held_train_has_no_recorded_load():
     assert result.time_lost_s is None
 
 
-@pytest.mark.parametrize("boarding_s", [100, 140])
-def test_boarding_at_either_end_of_the_hold_counts_as_connected_by_it(boarding_s):
+# Boarding at the hold start (100 s) runs before the hold decision, so that
+# passenger was already on; boarding at the hold end (140 s) needed the hold
+@pytest.mark.parametrize(("boarding_s", "expected"), [(100, 0), (100.5, 1), (140, 1)])
+def test_only_boarding_after_the_hold_starts_counts_as_connected_by_it(
+    boarding_s, expected
+):
     holding = [outcome("p1", train="g1", boarding_s=boarding_s, departure_s=140)]
     result = summarize_pair(
         run(holding, DECISIONS, ESTIMATES),
@@ -160,4 +164,4 @@ def test_boarding_at_either_end_of_the_hold_counts_as_connected_by_it(boarding_s
         matched(holding, NO_HOLDING[:1]),
         RUN_END_S,
     )
-    assert result.connected_by_hold == 1
+    assert result.connected_by_hold == expected
