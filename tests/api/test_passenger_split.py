@@ -1,17 +1,28 @@
 # AI contribution: 50% or more AI-generated
-"""Better off, worse off and unaffected passengers with a 30 s threshold (#284)."""
+"""Better off, worse off and unaffected passengers with a 30 s threshold (#284),
+and each passenger's time to depart with and without holding (#280)."""
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from api.passenger_outcomes import MatchedPassenger, PassengerOutcome
-from api.passenger_split import classify, split_passengers
+from api.passenger_split import (
+    classify,
+    outcome_difference,
+    split_passengers,
+    time_to_depart,
+)
 
 RUN_END_S = 1000
 
 
-def side(departure_s):
+def side(departure_s, alighting_s=0):
     return PassengerOutcome(
-        passenger_id="p", connection_id="link", alighting_s=0, departure_s=departure_s
+        passenger_id="p",
+        connection_id="link",
+        alighting_s=alighting_s,
+        departure_s=departure_s,
     )
 
 
@@ -89,3 +100,65 @@ def test_leaving_in_one_run_only_uses_the_run_end_for_the_other_run():
     assert split.not_compared == 0
     assert split.total_time_saved_s == 300
     assert split.total_time_lost_s == 100
+
+
+# Worked example: the passenger alights at 100 s without
+# holding. Train T1 leaves at 160 s, or 180 s when held; T2 leaves at 400 s
+@pytest.mark.parametrize(
+    ("held", "baseline", "expected"),
+    [
+        # A reaches the platform at 170 s: misses T1 and takes T2 without
+        # holding (400 - 100 = 300), catches the held T1 (180 - 100 = 80)
+        (side(180, alighting_s=100), side(400, alighting_s=100), (80, 300)),
+        # B reaches it at 150 s and takes T1 either way: 60 without holding,
+        # 80 with it, because the hold keeps B on board 20 s longer
+        (side(180, alighting_s=100), side(160, alighting_s=100), (80, 60)),
+        # A passenger on a late feeder: holding delays their alighting to 115 s.
+        # Still counted from the 100 s no-holding alighting, so 80, not 180 - 115 = 65
+        (side(180, alighting_s=115), side(160, alighting_s=100), (80, 60)),
+        # Still waiting when the 1000 s run ends with holding: 1000 - 100 = 900
+        (side(None, alighting_s=100), side(400, alighting_s=100), (900, 300)),
+    ],
+)
+def test_time_to_depart_counts_from_the_no_holding_alighting(held, baseline, expected):
+    passenger = MatchedPassenger(
+        passenger_id="p", selected_strategy=held, without_holding=baseline
+    )
+    assert time_to_depart(passenger, RUN_END_S) == expected
+
+
+@pytest.mark.parametrize("passenger", [pair(400, 500, missing=True), pair(None, None)])
+def test_time_to_depart_skips_passengers_without_a_difference(passenger):
+    """The same passengers as D are left out: missing from a run or never left."""
+    assert time_to_depart(passenger, RUN_END_S) is None
+    assert outcome_difference(passenger, RUN_END_S) is None
+
+
+departures = st.one_of(st.none(), st.floats(min_value=0, max_value=RUN_END_S))
+alightings = st.floats(min_value=0, max_value=RUN_END_S)
+
+
+@given(
+    held_s=departures,
+    baseline_s=departures,
+    held_alighting_s=alightings,
+    baseline_alighting_s=alightings,
+)
+def test_time_to_depart_differs_by_d(
+    held_s, baseline_s, held_alighting_s, baseline_alighting_s
+):
+    """Y_hold - Y_no_hold is D for every passenger, so the strategies' means
+    differ by D_r (#280)."""
+    passenger = MatchedPassenger(
+        passenger_id="p",
+        selected_strategy=side(held_s, held_alighting_s),
+        without_holding=side(baseline_s, baseline_alighting_s),
+    )
+    times = time_to_depart(passenger, RUN_END_S)
+    difference = outcome_difference(passenger, RUN_END_S)
+
+    assert (times is None) == (difference is None)
+    if times is not None:
+        # Both sides subtract the same alighting time, so only rounding of
+        # values up to 1000 s can differ: about 1e-13 s, far inside 1e-9 s
+        assert times[0] - times[1] == pytest.approx(difference, abs=1e-9)

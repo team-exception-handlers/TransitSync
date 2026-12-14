@@ -2,6 +2,7 @@
 """R paired holding/no-holding replications, common random numbers (US-6.2, #438)."""
 
 import hashlib
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,9 +11,11 @@ from hypothesis import strategies as st
 
 from api import simulation_run
 from api.main import create_app
+from api.passenger_outcomes import PassengerOutcome
 from api.simulation_replication import (
     CONFIDENCE_LEVELS,
     MAX_REPLICATIONS,
+    check_pair,
     interval_statistics,
     replication_statistics,
     required_replications,
@@ -80,6 +83,78 @@ def test_replication_comparison_shares_seed_with_single_comparison(client: TestC
     )
     # The comparison reports the seed it ran at, not the scenario file's own
     assert single_body["master_seed"] == first_seed
+
+
+def test_replication_summary_means_differ_by_d_r(client: TestClient):
+    """Each strategy's mean time to depart covers the same passengers as D_r."""
+    body = client.post(
+        "/simulation/replication-comparison", json={**SETTINGS, "replications": 1}
+    ).json()
+    summary = body["summaries"][0]
+
+    # Float means over about 1400 passengers of up to 3600 s round by about
+    # 1e-9 s, well inside 1e-6 s
+    assert summary["holding_mean_s"] - summary["no_holding_mean_s"] == pytest.approx(
+        summary["mean_difference_s"], abs=1e-6
+    )
+
+
+CONNECTION = SETTINGS["connection_id"]
+
+
+def stand_in_run(seed=7, duration_s=3600.0, connection_id=CONNECTION):
+    """A stand-in run with only the fields check_pair reads."""
+    outcome = PassengerOutcome(
+        passenger_id="p", connection_id=connection_id, alighting_s=0
+    )
+    return SimpleNamespace(
+        seed=seed, duration_s=duration_s, passenger_outcomes=[outcome]
+    )
+
+
+def test_check_pair_accepts_runs_of_one_replication():
+    check_pair(stand_in_run(), stand_in_run(), 7, CONNECTION)
+
+
+@pytest.mark.parametrize(
+    ("holding", "no_holding", "match"),
+    [
+        (stand_in_run(seed=8), stand_in_run(), "seeds"),
+        (stand_in_run(), stand_in_run(seed=8), "seeds"),
+        (stand_in_run(), stand_in_run(duration_s=73800.0), "last"),
+        (stand_in_run(connection_id="mcgill-rem-green"), stand_in_run(), "connections"),
+        (stand_in_run(), stand_in_run(connection_id="mcgill-rem-green"), "connections"),
+    ],
+)
+def test_check_pair_rejects_runs_that_are_not_a_pair(holding, no_holding, match):
+    """A mixed-up seed, run length or connection becomes a logged 500."""
+    with pytest.raises(ValueError, match=match):
+        check_pair(holding, no_holding, 7, CONNECTION)
+
+
+def test_replication_comparison_reports_a_mixed_up_pair_as_a_500(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """A no-holding run back from the wrong seed fails the request, logged."""
+    run_without_cache = simulation_run.SimulationRunService.run_without_cache
+
+    def wrong_seed_without_holding(service, request):
+        response = run_without_cache(service, request)
+        if request.strategy != SETTINGS["strategy"]:
+            return response.model_copy(update={"seed": response.seed + 1})
+        return response
+
+    monkeypatch.setattr(
+        simulation_run.SimulationRunService,
+        "run_without_cache",
+        wrong_seed_without_holding,
+    )
+    response = TestClient(create_app()).post(
+        "/simulation/replication-comparison", json={**SETTINGS, "replications": 1}
+    )
+
+    assert response.status_code == 500
+    assert "seeds" in caplog.text
 
 
 def test_replications_do_not_evict_cached_runs(monkeypatch: pytest.MonkeyPatch):
