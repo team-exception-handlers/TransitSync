@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { SensitivityChart } from "../../src/components/sensitivity-chart";
 import { parseSensitivityAnalysis } from "../../src/lib/sensitivity";
-import { SizedResizeObserver } from "../fixtures/sizedResizeObserver";
+import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 import { point, sensitivityResponse } from "../fixtures/sensitivity-response";
 
 beforeEach(() => {

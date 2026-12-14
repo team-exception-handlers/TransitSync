@@ -17,7 +17,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { CHART_AXIS_TICK, CHART_GRID_STROKE } from "../lib/delaySeries";
+import { CHART_AXIS_TICK, CHART_GRID_STROKE } from "../lib/delay-series";
 import {
   parameterLabel,
   tornadoRows,

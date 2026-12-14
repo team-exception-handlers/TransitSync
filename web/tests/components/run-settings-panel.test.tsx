@@ -6,17 +6,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import App from "../../src/App";
+import App from "../../src/app";
 import { RunSummary } from "../../src/components/run-summary";
 import { RunSettingsPanel } from "../../src/components/run-settings-panel";
 import { connectionRuns } from "../../src/data/connection-runs";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import { runSimulation, type ScenarioRunner } from "../../src/lib/simulation-api";
-import { parseStationViewData } from "../../src/lib/validateStationView";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useViewStore } from "../../src/store/useViewStore";
+import { parseStationViewData } from "../../src/lib/validate-station-view";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useViewStore } from "../../src/store/use-view-store";
 
 const CONNECTION = "mcgill-rem-green";
 const draft = () => useRunSettingsStore.getState().draft;

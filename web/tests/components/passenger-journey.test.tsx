@@ -4,9 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { PassengerJourney } from "../../src/components/passenger-journey";
-import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/useComparisonStore";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { JOURNEY_RUN } from "../fixtures/journeyRun";
+import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/use-comparison-store";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { JOURNEY_RUN } from "../fixtures/journey-run";
 
 /** Follow `passengerId` at `time_s` and return the readout's value for one row. */
 function readout(passengerId: string, time_s: number, row: string) {

@@ -6,10 +6,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { connectionRuns } from "../../src/data/connection-runs";
-import { stationViewData } from "../../src/data/stationViewData";
-import { parseStationViewData } from "../../src/lib/validateStationView";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import type { StationViewData } from "../../src/types/stationView";
+import { stationViewData } from "../../src/data/station-view-data";
+import { parseStationViewData } from "../../src/lib/validate-station-view";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import type { StationViewData } from "../../src/types/station-view";
 
 const MCGILL = "mcgill-rem-green";
 const BONAVENTURE = "gare_centrale_bonaventure-rem-orange";

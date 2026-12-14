@@ -19,7 +19,7 @@ import {
   formatPassengers,
   formatSeconds,
 } from "../lib/run-settings";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
 import type { ParameterProvenanceMap } from "../types/provenance";
 import { ProvenanceBadge } from "./provenance-badge";
 import { SettingChoice } from "./setting-choice";

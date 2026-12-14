@@ -4,8 +4,8 @@
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import App from "../../src/App";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import App from "../../src/app";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 
 describe("playback integration", () => {
   beforeEach(() => {

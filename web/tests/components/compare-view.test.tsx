@@ -7,16 +7,16 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import App from "../../src/App";
-import { stationViewData } from "../../src/data/stationViewData";
+import App from "../../src/app";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import type { ComparisonRunner, SimulationComparison } from "../../src/lib/simulation-api";
-import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/useComparisonStore";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useViewStore } from "../../src/store/useViewStore";
-import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/stationView";
-import { SizedResizeObserver } from "../fixtures/sizedResizeObserver";
+import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/use-comparison-store";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useViewStore } from "../../src/store/use-view-store";
+import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/station-view";
+import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
 const HOLDING_TITLE = "With holding · Connection protection";
 const CHART_TITLE = "Transfer delay: holding vs no holding";
@@ -201,6 +201,31 @@ describe("CompareView", () => {
     // The hold lasts 30 s from t = 100, so it is over at t = 130.
     act(() => usePlaybackStore.getState().seek(130));
     expect(within(panel(HOLDING_TITLE)).queryByText("Holding")).toBeNull();
+  });
+
+  it("updates one outcome panel per scenario at the same playhead", async () => {
+    const finalMetrics = {
+      total_affected_passengers: 4, successful_connections: 3, missed_connections: 0,
+      average_transfer_time_s: 120, average_passenger_delay_s: 0,
+    };
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      holding: { ...HOLDING_RUN, passenger_metrics: finalMetrics },
+      noHolding: { ...NO_HOLDING_RUN, passenger_metrics: { ...finalMetrics, average_transfer_time_s: 182 } },
+    })));
+    const values = (title: string) => {
+      const outcomes = within(panel(title)).getByRole("region", { name: "Connection outcomes" });
+      return within(outcomes).getAllByRole("definition").map((item) => item.textContent);
+    };
+
+    const slider = screen.getByRole("slider", { name: "Seek simulation time" });
+    fireEvent.change(slider, { target: { value: "100" } });
+    expect(values(HOLDING_TITLE)).toEqual(["4", "1", "0", "—", "—"]);
+    expect(values("No holding")).toEqual(["4", "0", "0", "—", "—"]);
+
+    fireEvent.change(slider, { target: { value: "360" } });
+    expect(values(HOLDING_TITLE)).toEqual(["4", "3", "0", "2 min 0 s", "0 s"]);
+    expect(values("No holding")).toEqual(["4", "3", "0", "3 min 2 s", "0 s"]);
   });
 
   it("starts both runs at time 0 when a new pair loads", async () => {

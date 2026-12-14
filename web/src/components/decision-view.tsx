@@ -8,13 +8,13 @@
  * rounded to whole seconds or passengers.
  *
  * A simulated run supplies its own decisions and estimates (see
- * lib/runDecisions.ts), so each strategy shows what it really did, No
+ * lib/run-decisions.ts), so each strategy shows what it really did, No
  * control shows nothing, and the seen-versus-true gaps follow the error
  * magnitude. Mock playback uses the fixture in web/src/data/decisions.ts.
  */
 import { useMemo } from "react";
 import { decisionRecords, estimateRecords } from "../data/decisions";
-import { runDecisions, runEstimates } from "../lib/runDecisions";
+import { runDecisions, runEstimates } from "../lib/run-decisions";
 import { decisionStatus, estimatesFor } from "../types/decision";
 import type {
   EstimatesRecord,
@@ -23,7 +23,7 @@ import type {
 } from "../types/decision";
 import type { ParameterProvenanceMap } from "../types/provenance";
 import { ProvenanceBadge } from "./provenance-badge";
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 interface DecisionViewProps {
   /** Parameter sources from GET /parameters; only max hold is shown here. */
