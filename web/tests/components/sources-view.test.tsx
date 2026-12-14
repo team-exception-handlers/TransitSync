@@ -3,13 +3,13 @@
 /** Sources screen: opened from the sidebar and Run settings, with the run's values (#320). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import App from "../../src/App";
+import App from "../../src/app";
 import { SourcesView } from "../../src/components/sources-view";
 import { runValues } from "../../src/lib/parameter-sources";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useViewStore } from "../../src/store/useViewStore";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useViewStore } from "../../src/store/use-view-store";
 import type { ParameterProvenanceMap } from "../../src/types/provenance";
 
 const PROVENANCE: ParameterProvenanceMap = {

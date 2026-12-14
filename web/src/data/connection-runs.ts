@@ -6,9 +6,9 @@
  */
 import rawMapping from "./interchange_mapping.json";
 import rawMock from "./mock-interchange.json";
-import { stationViewData } from "./stationViewData";
-import { buildStationViewData } from "../lib/buildStationViewData";
-import type { InterchangeMapping, MockInterchangeData } from "../types/stationView";
+import { stationViewData } from "./station-view-data";
+import { buildStationViewData } from "../lib/build-station-view-data";
+import type { InterchangeMapping, MockInterchangeData } from "../types/station-view";
 
 const mapping = rawMapping as InterchangeMapping;
 

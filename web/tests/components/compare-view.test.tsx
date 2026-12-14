@@ -7,16 +7,16 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import App from "../../src/App";
-import { stationViewData } from "../../src/data/stationViewData";
+import App from "../../src/app";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import type { ComparisonRunner, SimulationComparison } from "../../src/lib/simulation-api";
-import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/useComparisonStore";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useViewStore } from "../../src/store/useViewStore";
-import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/stationView";
-import { SizedResizeObserver } from "../fixtures/sizedResizeObserver";
+import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/use-comparison-store";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useViewStore } from "../../src/store/use-view-store";
+import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/station-view";
+import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
 const HOLDING_TITLE = "With holding · Connection protection";
 const CHART_TITLE = "Transfer delay: holding vs no holding";

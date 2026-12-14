@@ -4,8 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, act } from "@testing-library/react";
 import { PlaybackControls } from "../../src/components/playback-controls";
-import { stationViewData } from "../../src/data/stationViewData";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { stationViewData } from "../../src/data/station-view-data";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 
 describe("PlaybackControls", () => {
   beforeEach(() => {

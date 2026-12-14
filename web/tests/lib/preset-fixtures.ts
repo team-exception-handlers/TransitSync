@@ -1,6 +1,6 @@
 // AI contribution: 50% or more AI-generated
 /** Presets shaped like `GET /scenario/presets`, shared by the preset tests. */
-import type { ScenarioPreset } from "../../src/types/runSettings";
+import type { ScenarioPreset } from "../../src/types/run-settings";
 
 export const MORNING: ScenarioPreset = {
   name: "weekday_morning",

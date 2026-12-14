@@ -8,7 +8,7 @@
  * values into the run settings draft (`presetPatch`), where the controls show
  * them and the next run sends them along with the preset's name.
  */
-import type { PresetConditions, RunSettings, ScenarioPreset } from "../types/runSettings";
+import type { PresetConditions, RunSettings, ScenarioPreset } from "../types/run-settings";
 
 /** Friendly label and disruption override layered on a server-owned preset. */
 export interface ScenarioExample {

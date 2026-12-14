@@ -1,9 +1,9 @@
 // AI contribution: 50% or more AI-generated
 /** Fake frames and a monotonic clock make playback tests independent of wall time. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { startPlaybackClock } from "../../src/lib/playback-clock";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { connectionRuns } from "../../src/data/connection-runs";
 
 describe("playback clock", () => {

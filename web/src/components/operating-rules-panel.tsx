@@ -4,18 +4,18 @@
  * which rules clamp vs refuse a hold that violates them (US-2.5,
  * Task 2.5.1, #57).
  *
- * A simulated run supplies the rules it used (lib/runOperatingRules.ts), so
+ * A simulated run supplies the rules it used (lib/run-operating-rules.ts), so
  * the limits match the run settings, such as the chosen maximum hold. Mock
  * playback uses the fixture in web/src/data/operating-rules.ts.
  */
 import { useMemo } from "react";
 import { operatingRules, operatingRulesConfig } from "../data/operating-rules";
-import { runOperatingRules, runRuleCheck } from "../lib/runOperatingRules";
+import { runOperatingRules, runRuleCheck } from "../lib/run-operating-rules";
 import { formatTime } from "../lib/time";
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 import type { ParameterProvenanceMap } from "../types/provenance";
 import { ProvenanceBadge } from "./provenance-badge";
-import type { RuleCheck, RuleViolation } from "../types/operatingRules";
+import type { RuleCheck, RuleViolation } from "../types/operating-rules";
 
 /** What each rule means, worded for the violation list. */
 const VIOLATION_TEXT: Record<RuleViolation["rule"], string> = {

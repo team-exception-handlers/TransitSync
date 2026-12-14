@@ -4,10 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StationCanvas } from "../../src/components/station-canvas";
-import { stationViewData } from "../../src/data/stationViewData";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { stationViewData } from "../../src/data/station-view-data";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { startPlaybackClock } from "../../src/lib/playback-clock";
-import type { StationViewData } from "../../src/types/stationView";
+import type { StationViewData } from "../../src/types/station-view";
 
 describe("StationCanvas", () => {
   const arc = vi.fn();

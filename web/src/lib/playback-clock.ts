@@ -1,6 +1,6 @@
 // AI contribution: 50% or more AI-generated
 /** Observer bridge: the store owns playback; one animation frame requests a tick. */
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 // Multiple mounted consumers lease one clock, including StrictMode remounts.
 let owners = 0;
