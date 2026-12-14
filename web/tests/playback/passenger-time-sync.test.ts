@@ -9,8 +9,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startPlaybackClock } from "../../src/lib/playback-clock";
-import { parseStationViewData } from "../../src/lib/validateStationView";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { parseStationViewData } from "../../src/lib/validate-station-view";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 
 const START = { x: 0, y: 0 };
 const END = { x: 100, y: 0 };

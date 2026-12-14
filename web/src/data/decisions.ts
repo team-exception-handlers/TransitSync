@@ -3,7 +3,7 @@
  * Fixture hold decisions mirroring simulator/control/decision.py
  * HoldDecision and the Hold event (simulator/engine/events.py), for US-2.5
  * Task 2.5.2. Shown only for mock playback; a simulated run brings its own
- * decisions from the run endpoint (lib/runDecisions.ts).
+ * decisions from the run endpoint (lib/run-decisions.ts).
  */
 import type {
   EstimatesRecord,

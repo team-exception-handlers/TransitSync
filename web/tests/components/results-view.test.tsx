@@ -5,9 +5,9 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { startPlaybackClock } from "../../src/lib/playback-clock";
 import { useConnectionDistributionStore } from "../../src/store/use-connection-distribution-store";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { ResultsView } from "../../src/views/results-view";
-import { JOURNEY_RUN, outcome } from "../fixtures/journeyRun";
+import { JOURNEY_RUN, outcome } from "../fixtures/journey-run";
 
 // A third passenger misses the same train and never boards. They count as
 // affected and missed but contribute neither a transfer time nor a delay.

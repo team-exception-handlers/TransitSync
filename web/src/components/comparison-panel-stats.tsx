@@ -9,9 +9,9 @@
  */
 import {
   holdStatsAt, formatDuration, splitAt, type ComparedPair,
-} from "../lib/comparisonStats";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import type { StationViewData } from "../types/stationView";
+} from "../lib/comparison-stats";
+import { usePlaybackStore } from "../store/use-playback-store";
+import type { StationViewData } from "../types/station-view";
 
 interface ComparisonPanelStatsProps {
   /** The run this panel draws. */

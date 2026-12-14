@@ -10,7 +10,7 @@
  * configured, or the request failed) the run catalog's own connections and
  * platforms are the offline fallback, unchanged from before #76.
  */
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 interface ConnectionChoice {
   id: string;

@@ -1,7 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /** runSimulation sends the panel's settings and explains every failure (#45, #50, #60). */
 import { describe, expect, it, vi } from "vitest";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import { SimulationRunError, runSimulation } from "../../src/lib/simulation-api";
 

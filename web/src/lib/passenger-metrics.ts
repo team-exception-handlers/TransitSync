@@ -1,7 +1,7 @@
 // AI contribution: 50% or more AI-generated
 /** Validate API totals and derive the same passenger metrics along the playback timeline. */
-import type { PassengerMetrics, StationViewData } from "../types/stationView";
-import { missedAt } from "./comparisonStats";
+import type { PassengerMetrics, StationViewData } from "../types/station-view";
+import { missedAt } from "./comparison-stats";
 
 /** Check counts and nullable durations before displaying them from a run response. */
 export function isPassengerMetrics(value: unknown): value is PassengerMetrics {

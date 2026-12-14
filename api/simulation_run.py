@@ -310,12 +310,18 @@ class SimulationRunService:
         self._in_flight: dict[str, Future[SimulationRunResponse]] = {}
         self._cache_lock = RLock()
 
-    def run(self, request: SimulationRunRequest) -> SimulationRunResponse:
+    def run(
+        self,
+        request: SimulationRunRequest,
+        runner: Callable[[SimulationRunRequest], SimulationRunResponse] | None = None,
+    ) -> SimulationRunResponse:
         """Return a cached station-view response or run the selected scenario.
 
         Identical requests share an in-flight future; distinct settings can run
         concurrently. Cached payloads are reconstructed into typed responses.
         Least-recently-used entries are evicted after the configured cache limit.
+        ``runner`` replaces the in-process run, so a comparison can send it to
+        a worker process (#334) while this cache stays the only one.
         """
         cache_key = request.run_id
         with self._cache_lock:
@@ -334,7 +340,7 @@ class SimulationRunService:
             return deepcopy(future.result())
 
         try:
-            response = self._run_uncached(request)
+            response = (runner or self._run_uncached)(request)
         except BaseException as error:
             with self._cache_lock:
                 self._in_flight.pop(cache_key, None)

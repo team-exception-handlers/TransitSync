@@ -4,10 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConnectionSelector } from "../../src/components/connection-selector";
-import { stationViewData } from "../../src/data/stationViewData";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { stationViewData } from "../../src/data/station-view-data";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { connectionRuns } from "../../src/data/connection-runs";
-import { parseStationViewData } from "../../src/lib/validateStationView";
+import { parseStationViewData } from "../../src/lib/validate-station-view";
 
 describe("ConnectionSelector", () => {
   const second = structuredClone(stationViewData);

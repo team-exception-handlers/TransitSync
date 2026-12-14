@@ -16,9 +16,9 @@ import {
   formatThreshold,
   strategyLabel,
 } from "../lib/run-settings";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
-import type { RunSettings } from "../types/runSettings";
+import { usePlaybackStore } from "../store/use-playback-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
+import type { RunSettings } from "../types/run-settings";
 
 const DISRUPTION_LABELS: Record<RunSettings["disruption_preset"], string> = {
   none: "None",

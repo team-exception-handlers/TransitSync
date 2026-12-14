@@ -7,11 +7,11 @@
  * Reads only the shared playback time, so both panels' journeys move on the
  * same clock tick. The state itself comes from `journeyAt`.
  */
-import { formatDuration } from "../lib/comparisonStats";
-import { journeyAt, type JourneyNow, type Whereabouts } from "../lib/passengerJourney";
-import { useComparisonStore } from "../store/useComparisonStore";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import type { StationViewData } from "../types/stationView";
+import { formatDuration } from "../lib/comparison-stats";
+import { journeyAt, type JourneyNow, type Whereabouts } from "../lib/passenger-journey";
+import { useComparisonStore } from "../store/use-comparison-store";
+import { usePlaybackStore } from "../store/use-playback-store";
+import type { StationViewData } from "../types/station-view";
 
 // Plain words for each place, so the readout makes sense without the map.
 const WHERE_TEXT: Record<Whereabouts, string> = {
