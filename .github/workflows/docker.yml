@@ -53,6 +53,22 @@ jobs:
           page="$(curl --fail --silent --show-error http://localhost:5173)"
           grep -q '<div id="root">' <<< "$page"
 
+      # runs one short simulation, then checks the backend container printed
+      # the api's own info line. uvicorn's default logging dropped it, which is
+      # why the Dockerfile passes --log-config config/logging.json
+      - name: Check simulation logs reach the container output
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            --header "Content-Type: application/json" \
+            --data '{"connection_id": "mcgill-rem-green", "strategy": "no_control"}' \
+            http://localhost:8000/simulation/run
+          docker compose logs backend > backend.log
+          grep -q "INFO api.simulation_run: starting API simulation" backend.log || {
+            cat backend.log
+            echo "::error file=config/logging.json::The backend container did not log 'starting API simulation'"
+            exit 1
+          }
+
       - name: Stop services
         if: always()
         run: docker compose down --volumes
