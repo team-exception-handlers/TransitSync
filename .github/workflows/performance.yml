@@ -1,0 +1,74 @@
+# AI contribution: 50% or more AI-generated
+# runs the opt-in performance targets from the Performance wiki page (a run in
+# 2 s, a full day in 30 s, ...) every week and puts the table in the job
+# summary. they don't run on pull requests: a full pass takes a long time and
+# several targets aren't met yet. the blocking check on pull requests is
+# tests/api/test_run_speed.py, which runs in ci.yml with the other tests
+name: Performance targets
+
+on:
+  schedule:
+    # mondays at 14:00 UTC (9:00 in Montreal), an hour after the security scan
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    name: Performance targets (tests/performance)
+    runs-on: ubuntu-latest
+    # each full-day run takes over a minute and a timed-out one takes 120 s,
+    # so leave plenty of room; a stuck job still gets stopped eventually
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      # same install as ci.yml: pinned tools, wheels only
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --only-binary :all: -r requirements-dev.txt
+
+      # pytest exits with 1 when tests ran and some failed (a target missed),
+      # and 2 or more when the suite itself broke. a missed target is a
+      # warning, so this weekly run stays useful while targets are still open;
+      # a broken suite fails the job
+      - name: Run the performance targets
+        run: |
+          set +e
+          pytest -m performance -s -p no:cacheprovider tests/performance 2>&1 | tee performance.log
+          status=${PIPESTATUS[0]}
+          set -e
+          {
+            echo "## Performance targets"
+            echo
+            echo "Commit \`${GITHUB_SHA::7}\`, runner \`${RUNNER_OS}\` with $(nproc) CPUs."
+            echo
+            echo '```'
+            sed -n '/performance targets/,/^=\{5,\}/p' performance.log | sed '$d'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 1 ]; then
+            echo "::warning::Some performance targets were missed. See the table in the job summary."
+          elif [ "$status" -ne 0 ]; then
+            echo "::error::The performance suite failed to run (pytest exit code $status)."
+            exit "$status"
+          fi
+
+      - name: Keep the full log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance-log
+          path: performance.log
+          if-no-files-found: ignore
