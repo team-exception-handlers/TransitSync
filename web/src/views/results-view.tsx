@@ -6,7 +6,7 @@
  * The sensitivity chart follows the run's connection, because its sweep uses
  * that connection's default settings rather than this run's.
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ConnectionHistogram } from "../components/connection-histogram";
 import { DelayChart } from "../components/delay-chart";
 import { ExportControl } from "../components/export-control";
@@ -31,6 +31,8 @@ export function ResultsView() {
   const connectionId = usePlaybackStore((state) =>
     state.data?.run_id ? state.selectedConnectionId : null);
   const sensitivity = useSensitivityStore();
+  // Bumped by the Retry button so the effect below requests the sweep again.
+  const [sensitivityAttempt, setSensitivityAttempt] = useState(0);
 
   // The histogram is available for runs without per-passenger playback data.
   useEffect(() => {
@@ -45,7 +47,7 @@ export function ResultsView() {
     const controller = new AbortController();
     void useSensitivityStore.getState().load(connectionId, controller.signal);
     return () => controller.abort();
-  }, [connectionId]);
+  }, [connectionId, sensitivityAttempt]);
 
   // Key the response to the visible run even before the loading effect runs.
   const currentResults = results.runId === runId ? results : null;
@@ -83,14 +85,23 @@ export function ResultsView() {
           {currentResults?.error ?? "Loading connection times…"}
         </p>
       )}
-      {connectionId && (
-        currentSensitivity?.data ? (
-          <SensitivityChart data={currentSensitivity.data} />
-        ) : (
-          <p className="panel view-message">
-            {currentSensitivity?.error ?? "Loading parameter sensitivity…"}
-          </p>
-        )
+      {connectionId && currentSensitivity?.data && (
+        <SensitivityChart data={currentSensitivity.data} />
+      )}
+      {connectionId && currentSensitivity?.error && (
+        <p className="panel view-message">
+          {currentSensitivity.error}{" "}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setSensitivityAttempt((attempt) => attempt + 1)}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {connectionId && !currentSensitivity?.data && !currentSensitivity?.error && (
+        <p className="panel view-message">Loading parameter sensitivity…</p>
       )}
     </>
   );

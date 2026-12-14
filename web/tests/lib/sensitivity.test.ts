@@ -53,10 +53,9 @@ describe("tornadoRows", () => {
     expect(walking.label).toBe("Mean walking time");
   });
 
-  it("puts the biggest low-to-high change first even if the API order differs", () => {
+  it("follows the API's rank even if the list arrives in another order", () => {
     const body = sensitivityResponse();
     body.parameters.reverse();
-    // |60 - 90| = 30 points for walking time, |76 - 84| = 8 for transfer volume.
     expect(tornadoRows(parsed(body)).map((row) => row.parameter))
       .toEqual(["walking_mean_s", "transfer_volume"]);
   });

@@ -33,7 +33,7 @@ it("shows a plain message when the API answers 404", async () => {
   await useSensitivityStore.getState().load("mcgill", new AbortController().signal);
   const state = useSensitivityStore.getState();
   expect(state.data).toBeNull();
-  expect(state.error).toBe("Could not load the sensitivity results. Try again in a minute.");
+  expect(state.error).toBe("Could not load the sensitivity results.");
 });
 
 it("does not publish a request that was cancelled", async () => {

@@ -42,7 +42,7 @@ export const useSensitivityStore = create<SensitivityState>((set, get) => ({
     } catch {
       // Server details and network exceptions stay out of the user message.
       if (isCurrent()) {
-        set({ error: "Could not load the sensitivity results. Try again in a minute." });
+        set({ error: "Could not load the sensitivity results." });
       }
     }
   },

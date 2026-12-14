@@ -115,9 +115,9 @@ export function parameterLabel(parameter: string): string {
 }
 
 /**
- * Rows for parameters whose three rates are defined, biggest effect first.
- * The API already ranks them; sorting again keeps the chart right if it
- * receives an unranked list. Ties keep the API order (Array.sort is stable).
+ * Rows for parameters whose three rates are defined, in the API's rank order.
+ * Sorting by rank keeps the chart right if the list arrives in another order,
+ * and the chart follows the backend if it ever changes how it ranks inputs.
  */
 export function tornadoRows(analysis: SensitivityAnalysis): TornadoRow[] {
   const rows: TornadoRow[] = [];
@@ -134,11 +134,7 @@ export function tornadoRows(analysis: SensitivityAnalysis): TornadoRow[] {
       result,
     });
   }
-  const effect = ({ result }: TornadoRow) => Math.abs(
-    (result.high.successful_connection_rate ?? 0)
-    - (result.low.successful_connection_rate ?? 0),
-  );
-  return rows.sort((a, b) => effect(b) - effect(a));
+  return rows.sort((a, b) => a.result.rank - b.result.rank);
 }
 
 /** Recharts draws a range bar from its first to its second value, so keep them ordered. */
