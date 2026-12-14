@@ -10,10 +10,11 @@ seed becomes `master_seed` for both the holding and no-holding run of
 replication r (common random numbers, section 9).
 
 Only a per-replication summary is kept: the paired difference `D_r`
-(section 9) over matched passengers, and the passenger split used to compute
-it. Replication runs skip the shared run cache, so a replication request
-never evicts a run someone has open, and no event log is kept past each
-run's own temporary directory.
+(section 9) over matched passengers, the passenger split used to compute it,
+and each strategy's mean time to depart over the same passengers. Replication
+runs skip the shared run cache, so a replication request never evicts a run
+someone has open, and no event log is kept past each run's own temporary
+directory.
 """
 
 from __future__ import annotations
@@ -91,7 +92,8 @@ PLANNING_POWER: Final = 0.8
 
 
 class ReplicationSummary(BaseModel):
-    """What one replication keeps: its seed, D_r, and the split it came from.
+    """What one replication keeps: its seed, D_r, the split it came from, and
+    each strategy's mean time to depart over the same passengers.
 
     `mean_difference_s` is the mean of every matched passenger's
     `Y_hold - Y_no_hold` (section 9); it is `None` when no passenger could be
