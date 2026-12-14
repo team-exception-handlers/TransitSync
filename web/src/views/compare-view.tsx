@@ -9,6 +9,7 @@
  * below them plays, pauses, rewinds and seeks both panels together. A
  * passenger clicked in either panel is followed in both (US-4.2). Under the
  * split summary, one chart plots both runs' transfer delay over time (US-6.2).
+ * The summary board above the panels leads with the headline (US-12.1).
  */
 import { useEffect, useMemo } from "react";
 
@@ -18,6 +19,7 @@ import { FollowedPassengerBar, PassengerJourney } from "../components/passenger-
 import { PlaybackControls } from "../components/playback-controls";
 import { PlaybackTimeline } from "../components/PlaybackTimeline";
 import { SpeedSelector } from "../components/speed-selector";
+import { SummaryBoard } from "../components/summary-board";
 import { StationCanvas, type PassengerSelection } from "../components/station-canvas";
 import { comparisonSeries } from "../lib/comparisonSeries";
 import type { ComparedPair } from "../lib/comparisonStats";
@@ -147,6 +149,10 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
         )}
       </div>
 
+      {pairIsForSelection && comparison.summary && holding && holdingStrategy && startingConditions && (
+        <SummaryBoard summary={comparison.summary} holding={holding}
+          holdingStrategy={holdingStrategy} conditions={startingConditions} />
+      )}
       {pairIsForSelection && holding && noHolding && holdingStrategy && (
         <div className="comparison-panels">
           <ComparisonPanel
