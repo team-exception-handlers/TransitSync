@@ -21,6 +21,7 @@ import type { RunSettings } from "../types/run-settings";
 import type { ExportMetadata } from "./csv";
 import { buildRunRequest } from "./run-settings";
 import { parseStationViewData } from "./validate-station-view";
+import { parseSimulationSummary, type SimulationSummary } from "./simulation-summary";
 import type { ParameterProvenance, ParameterProvenanceMap } from "../types/provenance";
 import { normalizeClassification } from "../types/provenance";
 import {
@@ -374,6 +375,8 @@ export interface SimulationComparison {
   passengerSplit: PassengerSplit;
     /** Optional for older API responses and existing offline comparison fixtures. */
   distributions?: DistributionPair;
+  /** US-12.1 summary board; optional for the same reason as distributions. */
+  summary?: SimulationSummary;
 }
 
 /** Runs both sides of a comparison; the Compare screen accepts any function of this shape. */
@@ -449,6 +452,7 @@ export function parseSimulationComparison(
   const distributions = body.distributions === undefined 
   ? undefined
   : parseDistributionPair(body.distributions, holding.run_id, noHolding.run_id);
+  const summary = optionalSummary(body.summary);
   return {
     holding,
     noHolding,
@@ -456,7 +460,19 @@ export function parseSimulationComparison(
     startingConditions,
     passengerSplit,
     ...(distributions === undefined ? {} : { distributions }),
+    ...(summary === undefined ? {} : { summary }),
   };
+}
+
+/** A malformed summary hides only the summary board; both runs still show. */
+function optionalSummary(value: unknown): SimulationSummary | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return parseSimulationSummary(value);
+  } catch {
+    // The board is extra information, so it is dropped instead of failing Compare
+    return undefined;
+  }
 }
 
 /**
