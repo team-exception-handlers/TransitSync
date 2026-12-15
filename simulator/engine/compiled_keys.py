@@ -11,8 +11,13 @@ Nothing here is approximate. BLAKE2b (RFC 7693) is integer arithmetic, so the
 digest is exact on every platform. The inverse normal CDF is the same
 Wichura AS241 rational approximation CPython uses, with the same constants
 and operation order, and fastmath stays off so every product and sum rounds
-as it does in CPython. Like ``compiled_prediction``, the tail branch relies on
-Numba's ``log`` and ``sqrt`` matching the C library's, which the tests check.
+on its own, as in ``random_streams.reference_inv_cdf``. That reference, not
+CPython's C build, is what the draws follow: a C build compiled with FMA
+(fused multiply-add, as clang does on Apple Silicon) rounds ``a * b + c``
+once and differs in the last bits, so random_streams probes for it and then
+uses the reference instead (#543). Like ``compiled_prediction``, the tail
+branch relies on Numba's ``log`` and ``sqrt`` matching the C library's, which
+the tests check.
 The kernel runs serially: Numba's parallel workqueue layer is not safe when
 two API requests call it at once.
 """
@@ -22,6 +27,15 @@ from threading import Lock
 
 import numpy as np
 from numba import njit
+
+from simulator.engine.random_streams import (
+    CENTRAL_DEN,
+    CENTRAL_NUM,
+    FAR_DEN,
+    FAR_NUM,
+    NEAR_DEN,
+    NEAR_NUM,
+)
 
 # One compile even when several applications start together
 _WARMUP_LOCK = Lock()
@@ -72,80 +86,14 @@ _MIX = np.array(
     ],
     dtype=np.int64,
 )
-# Wichura AS241 coefficients as written in CPython's statistics module,
-# highest power first: central region, then the near and far tails
-_CENTRAL_NUM = np.array(
-    [
-        2.5090809287301226727e3,
-        3.3430575583588128105e4,
-        6.7265770927008700853e4,
-        4.5921953931549871457e4,
-        1.3731693765509461125e4,
-        1.9715909503065514427e3,
-        1.3314166789178437745e2,
-        3.3871328727963666080e0,
-    ]
-)
-_CENTRAL_DEN = np.array(
-    [
-        5.2264952788528545610e3,
-        2.8729085735721942674e4,
-        3.9307895800092710610e4,
-        2.1213794301586595867e4,
-        5.3941960214247511077e3,
-        6.8718700749205790830e2,
-        4.2313330701600911252e1,
-        1.0,
-    ]
-)
-_NEAR_NUM = np.array(
-    [
-        7.74545014278341407640e-4,
-        2.27238449892691845833e-2,
-        2.41780725177450611770e-1,
-        1.27045825245236838258e0,
-        3.64784832476320460504e0,
-        5.76949722146069140550e0,
-        4.63033784615654529590e0,
-        1.42343711074968357734e0,
-    ]
-)
-_NEAR_DEN = np.array(
-    [
-        1.05075007164441684324e-9,
-        5.47593808499534494600e-4,
-        1.51986665636164571966e-2,
-        1.48103976427480074590e-1,
-        6.89767334985100004550e-1,
-        1.67638483018380384940e0,
-        2.05319162663775882187e0,
-        1.0,
-    ]
-)
-_FAR_NUM = np.array(
-    [
-        2.01033439929228813265e-7,
-        2.71155556874348757815e-5,
-        1.24266094738807843860e-3,
-        2.65321895265761230930e-2,
-        2.96560571828504891230e-1,
-        1.78482653991729133580e0,
-        5.46378491116411436990e0,
-        6.65790464350110377720e0,
-    ]
-)
-_FAR_DEN = np.array(
-    [
-        2.04426310338993978564e-15,
-        1.42151175831644588870e-7,
-        1.84631831751005468180e-5,
-        7.86869131145613259100e-4,
-        1.48753612908506148525e-2,
-        1.36929880922735805310e-1,
-        5.99832206555887937690e-1,
-        1.0,
-    ]
-)
+# Wichura AS241 coefficients, highest power first, from the same tuples as
+# random_streams' reference, so the two can never drift apart
+_CENTRAL_NUM = np.array(CENTRAL_NUM)
+_CENTRAL_DEN = np.array(CENTRAL_DEN)
+_NEAR_NUM = np.array(NEAR_NUM)
+_NEAR_DEN = np.array(NEAR_DEN)
+_FAR_NUM = np.array(FAR_NUM)
+_FAR_DEN = np.array(FAR_DEN)
 # random_streams digests 16 bytes and keeps the top 53 bits as the mantissa
 _DIGEST_BYTES = 16
 _BLOCK_BYTES = 128
@@ -238,8 +186,8 @@ def _inv_cdf(p):
     """Standard normal inverse CDF, CPython's Wichura AS241 with mu 0, sigma 1.
 
     Same branches, constants and operation order as
-    ``statistics._normal_dist_inv_cdf``, so the result is the same double.
-    ``p`` is strictly between 0 and 1.
+    ``random_streams.reference_inv_cdf``, with no fused operations, so the
+    result is the same double. ``p`` is strictly between 0 and 1.
     """
     q = p - 0.5
     if abs(q) <= 0.425:

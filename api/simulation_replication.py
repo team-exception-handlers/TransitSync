@@ -1,23 +1,27 @@
 # AI contribution: 50% or more AI-generated
 """Run R paired replications of a scenario's holding vs. no-holding strategies.
 
-Implements US-6.2 (#438) from Mathematical Foundations sections 9 and 10.
+Implements US-6.2 (#438) from the Mathematical Foundations wiki page:
+section 9 ("Common random numbers") and section 10 ("Confidence intervals
+and replication count"). Later mentions of a section refer to that page.
 Replication r of both runs shares its random scenario: one
 `numpy.random.SeedSequence` is spawned into R child sequences and child r's
 seed becomes `master_seed` for both the holding and no-holding run of
 replication r (common random numbers, section 9).
 
 Only a per-replication summary is kept: the paired difference `D_r`
-(section 9) over matched passengers, and the passenger split used to compute
-it. Replication runs skip the shared run cache, so a replication request
-never evicts a run someone has open, and no event log is kept past each
-run's own temporary directory.
+(section 9) over matched passengers, the passenger split used to compute it,
+and each strategy's mean time to depart over the same passengers. Replication
+runs skip the shared run cache, so a replication request never evicts a run
+someone has open, and no event log is kept past each run's own temporary
+directory.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 from statistics import NormalDist, fmean, stdev
 from typing import Final
 
@@ -25,9 +29,15 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.passenger_outcomes import match_passengers
-from api.passenger_split import PassengerSplit, outcome_difference, split_passengers
+from api.passenger_split import (
+    PassengerSplit,
+    outcome_difference,
+    split_passengers,
+    time_to_depart,
+)
 from api.simulation_comparison import paired_requests
 from api.simulation_run import SimulationRunRequest, SimulationRunService
+from api.station_view import SimulationRunResponse
 
 # SeedSequence.generate_state draws unsigned 32-bit words; one word is plenty
 # of entropy for a run seed and keeps master_seed within a normal int range.
@@ -82,7 +92,8 @@ PLANNING_POWER: Final = 0.8
 
 
 class ReplicationSummary(BaseModel):
-    """What one replication keeps: its seed, D_r, and the split it came from.
+    """What one replication keeps: its seed, D_r, the split it came from, and
+    each strategy's mean time to depart over the same passengers.
 
     `mean_difference_s` is the mean of every matched passenger's
     `Y_hold - Y_no_hold` (section 9); it is `None` when no passenger could be
@@ -95,6 +106,17 @@ class ReplicationSummary(BaseModel):
     seed: int = Field(ge=0)
     matched_passengers: int = Field(ge=0)
     mean_difference_s: float | None
+    # Mean time to depart over the same passengers as D_r, so the two differ
+    # by D_r (#280); None whenever mean_difference_s is
+    holding_mean_s: float | None = Field(
+        description="Mean seconds from alighting in the no-holding run to "
+        "leaving on the connecting train, with the selected strategy. Null "
+        "when no passenger could be compared"
+    )
+    no_holding_mean_s: float | None = Field(
+        description="The same mean without holding. Only transferring "
+        "passengers count; the cost to riders already on board is US-12.1"
+    )
     passenger_split: PassengerSplit
 
 
@@ -221,6 +243,35 @@ def _base_request(
     return SimulationRunRequest.model_validate(base_fields)
 
 
+def check_pair(
+    holding: SimulationRunResponse,
+    no_holding: SimulationRunResponse,
+    seed: int,
+    connection_id: str,
+) -> None:
+    """Raise ValueError unless the two runs are one replication's pair.
+
+    Section 9 compares runs that share a seed, a connection and a length;
+    anything else means the runs were mixed up, and the route reports a 500.
+    Their passengers may differ (a hold can push a feeder past the run end),
+    so those are counted in `PassengerSplit.not_compared`, not rejected.
+    """
+    if holding.seed != seed or no_holding.seed != seed:
+        raise ValueError(
+            f"replication runs used seeds {holding.seed} and {no_holding.seed}, "
+            f"not {seed}"
+        )
+    if holding.duration_s != no_holding.duration_s:
+        raise ValueError(
+            f"replication runs last {holding.duration_s} s and "
+            f"{no_holding.duration_s} s"
+        )
+    outcomes = [*holding.passenger_outcomes, *no_holding.passenger_outcomes]
+    others = {outcome.connection_id for outcome in outcomes} - {connection_id}
+    if others:
+        raise ValueError(f"replication runs include connections {sorted(others)}")
+
+
 def _replication_summary(
     service: SimulationRunService,
     request: SimulationRunRequest,
@@ -237,21 +288,72 @@ def _replication_summary(
     holding_request, baseline_request = paired_requests(seeded_request)
     holding = service.run_without_cache(holding_request)
     no_holding = service.run_without_cache(baseline_request)
+    check_pair(holding, no_holding, seed, request.connection_id)
     matched = match_passengers(
         holding.passenger_outcomes, no_holding.passenger_outcomes
     )
-    duration_s = max(holding.duration_s, no_holding.duration_s)
+    duration_s = holding.duration_s
     differences = [
         difference
         for passenger in matched
         if (difference := outcome_difference(passenger, duration_s)) is not None
+    ]
+    # (Y_hold, Y_no_hold) for the same passengers as D_r
+    times = [
+        passenger_times
+        for passenger in matched
+        if (passenger_times := time_to_depart(passenger, duration_s)) is not None
     ]
     return ReplicationSummary(
         replication=replication,
         seed=seed,
         matched_passengers=len(differences),
         mean_difference_s=fmean(differences) if differences else None,
+        holding_mean_s=fmean(held for held, _ in times) if times else None,
+        no_holding_mean_s=fmean(base for _, base in times) if times else None,
         passenger_split=split_passengers(matched, duration_s),
+    )
+
+
+@dataclass(frozen=True)
+class IntervalEstimate:
+    """Mean, sample SD, standard error and CI of one sample (section 10)."""
+
+    mean_s: float | None
+    sample_std_s: float | None = None
+    standard_error_s: float | None = None
+    confidence_interval_s: tuple[float, float] | None = None
+
+
+def interval_statistics(
+    values: Sequence[float],
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+) -> IntervalEstimate:
+    """Mathematical Foundations section 10's confidence interval for a mean,
+    `Y_bar ± t_{alpha/2, R-1} · s / sqrt(R)`.
+
+    Shared by `D_bar` and each strategy's mean, so every reported interval
+    uses the same exact t table. Needs 2 or more values (fewer give only the
+    mean) and at most MAX_REPLICATIONS, one per replication. Raises
+    ValueError for a level with no table.
+    """
+    if confidence_level not in _T_CRITICAL:
+        raise ValueError(
+            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
+            f"got {confidence_level!r}"
+        )
+    if len(values) < 2:
+        return IntervalEstimate(mean_s=values[0] if values else None)
+    mean = fmean(values)
+    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
+    standard_error = sample_std / math.sqrt(len(values))
+    # The table starts at df = 1, so R values sit at index R - 2
+    half_width = _T_CRITICAL[confidence_level][len(values) - 2] * standard_error
+    return IntervalEstimate(
+        mean_s=mean,
+        sample_std_s=sample_std,
+        standard_error_s=standard_error,
+        confidence_interval_s=(mean - half_width, mean + half_width),
     )
 
 
@@ -269,46 +371,26 @@ def replication_statistics(
     The replication count needs a spread to plan from: with fewer than two
     D_r values, or all of them equal (no hold ever happened, say), it is None.
     """
-    if confidence_level not in _T_CRITICAL:
-        raise ValueError(
-            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
-            f"got {confidence_level!r}"
-        )
     values = [value for value in mean_differences if value is not None]
-    counts = {"replications": len(mean_differences), "replications_used": len(values)}
-    if len(values) < 2:
-        return ReplicationStatistics(
-            **counts,
-            detectable_difference_s=detectable_difference_s,
-            required_replications=None,
-            mean_difference_s=values[0] if values else None,
-            sample_std_s=None,
-            standard_error_s=None,
-            confidence_level=confidence_level,
-            confidence_interval_s=None,
-        )
-    mean = fmean(values)
-    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
-    standard_error = sample_std / math.sqrt(len(values))
-    t_critical = _T_CRITICAL[confidence_level][len(values) - 2]
-    half_width = t_critical * standard_error
+    estimate = interval_statistics(values, confidence_level)
     required = None
-    if sample_std > 0:
+    if estimate.sample_std_s is not None and estimate.sample_std_s > 0:
         required = required_replications(
-            sample_std,
+            estimate.sample_std_s,
             detectable_difference_s,
             alpha=1 - confidence_level,
             power=PLANNING_POWER,
         )
     return ReplicationStatistics(
-        **counts,
+        replications=len(mean_differences),
+        replications_used=len(values),
         detectable_difference_s=detectable_difference_s,
         required_replications=required,
-        mean_difference_s=mean,
-        sample_std_s=sample_std,
-        standard_error_s=standard_error,
+        mean_difference_s=estimate.mean_s,
+        sample_std_s=estimate.sample_std_s,
+        standard_error_s=estimate.standard_error_s,
         confidence_level=confidence_level,
-        confidence_interval_s=(mean - half_width, mean + half_width),
+        confidence_interval_s=estimate.confidence_interval_s,
     )
 
 

@@ -3,8 +3,10 @@
 
 Every prediction error comes from a keyed draw, so one wrong bit anywhere
 changes what strategies observe and every decision after it. These tests
-compare bit-exact doubles against ``hashlib`` and ``NormalDist`` themselves,
-including the BLAKE2b block boundaries and every branch of the inverse CDF.
+compare bit-exact doubles against ``hashlib`` and the unfused AS241 reference
+in random_streams, including the BLAKE2b block boundaries and every branch of
+the inverse CDF. The reference, not CPython's C ``NormalDist``, is what the
+draws follow: a C build with FMA differs from it in the last bits (#543).
 """
 
 import hashlib
@@ -25,7 +27,7 @@ from simulator.engine.compiled_keys import (
     interleaved_normals,
     warmup,
 )
-from simulator.engine.random_streams import StreamManager
+from simulator.engine.random_streams import StreamManager, reference_inv_cdf
 
 DECISION = ("REM-12", "mcgill-rem-north", 1234.0)
 
@@ -115,18 +117,18 @@ def test_known_digest_of_abc():
         math.nextafter(1.0, 0.0),  # largest double below 1
     ],
 )
-def test_inverse_cdf_matches_normal_dist_on_every_branch(p):
-    """Each AS241 branch and its boundaries give CPython's exact double."""
-    assert same_bits(_inv_cdf(p), NormalDist().inv_cdf(p))
+def test_inverse_cdf_matches_reference_on_every_branch(p):
+    """Each AS241 branch and its boundaries give the reference's exact double."""
+    assert same_bits(_inv_cdf(p), reference_inv_cdf(p))
 
 
-def test_inverse_cdf_matches_normal_dist_on_many_probabilities():
-    """A dense sweep of the tails and the centre, bit for bit."""
+def test_inverse_cdf_matches_reference_on_many_probabilities():
+    """A dense sweep of the tails and the centre, bit for bit, on any platform."""
     tails = np.exp(-np.linspace(0.0, 36.0, 20_001))
     rng = np.random.default_rng(414)
     probabilities = np.concatenate([tails, 1.0 - tails[1:], rng.random(20_000)])
     for p in probabilities[(probabilities > 0.0) & (probabilities < 1.0)]:
-        assert same_bits(_inv_cdf(float(p)), NormalDist().inv_cdf(float(p)))
+        assert same_bits(_inv_cdf(float(p)), reference_inv_cdf(float(p)))
 
 
 @settings(deadline=None)  # the first example loads the compiled kernel
@@ -161,15 +163,17 @@ def test_largest_digest_is_flagged_where_python_raises():
     """u = (2**53 - 1 + 0.5) / 2**53 rounds to 1.0, where inv_cdf has no value.
 
     The kernel returns NaN there instead of a number Python never produces,
-    and the smallest and next-largest digests still give CPython's values.
+    and the smallest and next-largest digests still give the reference values.
     """
     top = 2**53 - 1
     assert (top + 0.5) / 2**53 == 1.0
     with pytest.raises(StatisticsError):
         NormalDist().inv_cdf((top + 0.5) / 2**53)
+    with pytest.raises(StatisticsError):
+        reference_inv_cdf((top + 0.5) / 2**53)
     assert math.isnan(_from_top(top))
     for value in (0, 1, 2**52, top - 1):
-        expected = NormalDist().inv_cdf((value + 0.5) / 2**53)
+        expected = reference_inv_cdf((value + 0.5) / 2**53)
         assert same_bits(_from_top(value), expected)
 
 
