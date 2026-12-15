@@ -297,18 +297,20 @@ export function runSimulation(
 /**
  * Send the panel's settings to `path` and parse the reply with `parse`.
  * Shared by single runs and comparisons so both explain failures the same
- * way; see `runSimulation` for the errors it throws.
+ * way; see `runSimulation` for the errors it throws. `extraFields` are sent
+ * beside the settings.
  */
-async function requestRun<T>(
+export async function requestRun<T>(
   path: string,
   connectionId: string,
   settings: RunSettings,
   { baseUrl, signal, fetchImpl = fetch }: RunSimulationOptions,
   parse: (payload: unknown) => T,
+  extraFields: Readonly<Record<string, unknown>> = {},
 ): Promise<T> {
   let response: Response;
   try {
-    const body = buildRunRequest(connectionId, settings);
+    const body = { ...buildRunRequest(connectionId, settings), ...extraFields };
     response = await postRun(baseUrl, body, fetchImpl, signal, path);
   } catch (error) {
     if (signal?.aborted) throw error;
