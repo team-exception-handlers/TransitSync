@@ -23,7 +23,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from statistics import NormalDist, fmean, stdev
-from typing import Final
+from typing import Final, NamedTuple
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +35,8 @@ from api.passenger_split import (
     split_passengers,
     time_to_depart,
 )
+from api.run_length import FULL_DAY_DURATION_S
+from api.run_limits import check_simulated_hours
 from api.simulation_comparison import paired_requests
 from api.simulation_run import SimulationRunRequest, SimulationRunService
 from api.station_view import SimulationRunResponse
@@ -272,17 +274,27 @@ def check_pair(
         raise ValueError(f"replication runs include connections {sorted(others)}")
 
 
-def _replication_summary(
+class ReplicationRun(NamedTuple):
+    """One replication's summary and what the paired comparison also needs."""
+
+    summary: ReplicationSummary
+    # (no-holding alighting, Y_hold, Y_no_hold) for each passenger in D_r
+    times: list[tuple[float, float, float]]
+    # Local clock time the runs start at, so times can be shown as clock times
+    start_clock_s: float
+
+
+def _replication_run(
     service: SimulationRunService,
     request: SimulationRunRequest,
     replication: int,
     seed: int,
-) -> ReplicationSummary:
+) -> ReplicationRun:
     """Run the holding and no-holding pair for one replication and summarize it.
 
     Both runs skip the shared cache: it holds only `MAX_CACHED_RUNS` full
     responses, so caching 2R replication runs would evict the runs users
-    have open. Only the returned summary outlives this call.
+    have open. Only the returned values outlive this call.
     """
     seeded_request = _base_request(request, master_seed=seed)
     holding_request, baseline_request = paired_requests(seeded_request)
@@ -298,21 +310,22 @@ def _replication_summary(
         for passenger in matched
         if (difference := outcome_difference(passenger, duration_s)) is not None
     ]
-    # (Y_hold, Y_no_hold) for the same passengers as D_r
+    # (no-holding alighting, Y_hold, Y_no_hold) for the same passengers as D_r
     times = [
-        passenger_times
+        (passenger.without_holding.alighting_s, *passenger_times)
         for passenger in matched
         if (passenger_times := time_to_depart(passenger, duration_s)) is not None
     ]
-    return ReplicationSummary(
+    summary = ReplicationSummary(
         replication=replication,
         seed=seed,
         matched_passengers=len(differences),
         mean_difference_s=fmean(differences) if differences else None,
-        holding_mean_s=fmean(held for held, _ in times) if times else None,
-        no_holding_mean_s=fmean(base for _, base in times) if times else None,
+        holding_mean_s=fmean(held for _, held, _ in times) if times else None,
+        no_holding_mean_s=fmean(base for _, _, base in times) if times else None,
         passenger_split=split_passengers(matched, duration_s),
     )
+    return ReplicationRun(summary, times, holding.start_clock_s)
 
 
 @dataclass(frozen=True)
@@ -394,35 +407,50 @@ def replication_statistics(
     )
 
 
-def run_replications(
-    service: SimulationRunService,
-    request: SimulationRunRequest,
-    replications: int,
-    *,
-    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
-    detectable_difference_s: float = DEFAULT_DETECTABLE_DIFFERENCE_S,
-) -> ReplicationComparisonResponse:
-    """Run `replications` paired replications and return their summaries.
+def run_replication_pairs(
+    service: SimulationRunService, request: SimulationRunRequest, replications: int
+) -> tuple[int, list[ReplicationRun]]:
+    """Run `replications` paired replications; return the base seed and each run.
 
     Replication r's holding and no-holding run share a seed spawned from
     `SeedSequence(request.master_seed)` (section 9), so they share the same
     random scenario; different replications use different seeds. Only each
-    replication's summary is kept (section 10), never its event log.
+    replication's summary and passenger times are kept, never its event log.
 
-    Raises `UnknownConnectionError` for an unknown connection; simulator and
-    file errors propagate, as for a single run.
+    Raises `UnknownConnectionError` for an unknown connection and
+    `SimulatedHoursError` when the request passes the simulated-hours cap,
+    both before any run starts; simulator and file errors propagate.
     """
+    scenario = service.starting_conditions(request.connection_id)
+    run_duration_s = (
+        FULL_DAY_DURATION_S if request.run_length == "full_day" else scenario.duration_s
+    )
+    check_simulated_hours(replications, run_duration_s)
     # A request with no master_seed override runs from the committed
     # scenario's own seed, so a plain replication run without one still
     # reproduces what /simulation/comparison would do at replication 0.
     base_seed = request.master_seed
     if base_seed is None:
-        base_seed = service.starting_conditions(request.connection_id).master_seed
+        base_seed = scenario.master_seed
     seeds = spawn_seeds(base_seed, replications)
-    summaries = [
-        _replication_summary(service, request, replication, seed)
+    return base_seed, [
+        _replication_run(service, request, replication, seed)
         for replication, seed in enumerate(seeds)
     ]
+
+
+def replication_comparison(
+    request: SimulationRunRequest,
+    base_seed: int,
+    summaries: list[ReplicationSummary],
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+    detectable_difference_s: float = DEFAULT_DETECTABLE_DIFFERENCE_S,
+) -> ReplicationComparisonResponse:
+    """The replication comparison for these summaries, with D_bar's statistics.
+
+    The paired comparison response extends it, so both routes report the
+    same values for the same request.
+    """
     holding_request, _ = paired_requests(_base_request(request))
     return ReplicationComparisonResponse(
         connection_id=request.connection_id,
@@ -434,4 +462,26 @@ def run_replications(
             confidence_level,
             detectable_difference_s,
         ),
+    )
+
+
+def run_replications(
+    service: SimulationRunService,
+    request: SimulationRunRequest,
+    replications: int,
+    *,
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+    detectable_difference_s: float = DEFAULT_DETECTABLE_DIFFERENCE_S,
+) -> ReplicationComparisonResponse:
+    """Run `replications` paired replications and return their summaries.
+
+    See `run_replication_pairs` for how they are seeded and what it raises.
+    """
+    base_seed, runs = run_replication_pairs(service, request, replications)
+    return replication_comparison(
+        request,
+        base_seed,
+        [run.summary for run in runs],
+        confidence_level,
+        detectable_difference_s,
     )
