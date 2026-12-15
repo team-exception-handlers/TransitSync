@@ -89,6 +89,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/simulation/replication-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Replications
+         * @description Run R paired holding/no-holding replications (US-6.2, #438).
+         *
+         *     Each replication's seed is spawned from one SeedSequence, built from
+         *     the request's master_seed, so replication r of both sides shares its
+         *     random scenario (Mathematical Foundations sections 9 and 10). Only
+         *     each replication's summary is kept, never its event log.
+         */
+        post: operations["compare_replications_simulation_replication_comparison_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulation/paired-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Paired
+         * @description Run R paired replications and report both strategies (#280).
+         *
+         *     Returns the same summaries and D_bar statistics as the replication
+         *     comparison, plus each strategy's mean time to depart, overall and per
+         *     5-minute bucket, each with its section 10 interval. Holding helps when
+         *     D_bar's interval lies below zero; the per-strategy intervals describe
+         *     each strategy on its own.
+         */
+        post: operations["compare_paired_simulation_paired_comparison_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/simulation/run": {
         parameters: {
             query?: never;
@@ -176,6 +227,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/simulation/sensitivity/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sensitivity Results
+         * @description Return ranked low/default/high sensitivity results for one connection.
+         */
+        get: operations["sensitivity_results_simulation_sensitivity__connection_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scenario/presets": {
         parameters: {
             query?: never;
@@ -221,6 +292,14 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * ComparisonDistributions
+         * @description Connection-time distributions for the two runs in one paired comparison.
+         */
+        ComparisonDistributions: {
+            holding: components["schemas"]["ConnectionTimeDistribution"];
+            no_holding: components["schemas"]["ConnectionTimeDistribution"];
+        };
+        /**
          * Connection
          * @description A selectable transfer joining two platforms through one corridor.
          *
@@ -265,6 +344,39 @@ export interface components {
             /** Metro Line Id */
             metro_line_id: string;
             interchange: components["schemas"]["Interchange"];
+        };
+        /**
+         * ConnectionTimeBin
+         * @description Passenger count within a seconds range; only the last upper edge is closed.
+         */
+        ConnectionTimeBin: {
+            /** Lower S */
+            lower_s: number;
+            /** Upper S */
+            upper_s: number;
+            /** Count */
+            count: number;
+        };
+        /**
+         * ConnectionTimeDistribution
+         * @description Completed-transfer counts and unrounded percentiles, all times in seconds.
+         *
+         *     Overflow means strictly above the last bin edge. Incomplete passengers
+         *     have no observed boarding duration and do not contribute to percentiles.
+         */
+        ConnectionTimeDistribution: {
+            /** Bins */
+            bins: components["schemas"]["ConnectionTimeBin"][];
+            /** Observed Count */
+            observed_count: number;
+            /** Incomplete Count */
+            incomplete_count: number;
+            /** Overflow Count */
+            overflow_count: number;
+            /** Median S */
+            median_s: number | null;
+            /** P95 S */
+            p95_s: number | null;
         };
         /**
          * Corridor
@@ -415,6 +527,16 @@ export interface components {
             height: number;
         };
         /**
+         * MatchedPassenger
+         * @description One passenger in both runs; a side is null if that run never created them.
+         */
+        MatchedPassenger: {
+            /** Passenger Id */
+            passenger_id: string;
+            selected_strategy: components["schemas"]["PassengerOutcome"] | null;
+            without_holding: components["schemas"]["PassengerOutcome"] | null;
+        };
+        /**
          * ModeSwitchResponse
          * @description One change of policy by the adaptive strategy (#60).
          *
@@ -487,14 +609,49 @@ export interface components {
             };
         };
         /**
+         * PairedComparisonResponse
+         * @description The replication comparison plus each strategy's own time to depart.
+         *
+         *     `summaries` and `statistics` (the paired difference D_bar and its
+         *     interval) are what `/simulation/replication-comparison` returns for the
+         *     same request.
+         */
+        PairedComparisonResponse: {
+            /** Connection Id */
+            connection_id: string;
+            /** Holding Strategy */
+            holding_strategy: string;
+            /** Base Seed */
+            base_seed: number;
+            /** Summaries */
+            summaries: components["schemas"]["ReplicationSummary"][];
+            statistics: components["schemas"]["ReplicationStatistics"];
+            /**
+             * Metric
+             * @description What holding and no_holding measure: seconds from getting off the feeder (as timed without holding) to leaving on the connecting train, for transferring passengers only. The cost to riders already on board is US-12.1
+             * @default time_to_depart_s
+             * @constant
+             */
+            metric?: "time_to_depart_s";
+            /**
+             * Start Clock S
+             * @description Local clock time of run start, to label bucket times
+             */
+            start_clock_s: number;
+            holding: components["schemas"]["StrategyResult"];
+            no_holding: components["schemas"]["StrategyResult"];
+        };
+        /**
          * PassengerComparison
-         * @description Passenger outcomes for the no-holding baseline and the selected strategy.
+         * @description Each passenger's outcome with the selected strategy and without holding.
+         *
+         *     The endpoint builds the list with ``match_passengers`` while it handles the
+         *     request, so runs that are not a pair fail there and are logged. Each record
+         *     holds both outcomes, so the response sends every outcome once.
          */
         PassengerComparison: {
-            /** Without Holding */
-            without_holding: components["schemas"]["PassengerOutcome"][];
-            /** Selected Strategy */
-            selected_strategy: components["schemas"]["PassengerOutcome"][];
+            /** Matched Passengers */
+            matched_passengers: components["schemas"]["MatchedPassenger"][];
         };
         /**
          * PassengerMetrics
@@ -570,6 +727,41 @@ export interface components {
             phase: "walking" | "queued" | "waiting" | "boarding" | "boarded" | "missed";
         };
         /**
+         * PassengerSplit
+         * @description Group counts and the time each changed group gained or lost, in seconds.
+         */
+        PassengerSplit: {
+            /** Better Off */
+            better_off: number;
+            /** Worse Off */
+            worse_off: number;
+            /** Unaffected */
+            unaffected: number;
+            /**
+             * Not Compared
+             * @description Passengers missing from a run or who left in neither, so D is unknown
+             */
+            not_compared: number;
+            /**
+             * Left In One Run
+             * @description Passengers who left in one run only; they are in a group above, with the run end as their other departure
+             */
+            left_in_one_run: number;
+            /**
+             * Unaffected Threshold S
+             * @description Largest change, either way, that still counts as unaffected
+             */
+            unaffected_threshold_s: number;
+            /** Total Time Saved S */
+            total_time_saved_s: number;
+            /** Total Time Lost S */
+            total_time_lost_s: number;
+            /** Average Time Saved S */
+            average_time_saved_s: number | null;
+            /** Average Time Lost S */
+            average_time_lost_s: number | null;
+        };
+        /**
          * PassengerTrackResponse
          * @description Map-ready samples for one passenger transfer through a connection.
          *
@@ -630,9 +822,7 @@ export interface components {
         };
         /**
          * PresetConditions
-         * @description The five run parameters of one preset, in backend units.
-         *
-         *     ``train_headway_s`` is None when the preset follows the GTFS timetable.
+         * @description The five run values of one preset; a None headway is the timetable.
          */
         PresetConditions: {
             /** Transfer Volume */
@@ -645,6 +835,151 @@ export interface components {
             walking_mean_s: number;
             /** Max Hold Time */
             max_hold_time: number;
+        };
+        /**
+         * ReplicationComparisonResponse
+         * @description R paired replications of one connection, strategy and seed.
+         */
+        ReplicationComparisonResponse: {
+            /** Connection Id */
+            connection_id: string;
+            /** Holding Strategy */
+            holding_strategy: string;
+            /** Base Seed */
+            base_seed: number;
+            /** Summaries */
+            summaries: components["schemas"]["ReplicationSummary"][];
+            statistics: components["schemas"]["ReplicationStatistics"];
+        };
+        /**
+         * ReplicationRequest
+         * @description A simulation-run request plus how many paired replications to run.
+         */
+        ReplicationRequest: {
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Strategy
+             * @default no_control
+             */
+            strategy?: string;
+            /** Max Hold Time */
+            max_hold_time?: number | null;
+            /**
+             * Error Magnitude
+             * @default 1
+             */
+            error_magnitude?: number;
+            /** Preset */
+            preset?: string | null;
+            /** Transfer Volume */
+            transfer_volume?: number | null;
+            /** Train Headway S */
+            train_headway_s?: number | null;
+            /** Onboard Load */
+            onboard_load?: number | null;
+            /** Walking Mean S */
+            walking_mean_s?: number | null;
+            /**
+             * Disruption Enabled
+             * @default false
+             */
+            disruption_enabled?: boolean;
+            /**
+             * Disruption Preset
+             * @default none
+             * @enum {string}
+             */
+            disruption_preset?: "none" | "platform_delay" | "line_suspension" | "uneven_headways";
+            /**
+             * Disruption Time S
+             * @default 120
+             */
+            disruption_time_s?: number;
+            /**
+             * Disruption Magnitude
+             * @description Seconds for delay and suspension; coefficient of variation for uneven headways.
+             * @default 60
+             */
+            disruption_magnitude?: number;
+            /** Irregularity Threshold */
+            irregularity_threshold?: number | null;
+            /** Master Seed */
+            master_seed?: number | null;
+            /**
+             * Run Length
+             * @default one_hour
+             * @enum {string}
+             */
+            run_length?: "one_hour" | "full_day";
+            /** Replications */
+            replications: number;
+            /**
+             * Confidence Level
+             * @default 0.95
+             */
+            confidence_level?: number;
+            /**
+             * Detectable Difference S
+             * @default 2
+             */
+            detectable_difference_s?: number;
+        };
+        /**
+         * ReplicationStatistics
+         * @description Section 10 point estimate and confidence interval for `D_bar`.
+         */
+        ReplicationStatistics: {
+            /** Replications */
+            replications: number;
+            /** Replications Used */
+            replications_used: number;
+            /** Mean Difference S */
+            mean_difference_s: number | null;
+            /** Sample Std S */
+            sample_std_s: number | null;
+            /** Standard Error S */
+            standard_error_s: number | null;
+            /** Confidence Level */
+            confidence_level: number;
+            /** Confidence Interval S */
+            confidence_interval_s: [
+                number,
+                number
+            ] | null;
+            /** Detectable Difference S */
+            detectable_difference_s: number;
+            /** Required Replications */
+            required_replications: number | null;
+        };
+        /**
+         * ReplicationSummary
+         * @description What one replication keeps: its seed, D_r, and the split it came from.
+         *
+         *     `mean_difference_s` is the mean of every matched passenger's
+         *     `Y_hold - Y_no_hold` (section 9); it is `None` when no passenger could be
+         *     matched in that replication.
+         */
+        ReplicationSummary: {
+            /** Replication */
+            replication: number;
+            /** Seed */
+            seed: number;
+            /** Matched Passengers */
+            matched_passengers: number;
+            /** Mean Difference S */
+            mean_difference_s: number | null;
+            /**
+             * Holding Mean S
+             * @description Mean seconds from alighting in the no-holding run to leaving on the connecting train, with the selected strategy. Null when no passenger could be compared
+             */
+            holding_mean_s: number | null;
+            /**
+             * No Holding Mean S
+             * @description The same mean without holding. Only transferring passengers count; the cost to riders already on board is US-12.1
+             */
+            no_holding_mean_s: number | null;
+            passenger_split: components["schemas"]["PassengerSplit"];
         };
         /**
          * RuleCheckResponse
@@ -686,10 +1021,19 @@ export interface components {
             start_clock_s: number;
             /** Duration S */
             duration_s: number;
+            /** Run Settings */
+            run_settings: {
+                [key: string]: unknown;
+            };
+            /** Seed */
+            seed: number;
+            /** Replication Count */
+            replication_count: number;
             passenger_metrics: components["schemas"]["PassengerMetrics"];
             time_series: components["schemas"]["TimeSeriesResponse"];
             /** Passenger Outcomes */
             passenger_outcomes: components["schemas"]["PassengerOutcome"][];
+            readonly connection_time_distribution: components["schemas"]["ConnectionTimeDistribution"];
         };
         /**
          * ScenarioPreset
@@ -719,6 +1063,71 @@ export interface components {
             true: number | null;
         };
         /**
+         * SensitivityAnalysisResponse
+         * @description Sensitivity results for one connection, ordered by low-to-high effect.
+         */
+        SensitivityAnalysisResponse: {
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Metric
+             * @default successful_connection_rate
+             * @constant
+             */
+            metric?: "successful_connection_rate";
+            /**
+             * Metric Unit
+             * @default percent
+             * @constant
+             */
+            metric_unit?: "percent";
+            /** Parameters */
+            parameters: components["schemas"]["SensitivityParameterResult"][];
+        };
+        /**
+         * SensitivityParameterResult
+         * @description Ranked low/default/high results and the parameter's confidence source.
+         */
+        SensitivityParameterResult: {
+            /** Rank */
+            rank: number;
+            /** Parameter */
+            parameter: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "measured" | "estimated" | "published" | "assumed";
+            /** Source Name */
+            source_name: string;
+            /** Source Link */
+            source_link: string;
+            low: components["schemas"]["SensitivityPoint"];
+            default: components["schemas"]["SensitivityPoint"];
+            high: components["schemas"]["SensitivityPoint"];
+            /**
+             * Effect
+             * @description Absolute low-to-high change in successful connection rate, in percentage points
+             */
+            effect: number | null;
+        };
+        /**
+         * SensitivityPoint
+         * @description One parameter value and its successful-connection metric.
+         */
+        SensitivityPoint: {
+            /** Parameter Value */
+            parameter_value: number;
+            /** Successful Connection Rate */
+            successful_connection_rate: number | null;
+            /** Successful Connections */
+            successful_connections: number;
+            /** Total Affected Passengers */
+            total_affected_passengers: number;
+        };
+        /**
          * SimulationComparisonResponse
          * @description Both runs plus their shared date (ISO), seed and duration (seconds).
          */
@@ -733,6 +1142,8 @@ export interface components {
             master_seed: number;
             /** Duration S */
             duration_s: number;
+            passenger_split: components["schemas"]["PassengerSplit"];
+            distributions: components["schemas"]["ComparisonDistributions"];
         };
         /**
          * SimulationRunRequest
@@ -790,6 +1201,7 @@ export interface components {
             disruption_time_s?: number;
             /**
              * Disruption Magnitude
+             * @description Seconds for delay and suspension; coefficient of variation for uneven headways.
              * @default 60
              */
             disruption_magnitude?: number;
@@ -884,6 +1296,63 @@ export interface components {
             corridors: components["schemas"]["Corridor"][];
             /** Connections */
             connections: components["schemas"]["Connection"][];
+        };
+        /**
+         * StrategyResult
+         * @description One strategy's mean time to depart across replications, overall and by
+         *     5-minute bucket.
+         */
+        StrategyResult: {
+            /** Strategy */
+            strategy: string;
+            /**
+             * Replications Used
+             * @description Replications with at least one compared passenger
+             */
+            replications_used: number;
+            /**
+             * Mean S
+             * @description Null when no replication had a compared passenger
+             */
+            mean_s: number | null;
+            /**
+             * Confidence Interval S
+             * @description Null when fewer than two replications are used
+             */
+            confidence_interval_s: [
+                number,
+                number
+            ] | null;
+            /** Buckets */
+            buckets: components["schemas"]["TimeBucket"][];
+        };
+        /**
+         * TimeBucket
+         * @description One strategy's mean time to depart for passengers in one 5-minute bucket.
+         */
+        TimeBucket: {
+            /**
+             * Start S
+             * @description Seconds from run start
+             */
+            start_s: number;
+            /** End S */
+            end_s: number;
+            /**
+             * Replications Used
+             * @description Replications with a passenger in this bucket
+             */
+            replications_used: number;
+            /** Mean S */
+            mean_s: number;
+            /**
+             * Confidence Interval S
+             * @description Null when fewer than two replications have a passenger here
+             */
+            confidence_interval_s: [
+                number,
+                number
+            ] | null;
         };
         /**
          * TimeSeriesResponse
@@ -1048,6 +1517,96 @@ export interface operations {
             };
         };
     };
+    compare_replications_simulation_replication_comparison_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicationComparisonResponse"];
+                };
+            };
+            /** @description Unknown connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid settings, or more simulated hours than allowed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Simulation replication failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    compare_paired_simulation_paired_comparison_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairedComparisonResponse"];
+                };
+            };
+            /** @description Unknown connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid settings, or more simulated hours than allowed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Simulation replication failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     run_simulation_simulation_run_post: {
         parameters: {
             query?: never;
@@ -1157,6 +1716,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Passenger comparison failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     compare_runs_simulation_comparison_post: {
@@ -1198,6 +1764,51 @@ export interface operations {
                 };
             };
             /** @description Simulation comparison failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sensitivity_results_simulation_sensitivity__connection_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensitivityAnalysisResponse"];
+                };
+            };
+            /** @description Unknown connection or sensitivity results unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Sensitivity analysis failed */
             500: {
                 headers: {
                     [name: string]: unknown;
