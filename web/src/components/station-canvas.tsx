@@ -14,6 +14,7 @@ import { fitLayout } from "../lib/fit-layout";
 import { getNetworkSnapshot } from "../lib/get-network-snapshot";
 import { pickPassenger } from "../lib/pick-passenger";
 import { samplePassengers } from "../lib/sample-passengers";
+import { MARKER_COLORS } from "../lib/station-markers";
 import { usePlaybackStore } from "../store/use-playback-store";
 import type {
   PassengerPosition,
@@ -36,6 +37,9 @@ const MAX_PASSENGER_MARKERS = 60;
  * Draws one passenger marker. Each non-walking phase uses a distinct shape
  * and outline, not just a different fill color, so the state reads even
  * without color vision (see connection-selector.tsx for the same approach).
+ * station-legend.tsx draws these shapes again as SVG swatches, along with the
+ * selection ring and the train, so a change to a marker here needs the same
+ * change to its swatch there.
  */
 function drawPassengerMarker(
   context: CanvasRenderingContext2D,
@@ -47,7 +51,7 @@ function drawPassengerMarker(
   switch (phase) {
     case "queued": {
       // Queued: an outlined square (standing in a line), no fill.
-      context.strokeStyle = "#16191d";
+      context.strokeStyle = MARKER_COLORS.ink;
       context.lineWidth = 1.5;
       context.strokeRect(x - 4, y - 4, 8, 8);
       return;
@@ -56,7 +60,7 @@ function drawPassengerMarker(
       // Waiting on the platform: a filled circle with a visible ring outline.
       context.beginPath();
       context.arc(x, y, 4, 0, 2 * Math.PI);
-      context.fillStyle = "#16191d";
+      context.fillStyle = MARKER_COLORS.ink;
       context.fill();
       context.strokeStyle = "#ffffff";
       context.lineWidth = 1.5;
@@ -70,7 +74,7 @@ function drawPassengerMarker(
       context.lineTo(x + 5, y + 4);
       context.lineTo(x - 5, y + 4);
       context.closePath();
-      context.fillStyle = "#007b78";
+      context.fillStyle = MARKER_COLORS.boarding;
       context.fill();
       return;
     }
@@ -78,7 +82,7 @@ function drawPassengerMarker(
       // Missed the connection: an outlined circle with a cross through it.
       context.beginPath();
       context.arc(x, y, 4, 0, 2 * Math.PI);
-      context.strokeStyle = "#b3261e";
+      context.strokeStyle = MARKER_COLORS.missed;
       context.lineWidth = 1.5;
       context.stroke();
       context.beginPath();
@@ -93,7 +97,7 @@ function drawPassengerMarker(
       // Walking: a simple filled circle.
       context.beginPath();
       context.arc(x, y, 4, 0, 2 * Math.PI);
-      context.fillStyle = "#16191d";
+      context.fillStyle = MARKER_COLORS.ink;
       context.fill();
       return;
     }
@@ -104,7 +108,7 @@ function drawPassengerMarker(
 function drawSelectionRing(context: CanvasRenderingContext2D, position: Point) {
   context.beginPath();
   context.arc(position.x, position.y, 8, 0, 2 * Math.PI);
-  context.strokeStyle = "#1a5fb4";
+  context.strokeStyle = MARKER_COLORS.followed;
   context.lineWidth = 2;
   context.stroke();
 }
@@ -185,7 +189,7 @@ function drawTrains(
   for (const train of trains) {
     const platform = platforms.find((item) => item.platform_id === train.platform_id);
     if (!platform) continue;
-    context.fillStyle = "#16191d";
+    context.fillStyle = MARKER_COLORS.ink;
     context.fillRect(platform.position.x - 100, platform.position.y - 8, 200, 16);
   }
 }
