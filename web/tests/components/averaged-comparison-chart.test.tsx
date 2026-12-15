@@ -147,6 +147,19 @@ describe("AveragedComparisonChart", () => {
     expect(note).toContain("Near the end of the run");
   });
 
+  it("says when holding changed nothing, with the run count", () => {
+    const container = renderChart({ holding: COMPARISON.noHolding });
+
+    expect(screen.getByText("Holding did not change transfer times in any of these 4 runs.")).toBeDefined();
+    expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(2);
+  });
+
+  it("does not say so when holding changed something", () => {
+    renderChart();
+
+    expect(screen.queryByText(/Holding did not change/)).toBeNull();
+  });
+
   it("breaks the band but not the line at a bucket without a range", () => {
     const holding = [
       bucket(0, 200, [190, 210]), bucket(300, 210, [200, 220]), bucket(600, 215, null),

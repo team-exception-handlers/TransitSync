@@ -126,6 +126,11 @@ export function parsePairedComparison(value: unknown, connectionId: string): Pai
   };
 }
 
+// True when both strategies gave the same average and range in every bucket
+export function holdingChangedNothing({ holding, noHolding }: PairedComparison): boolean {
+  return holding.length > 0 && JSON.stringify(holding) === JSON.stringify(noHolding);
+}
+
 /**
  * One point per 5-minute bucket over `[0, duration_s]` seconds. Buckets the API
  * leaves out become gaps, and one that starts at the run end is dropped.

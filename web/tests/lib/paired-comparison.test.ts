@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   averagedSeries,
+  holdingChangedNothing,
   parsePairedComparison,
   runPairedComparison,
   type PairedComparison,
@@ -161,6 +162,19 @@ describe("averagedSeries", () => {
 
   it.each([0, -1, Number.NaN])("gives no points for a run length of %s", (duration_s) => {
     expect(averagedSeries(comparison([at(0, 200)], [at(0, 240)]), duration_s)).toStrictEqual([]);
+  });
+});
+
+describe("holdingChangedNothing", () => {
+  const same = [bucket(0, 200, [190, 210]), bucket(300, 180, null)];
+  it.each([
+    ["every bucket is the same", same, same, true],
+    ["one average differs", same, [same[0], bucket(300, 181, null)], false],
+    // The averages can agree while single runs do not
+    ["only a range differs", same, [bucket(0, 200, [189, 211]), same[1]], false],
+    ["there are no buckets to compare", [], [], false],
+  ])("when %s", (_name, holding, noHolding, expected) => {
+    expect(holdingChangedNothing(parsePairedComparison(body(holding, noHolding), CONNECTION))).toBe(expected);
   });
 });
 

@@ -27,7 +27,12 @@ import {
   formatElapsedTime,
   timeAxisTicks,
 } from "../lib/delay-series";
-import { averagedSeries, type AveragedPoint, type PairedComparison } from "../lib/paired-comparison";
+import {
+  averagedSeries,
+  holdingChangedNothing,
+  type AveragedPoint,
+  type PairedComparison,
+} from "../lib/paired-comparison";
 import { type ChartSeries, comparisonChartSeries } from "./comparison-chart-series";
 import { ComparisonLegend } from "./comparison-legend";
 import "./comparison-chart.css";
@@ -110,6 +115,12 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
           </li>
         </ComparisonLegend>
       </div>
+      {/* The two lines then cover each other, which looks like one is missing */}
+      {holdingChangedNothing(comparison) && (
+        <p className="comparison-chart-note">
+          Holding did not change transfer times in any of these {replications} runs.
+        </p>
+      )}
       <div className="comparison-chart-canvas">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={points} margin={{ top: 12, right: 18, bottom: 8, left: 4 }}>

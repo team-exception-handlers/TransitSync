@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../../src/app";
 import { runPairedComparison, type PairedComparison } from "../../src/lib/paired-comparison";
-import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
+import { DEFAULT_RUN_SETTINGS, STRATEGY_OPTIONS } from "../../src/lib/run-settings";
 import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/use-comparison-store";
 import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
 import { useViewStore } from "../../src/store/use-view-store";
+import type { RunSettings } from "../../src/types/run-settings";
 import { COMPARISON_PAIR } from "../fixtures/comparison-pair";
 import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
@@ -33,6 +34,13 @@ const chart = (name: string) => screen.queryByRole("region", { name });
 const goTo = (screenName: string) => fireEvent.click(
   within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name: screenName }),
 );
+
+// Run the selected connection with other settings, so Compare loads a new pair
+async function runSettings(changes: Partial<RunSettings>) {
+  const connectionId = usePlaybackStore.getState().selectedConnectionId ?? "";
+  await act(async () => useRunSettingsStore.getState()
+    .markApplied(connectionId, { ...DEFAULT_RUN_SETTINGS, ...changes }));
+}
 
 async function runAverage() {
   fireEvent.click(button("Average of 10 runs"));
@@ -95,6 +103,28 @@ describe("AveragedComparison", () => {
     expect(chart(AVERAGED_CHART)).not.toBeNull();
     expect(request).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["full day", { run_length: "full_day" }, "Averages are only available for one-hour runs."],
+    ["Coordinated", { strategy: "rolling_horizon" },
+      "Averages are not available for Coordinated, which takes too long to repeat."],
+  ] as const)("turns the button off for %s and says why", async (_name, changes, reason) => {
+    await runSettings(changes);
+    fireEvent.click(button("Average of 10 runs"));
+
+    expect(button("Run 10 times").disabled).toBe(true);
+    expect(screen.getByText(reason)).toBeDefined();
+  });
+
+  it.each(STRATEGY_OPTIONS.map((option) => option.name).filter((name) => name !== "rolling_horizon"))(
+    "allows averages for one hour of %s", async (strategy) => {
+      await runSettings({ strategy });
+      fireEvent.click(button("Average of 10 runs"));
+
+      expect(button("Run 10 times").disabled).toBe(false);
+      expect(screen.queryByText(/Averages are/)).toBeNull();
+    },
+  );
 
   it("says the runs are going and blocks a second click", async () => {
     request.mockReturnValue(new Promise(() => {}));
