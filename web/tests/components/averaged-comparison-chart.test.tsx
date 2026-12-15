@@ -17,6 +17,7 @@ const COMPARISON: PairedComparison = {
   holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9,
   holding: [bucket(0, 200, [190, 210]), bucket(300, 220, [205, 235]), bucket(600, 180, [170, 190])],
   noHolding: [bucket(0, 240, [225, 255]), bucket(300, 220, [212, 228]), bucket(600, 200, [190, 210])],
+  difference: null,
 };
 
 beforeEach(() => {
