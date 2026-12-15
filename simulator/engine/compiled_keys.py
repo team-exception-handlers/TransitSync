@@ -224,7 +224,7 @@ def _top_bits(prefix, suffix, message, h, m, v):
     return h[1] >> np.uint64(11)
 
 
-@njit(cache=True, fastmath={"contract"})
+@njit(cache=True, fastmath=False)
 def _horner(coefficients, r):
     """((c0 * r + c1) * r + c2) ..., the same operations in the same order."""
     total = coefficients[0]
@@ -233,7 +233,7 @@ def _horner(coefficients, r):
     return total
 
 
-@njit(cache=True, fastmath={"contract"})
+@njit(cache=True, fastmath=False)
 def _inv_cdf(p):
     """Standard normal inverse CDF, CPython's Wichura AS241 with mu 0, sigma 1.
 

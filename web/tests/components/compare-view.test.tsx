@@ -264,7 +264,6 @@ describe("CompareView", () => {
     expect(screen.queryByRole("region", { name: HOLDING_TITLE })).toBeNull();
     expect(screen.queryByText(/Same starting conditions/)).toBeNull();
     expect(screen.queryByRole("region", { name: CHART_TITLE })).toBeNull();
-        expect(screen.queryByRole("region", { name: CHART_TITLE })).toBeNull();
 
     // Hide the previous connection's completed passenger results too.
     expect(screen.queryByRole("table", {
@@ -428,7 +427,7 @@ describe("CompareView", () => {
       .toEqual(["1", "200.0 s gained"]);
   });
 
-  it("updates counts and averages when the paired results ch654ange", async () => {
+  it("updates counts and averages when the paired results change", async () => {
     await openCompare();
 
     act(() => useComparisonStore.setState({
