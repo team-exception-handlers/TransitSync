@@ -52,7 +52,7 @@ describe("parsePairedComparison", () => {
     expect(result.holding).toHaveLength(12);
     // Numbers read off the saved file
     expect(result.holding[0]).toStrictEqual({
-      start_s: 0, mean_s: 272.7677039140454, range_s: [262.554643455475, 282.9807643726158],
+      start_s: 0, runs_used: 3, mean_s: 272.7677039140454, range_s: [262.554643455475, 282.9807643726158],
     });
     expect(result.noHolding[0].mean_s).toBe(266.03120193364094);
   });
@@ -98,6 +98,9 @@ describe("parsePairedComparison", () => {
     ["a mean that is not a number", body([bucket(0, Number.NaN, null)]), "Invalid holding bucket"],
     ["a bucket off the 5-minute grid", body([bucket(100, 200, null)]), "Invalid holding bucket"],
     ["a bucket before the run starts", body([bucket(-300, 200, null)]), "Invalid holding bucket"],
+    ["a bucket with no runs", body([{ ...good[0], replications_used: 0 }]), "Invalid holding bucket"],
+    ["a bucket without its run count", body([{ ...good[0], replications_used: undefined }]),
+      "Invalid holding bucket"],
     ["the same bucket twice", body([...good, ...good], [...good, ...good]), "Invalid holding bucket order"],
     ["strategies with different buckets", body(good, [bucket(300, 240, null)]),
       "Paired comparison strategies have different buckets"],
@@ -110,14 +113,14 @@ describe("parsePairedComparison", () => {
 
 describe("averagedSeries", () => {
   const at = (start_s: number, mean_s: number): StrategyBucket =>
-    ({ start_s, mean_s, range_s: [mean_s - 10, mean_s + 10] });
+    ({ start_s, runs_used: 3, mean_s, range_s: [mean_s - 10, mean_s + 10] });
   const comparison = (holding: StrategyBucket[], noHolding: StrategyBucket[]): PairedComparison => ({
     holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9, holding, noHolding,
   });
 
   it("puts both strategies' mean and range on one point per bucket", () => {
     expect(averagedSeries(comparison([at(0, 200)], [at(0, 240)]), 300)).toStrictEqual([{
-      time_s: 0, end_s: 300,
+      time_s: 0, end_s: 300, runs_used: 3,
       holding_mean_s: 200, holding_range_s: [190, 210],
       no_holding_mean_s: 240, no_holding_range_s: [230, 250],
     }]);
@@ -132,6 +135,7 @@ describe("averagedSeries", () => {
     expect(points.map((point) => point.time_s)).toStrictEqual([0, 300, 600]);
     expect(points.map((point) => point.holding_mean_s)).toStrictEqual([200, null, 180]);
     expect(points[1]).toMatchObject({
+      runs_used: 0,
       holding_range_s: null, no_holding_mean_s: null, no_holding_range_s: null,
     });
   });

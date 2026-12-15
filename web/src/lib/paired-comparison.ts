@@ -21,6 +21,8 @@ export type ConfidenceRange = readonly [number, number];
 export interface StrategyBucket {
   // Seconds from run start
   start_s: number;
+  // Runs that had a passenger here; the others are left out of the mean
+  runs_used: number;
   mean_s: number;
   // Null when fewer than two replications had a passenger here
   range_s: ConfidenceRange | null;
@@ -40,6 +42,8 @@ export interface PairedComparison {
 export interface AveragedPoint {
   time_s: number;
   end_s: number;
+  // The same for both strategies, 0 in a gap
+  runs_used: number;
   holding_mean_s: number | null;
   holding_range_s: ConfidenceRange | null;
   no_holding_mean_s: number | null;
@@ -55,6 +59,10 @@ const fieldsOf = (value: unknown): Fields =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+// A whole number of runs, at least one
+const isRunCount = (value: unknown): value is number =>
+  isFiniteNumber(value) && Number.isInteger(value) && value >= 1;
+
 // Null, or two ends with the mean between them; equal ends are a real range
 function isRangeOrNull(value: unknown, mean_s: number): value is ConfidenceRange | null {
   if (value === null) return true;
@@ -64,12 +72,13 @@ function isRangeOrNull(value: unknown, mean_s: number): value is ConfidenceRange
 
 // A start off the 5-minute grid would match no chart point and vanish
 function parseBucket(value: unknown, side: string): StrategyBucket {
-  const { start_s, mean_s, confidence_interval_s: range_s } = fieldsOf(value);
+  const { start_s, replications_used: runs_used, mean_s, confidence_interval_s: range_s } = fieldsOf(value);
   const startsOnGrid = isFiniteNumber(start_s) && start_s >= 0 && start_s % COMPARISON_BUCKET_S === 0;
-  if (!startsOnGrid || !isFiniteNumber(mean_s) || !isRangeOrNull(range_s, mean_s)) {
+  if (!startsOnGrid || !isRunCount(runs_used)
+    || !isFiniteNumber(mean_s) || !isRangeOrNull(range_s, mean_s)) {
     throw new TypeError(`Invalid ${side} bucket`);
   }
-  return { start_s, mean_s, range_s };
+  return { start_s, runs_used, mean_s, range_s };
 }
 
 // One strategy's buckets, in time order and without repeats
@@ -98,7 +107,7 @@ export function parsePairedComparison(value: unknown, connectionId: string): Pai
   if (typeof body.holding_strategy !== "string" || body.holding_strategy === "") {
     throw new TypeError("Invalid paired comparison strategy");
   }
-  if (!isFiniteNumber(replications) || !Number.isInteger(replications) || replications < 1) {
+  if (!isRunCount(replications)) {
     throw new TypeError("Invalid paired comparison replications");
   }
   if (!isFiniteNumber(confidence_level) || confidence_level <= 0 || confidence_level >= 1) {
@@ -135,6 +144,7 @@ export function averagedSeries(
     return {
       time_s,
       end_s: Math.min(time_s + COMPARISON_BUCKET_S, duration_s),
+      runs_used: held?.runs_used ?? 0,
       holding_mean_s: held?.mean_s ?? null,
       holding_range_s: held?.range_s ?? null,
       no_holding_mean_s: base?.mean_s ?? null,
