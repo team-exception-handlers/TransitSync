@@ -76,6 +76,20 @@ describe("runAveraged", () => {
     expect(state().averaged).toStrictEqual({ status: "idle" });
   });
 
+  it("ignores an earlier request after the user leaves the pair and averages it again", async () => {
+    const settle = deferRequest();
+    const earlier = state().runAveraged();
+    await loadPair();
+    await loadPair(OTHER_SETTINGS);
+    request.mockResolvedValueOnce(AVERAGED);
+    await state().runAveraged();
+
+    settle.reject(new Error("timed out"));
+    await earlier;
+
+    expect(state().averaged).toStrictEqual({ status: "ready", comparison: AVERAGED });
+  });
+
   it("asks for nothing before a pair is loaded", async () => {
     useComparisonStore.setState(EMPTY_COMPARISON);
     await state().runAveraged();

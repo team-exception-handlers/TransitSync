@@ -15,8 +15,12 @@ import { create } from "zustand";
 
 import { type PairedComparison, runPairedComparison } from "../lib/paired-comparison";
 import { buildRunRequest } from "../lib/run-settings";
-import { configuredApiUrl } from "../lib/simulation-api";
-import type { ComparisonRunner, PassengerSplit, StartingConditions } from "../lib/simulation-api";
+import {
+  configuredApiUrl,
+  type ComparisonRunner,
+  type PassengerSplit,
+  type StartingConditions,
+} from "../lib/simulation-api";
 import type { StationViewData } from "../types/station-view";
 import type { RunSettings } from "../types/run-settings";
 import type { DistributionPair } from "../lib/connection-distribution";
@@ -160,14 +164,16 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
   showChart: (chartView) => set({ chartView }),
 
   runAveraged: async () => {
-    const { connectionId, settings, settingsKey } = get();
+    const { connectionId, settings } = get();
     const baseUrl = configuredApiUrl();
     if (connectionId === null || settings === null || baseUrl === null) return;
-    // An answer for a pair no longer shown is dropped
+    // Only this request's own "loading" may be replaced: a new pair or a later
+    // request has put something else there, so a late answer is dropped
+    const loading: AveragedRuns = { status: "loading" };
     const publish = (averaged: AveragedRuns) => {
-      if (get().settingsKey === settingsKey) set({ averaged });
+      if (get().averaged === loading) set({ averaged });
     };
-    publish({ status: "loading" });
+    set({ averaged: loading });
     try {
       publish({ status: "ready", comparison: await runPairedComparison(connectionId, settings, { baseUrl }) });
     } catch (error) {

@@ -2,8 +2,8 @@
 /**
  * Holding versus no-holding transfer delay on one chart (US-6.2, #275).
  *
- * The component only draws the points it is given, so the single-seed pair
- * used now and the replicated averages from #279/#280 can feed it alike.
+ * The component only draws the points it is given, from the single-seed pair.
+ * The average over several runs has its own chart, `AveragedComparisonChart`.
  * Both lines share one time axis (minutes) and one delay axis (seconds). The
  * legend is plain HTML outside the SVG so screen readers can read it.
  */
