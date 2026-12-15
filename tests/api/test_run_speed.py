@@ -19,9 +19,10 @@ from api.main import create_app
 # about 2x the CI time of this run. measured under `pytest --cov` (how ci.yml
 # runs it), since coverage roughly doubles the time:
 #   dev workspace, 2 cores: 4.3 to 4.7 s with coverage, 2.2 to 2.5 s without
-#   github runner: X.XX s under coverage (first CI run on PR #538)
+#   github runner: 3.9 to 4.8 s under coverage (11.6 s and 14.3 s for all
+#   three runs in the first two CI runs on PR #538)
 # if you make the simulator faster on purpose, lower this so the guard keeps up
-ONE_HOUR_RUN_BUDGET_S = 14.0
+ONE_HOUR_RUN_BUDGET_S = 9.0
 ATTEMPTS = 3
 SETTINGS = {"connection_id": "mcgill-rem-green", "strategy": "no_control"}
 

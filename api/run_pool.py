@@ -24,6 +24,8 @@ its request, and a run whose request already got its 504 stops at once.
 
 from __future__ import annotations
 
+import json
+import logging.config
 import threading
 import time
 from collections.abc import Callable
@@ -31,6 +33,7 @@ from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from concurrent.futures.process import BrokenProcessPool
 from multiprocessing import get_context
+from pathlib import Path
 
 from api.run_limits import RunTimeoutError
 from api.simulation_run import SimulationRunRequest, SimulationRunService
@@ -40,6 +43,12 @@ from api.station_view import SimulationRunResponse
 # A runner takes one request and returns its response; SimulationRunService.run
 # calls it for a run that is neither cached nor already in progress.
 SideRunner = Callable[[SimulationRunRequest], SimulationRunResponse]
+
+# The same file Uvicorn gets with --log-config (Dockerfile, README). A spawned
+# worker starts a fresh Python that never sees that setup, so it loads this
+# itself; without it the api and simulator info lines of a comparison's two
+# runs were dropped
+LOG_CONFIG = Path(__file__).resolve().parents[1] / "config" / "logging.json"
 
 # Each worker process builds one service when it starts and reuses it, so the
 # network load and the compiled-kernel warmup happen once per worker, not per
@@ -60,8 +69,11 @@ def _check_worker_deadline() -> None:
 
 
 def _start_worker() -> None:
-    """Build the service a worker reuses for every run it is given."""
+    """Set up logging, then build the service a worker reuses for every run."""
     global _worker_service
+    # Missing only in an unusual install; the worker still runs, just quietly
+    if LOG_CONFIG.is_file():
+        logging.config.dictConfig(json.loads(LOG_CONFIG.read_text()))
     _worker_service = SimulationRunService(
         load_station_layouts(), on_event=_check_worker_deadline
     )

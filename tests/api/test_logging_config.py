@@ -8,6 +8,7 @@ Dockerfile passes it to Uvicorn with ``--log-config``.
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -78,3 +79,40 @@ def test_dockerfile_starts_uvicorn_with_the_logging_config():
     # CMD is a JSON array, so read it as one instead of searching the text
     args = json.loads(cmd.removeprefix("CMD "))
     assert args[args.index("--log-config") + 1] == "config/logging.json"
+
+
+# a real spawned worker, started the way RunPool starts one. spawn gives it a
+# fresh python, so it only logs if _start_worker loads the config itself
+WORKER_LOGS = """
+import logging
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+
+from api.run_pool import _start_worker
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(
+        1, mp_context=get_context("spawn"), initializer=_start_worker
+    ) as pool:
+        log = logging.getLogger("api.simulation_run")
+        pool.submit(log.info, "starting API simulation in a worker").result()
+"""
+
+
+def test_pool_workers_print_info_lines(tmp_path):
+    # comparisons run both sides in these workers (#526), and Uvicorn's
+    # --log-config only ever reaches the API process
+    script = tmp_path / "worker_logs.py"
+    script.write_text(WORKER_LOGS)
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert "INFO api.simulation_run: starting API simulation in a worker" in (
+        result.stderr
+    )
