@@ -28,6 +28,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import time
 from importlib.metadata import PackageNotFoundError, version
@@ -78,6 +79,29 @@ def _peak_memory_bytes():
     if not success:
         raise ctypes.WinError()
     return counters.peak
+
+
+@contextmanager
+def _client_without_background_work():
+    """Yield a test client for a new app whose startup work never runs.
+
+    The app's lifespan starts 21 sensitivity runs in the background (#514).
+    Inside ``with TestClient(...)`` they ran alongside the timed request,
+    competed with it for the CPU and were counted as its simulations, and
+    leaving the block waited for all of them. Without ``with`` the lifespan
+    never starts, so the lifespan's other job, stopping the comparison
+    worker pool, happens here instead. This measures a server that has
+    finished its startup work, not one in its first minute.
+    """
+    app = create_app()
+    # no `with` on purpose, see above
+    client = TestClient(app)
+    try:
+        yield client
+    finally:
+        client.close()
+        if app.state.run_pool is not None:
+            app.state.run_pool.shutdown()
 
 
 def measure(
@@ -175,7 +199,7 @@ def measure(
         with patch.object(simulation_run, "run_scenario", run):
             with patch.object(simulation_run.SimulationRunService, "run", service_run):
                 setup_started = perf_counter()
-                with TestClient(create_app()) as client:
+                with _client_without_background_work() as client:
                     timing["application_setup_s"] = perf_counter() - setup_started
                     if changed:
                         # Prime this same service with the previous settings;
