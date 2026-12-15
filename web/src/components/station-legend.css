@@ -1,0 +1,8 @@
+/* AI contribution: 50% or more AI-generated */
+/* A wrapping row of entries under the map, in the same muted caption style as the heading. */
+.station-legend { padding: 10px 20px 14px; border-top: 1px solid #e4e6e1; font-size: 13px; }
+.station-legend ul { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; list-style: none; }
+.station-legend li { display: flex; align-items: center; gap: 6px; }
+/* The map's background colour, so the waiting marker's white ring shows as it does on the map. */
+.station-legend svg { flex: none; background: #f9faf7; border-radius: 3px; }
+.station-legend-note { margin: 8px 0 0; color: #5b6168; }

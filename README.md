@@ -94,8 +94,10 @@ On macOS or Linux, use `python3.12 -m venv .venv` and `source .venv/bin/activate
 **Step 2. Start the backend** (terminal 1, repository root, virtual environment active):
 
 ```powershell
-python -m uvicorn api.main:app --reload
+python -m uvicorn api.main:app --reload --log-config config/logging.json
 ```
+
+`--log-config` makes the `api` and `simulator` info lines show in the terminal, the same as in Docker.
 
 The API runs at <http://localhost:8000> and its documentation at <http://localhost:8000/docs>.
 
