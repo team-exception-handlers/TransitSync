@@ -6,8 +6,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { startPlaybackClock } from "../../src/lib/playback-clock";
 import { useConnectionDistributionStore } from "../../src/store/use-connection-distribution-store";
 import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useSensitivityStore } from "../../src/store/use-sensitivity-store";
 import { ResultsView } from "../../src/views/results-view";
 import { JOURNEY_RUN, outcome } from "../fixtures/journey-run";
+import { sensitivityResponse } from "../fixtures/sensitivity-response";
+import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
 // A third passenger misses the same train and never boards. They count as
 // affected and missed but contribute neither a transfer time nor a delay.
@@ -29,6 +32,7 @@ const seek = (time: number) => fireEvent.change(screen.getByRole("slider", { nam
 beforeEach(() => {
   usePlaybackStore.getState().loadData(run);
   useConnectionDistributionStore.setState({ runId: null, data: null, error: null });
+  useSensitivityStore.setState({ connectionId: null, data: null, error: null });
 });
 
 afterEach(() => {
@@ -102,4 +106,25 @@ it("uses the selected run's final metrics even when the histogram is unavailable
   act(() => usePlaybackStore.setState({ data: { ...run, run_id: secondRunId } }));
   expect(values()).toEqual(["3", "1", "2", "2 min 13 s", "38 s"]);
   await screen.findByText(/Could not load connection times/);
+});
+
+it("loads the sensitivity sweep again when Retry is pressed", async () => {
+  vi.stubEnv("VITE_API_URL", "https://api.example.test");
+  vi.stubGlobal("ResizeObserver", SizedResizeObserver);
+  // The first sweep request fails and the second succeeds; the histogram is not under test.
+  const sweep = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(Response.json(sensitivityResponse()));
+  vi.stubGlobal("fetch", vi.fn((url: string) => url.includes("/sensitivity/")
+    ? sweep()
+    : Promise.resolve(new Response(null, { status: 404 }))));
+  usePlaybackStore.setState({
+    data: { ...run, run_id: "a".repeat(64) }, selectedConnectionId: "mcgill",
+  });
+
+  render(<ResultsView />);
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("region", { name: "Parameter sensitivity" })).toBeTruthy();
+  expect(sweep).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
