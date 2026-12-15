@@ -13,7 +13,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ValidationError
 
 from api.connection_data import (
     ConnectionDataResponse,
@@ -22,11 +22,13 @@ from api.connection_data import (
     list_connections,
 )
 from api.passenger_outcomes import PassengerComparison, match_passengers
+from api.replication_routes import add_replication_routes
 from api.run_limits import (
     RateLimitedError,
     RunLimits,
     RunTimeoutError,
     ServerBusyError,
+    client_address,
 )
 from api.run_pool import RunPool
 from api.run_results import RunResultsResponse
@@ -43,14 +45,6 @@ from api.simulation_comparison import (
     no_holding_request,
     run_comparison,
 )
-from api.simulation_replication import (
-    CONFIDENCE_LEVELS,
-    DEFAULT_CONFIDENCE_LEVEL,
-    DEFAULT_DETECTABLE_DIFFERENCE_S,
-    MAX_REPLICATIONS,
-    ReplicationComparisonResponse,
-    run_replications,
-)
 from api.simulation_run import (
     SimulationRunRequest,
     SimulationRunService,
@@ -62,29 +56,6 @@ from simulator.engine.runner import RunError
 from simulator.parameter_provenance import load_parameter_provenance
 
 log = logging.getLogger(__name__)
-
-
-class ReplicationRequest(SimulationRunRequest):
-    """A simulation-run request plus how many paired replications to run."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    replications: int = Field(ge=1, le=MAX_REPLICATIONS)
-    # Section 10's two-sided confidence level for the paired-difference
-    # interval. Only levels with an exact t table are accepted (#279).
-    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL
-    # Section 10's delta, in seconds, for the replication count (#439)
-    detectable_difference_s: float = Field(
-        default=DEFAULT_DETECTABLE_DIFFERENCE_S, gt=0, allow_inf_nan=False
-    )
-
-    @field_validator("confidence_level")
-    @classmethod
-    def validate_confidence_level(cls, value: float) -> float:
-        """Reject a level the t tables do not cover, naming the allowed ones."""
-        if value not in CONFIDENCE_LEVELS:
-            raise ValueError(f"must be one of {CONFIDENCE_LEVELS}")
-        return value
 
 
 class HealthResponse(BaseModel):
@@ -103,11 +74,6 @@ def _cached_results(service: SimulationRunService, run_id: str) -> RunResultsRes
     if results is None:
         raise HTTPException(404, "Run is not in the cache")
     return results
-
-
-def _client_address(request: Request) -> str:
-    """Identify the caller for the rate limit by the address uvicorn reports."""
-    return request.client.host if request.client is not None else "unknown"
 
 
 def _add_limit_handlers(application: FastAPI, limits: RunLimits) -> None:
@@ -305,7 +271,9 @@ def _add_simulation_routes(
     ``limits.guard`` once, so it can also return 429 (rate limit), 503 (every
     run slot taken) or 504 (over the time limit); see ``_add_limit_handlers``.
     ``run_pool``, when given, runs the two sides of a comparison in parallel.
+    The replication routes are registered from ``api.replication_routes``.
     """
+    add_replication_routes(application, simulation_runs, limits)
 
     def run_one(settings: SimulationRunRequest) -> SimulationRunResponse:
         """Run or reuse one scenario, mapping its failures to HTTP errors."""
@@ -333,7 +301,7 @@ def _add_simulation_routes(
 
         Invalid settings return 422; missing connections return 404.
         """
-        with limits.guard(_client_address(request)):
+        with limits.guard(client_address(request)):
             return run_one(settings)
 
     @application.get(
@@ -360,7 +328,7 @@ def _add_simulation_routes(
         request: Request, settings: SimulationRunRequest
     ) -> PassengerComparison:
         """Return cached outcomes for matched settings with and without control."""
-        with limits.guard(_client_address(request)):
+        with limits.guard(client_address(request)):
             # Same baseline builder as /simulation/comparison, so both endpoints
             # pair runs the same way and share one cached no-control run.
             baseline = run_one(no_holding_request(settings)).passenger_outcomes
@@ -398,7 +366,7 @@ def _add_simulation_routes(
         422, unknown connections 404 and simulator failures 500.
         """
         try:
-            with limits.guard(_client_address(request)):
+            with limits.guard(client_address(request)):
                 # The deadline is read inside guard, so workers get what is left
                 runner = (
                     run_pool.runner(limits.remaining_s())
@@ -415,45 +383,6 @@ def _add_simulation_routes(
             )
             raise HTTPException(
                 status_code=500, detail="Simulation comparison failed"
-            ) from error
-
-    @application.post(
-        "/simulation/replication-comparison",
-        tags=["simulation"],
-        responses={
-            404: {"description": "Unknown connection"},
-            500: {"description": "Simulation replication failed"},
-        },
-    )
-    def compare_replications(
-        request: Request, settings: ReplicationRequest
-    ) -> ReplicationComparisonResponse:
-        """Run R paired holding/no-holding replications (US-6.2, #438).
-
-        Each replication's seed is spawned from one SeedSequence, built from
-        the request's master_seed, so replication r of both sides shares its
-        random scenario (Mathematical Foundations sections 9 and 10). Only
-        each replication's summary is kept, never its event log. Invalid
-        settings return 422, unknown connections 404 and simulator failures 500.
-        """
-        try:
-            with limits.guard(_client_address(request)):
-                return run_replications(
-                    simulation_runs,
-                    settings,
-                    settings.replications,
-                    confidence_level=settings.confidence_level,
-                    detectable_difference_s=settings.detectable_difference_s,
-                )
-        except UnknownConnectionError as error:
-            raise HTTPException(status_code=404, detail=str(error)) from error
-        except (OSError, RunError, ValueError) as error:
-            log.exception(
-                "simulation replication failed for connection %s",
-                settings.connection_id,
-            )
-            raise HTTPException(
-                status_code=500, detail="Simulation replication failed"
             ) from error
 
 
@@ -481,7 +410,7 @@ def _add_sensitivity_route(
     ) -> SensitivityAnalysisResponse:
         """Return ranked low/default/high sensitivity results for one connection."""
         try:
-            with limits.guard(_client_address(request)):
+            with limits.guard(client_address(request)):
                 return sensitivity_analysis.get_results(connection_id)
         except (UnknownConnectionError, SensitivityResultsUnavailableError) as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
