@@ -6,6 +6,7 @@
  * strategy's mean time to depart per 5-minute bucket, with its confidence range.
  * Time to depart runs from leaving the feeder train to leaving on the connecting
  * one, so it is not the delay that `comparison-series.ts` plots.
+ * It also reads the paired difference between the strategies (#278).
  */
 import type { RunSettings } from "../types/run-settings";
 import { COMPARISON_BUCKET_S } from "./comparison-series";
@@ -13,6 +14,9 @@ import { requestRun, type RunSimulationOptions } from "./simulation-api";
 
 // Pairs of runs per request; ten one-hour pairs fit the API's time limit
 export const PAIRED_REPLICATIONS = 10;
+
+// Seconds by which a difference and its two means may disagree
+const ROUNDING_S = 1e-6;
 
 // Lower and upper end, in seconds
 export type ConfidenceRange = readonly [number, number];
@@ -28,6 +32,19 @@ export interface StrategyBucket {
   range_s: ConfidenceRange | null;
 }
 
+// Both strategies over the whole run, and D_bar from Mathematical Foundations
+// section 10: the average over the runs of holding minus no holding
+export interface PairedDifference {
+  holding_mean_s: number;
+  no_holding_mean_s: number;
+  // Below 0 means less time with holding
+  difference_s: number;
+  // Null when fewer than two runs had a passenger
+  range_s: ConfidenceRange | null;
+  // Runs with at least one compared passenger
+  runs_used: number;
+}
+
 // The checked response; both strategies have the same buckets
 export interface PairedComparison {
   holdingStrategy: string;
@@ -36,6 +53,8 @@ export interface PairedComparison {
   confidenceLevel: number;
   holding: readonly StrategyBucket[];
   noHolding: readonly StrategyBucket[];
+  // Null when no run had a passenger to compare
+  difference: PairedDifference | null;
 }
 
 // One bucket of both strategies; nulls leave a gap in the line or band
@@ -92,6 +111,24 @@ function parseBuckets(value: unknown, side: string): StrategyBucket[] {
   return parsed;
 }
 
+// The overall difference. The API sends all three numbers or, with nobody to compare, none
+function parseDifference(body: Fields): PairedDifference | null {
+  const {
+    mean_difference_s: difference_s, confidence_interval_s: range_s, replications_used: runs_used,
+  } = fieldsOf(body.statistics);
+  const { mean_s: holding_mean_s } = fieldsOf(body.holding);
+  const { mean_s: no_holding_mean_s } = fieldsOf(body.no_holding);
+  if (runs_used === 0 && [difference_s, range_s, holding_mean_s, no_holding_mean_s]
+    .every((value) => value === null)) return null;
+  if (!isRunCount(runs_used) || !isFiniteNumber(holding_mean_s) || !isFiniteNumber(no_holding_mean_s)
+    || !isFiniteNumber(difference_s) || !isRangeOrNull(range_s, difference_s)
+    // A flipped sign would turn "faster" into "slower". The two can differ by rounding
+    || Math.abs(holding_mean_s - no_holding_mean_s - difference_s) > ROUNDING_S) {
+    throw new TypeError("Invalid paired comparison difference");
+  }
+  return { holding_mean_s, no_holding_mean_s, difference_s, range_s, runs_used };
+}
+
 // Validate a response for `connectionId`; throws on the first bad field
 export function parsePairedComparison(value: unknown, connectionId: string): PairedComparison {
   if (typeof value !== "object" || value === null) {
@@ -122,7 +159,7 @@ export function parsePairedComparison(value: unknown, connectionId: string): Pai
   }
   return {
     holdingStrategy: body.holding_strategy, replications, confidenceLevel: confidence_level,
-    holding, noHolding,
+    holding, noHolding, difference: parseDifference(body),
   };
 }
 

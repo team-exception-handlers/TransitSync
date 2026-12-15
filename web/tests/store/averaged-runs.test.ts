@@ -15,6 +15,7 @@ const CONNECTION = "mcgill-rem-green";
 const OTHER_SETTINGS = { ...DEFAULT_RUN_SETTINGS, transfer_volume: 80 };
 const AVERAGED: PairedComparison = {
   holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9, holding: [], noHolding: [],
+  difference: null,
 };
 
 const request = vi.mocked(runPairedComparison);
