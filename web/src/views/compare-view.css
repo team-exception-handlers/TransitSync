@@ -57,3 +57,39 @@
   .comparison-panels { grid-template-columns: 1fr; }
   .comparison-panel { min-height: 400px; }
 }
+
+/* Completed results use aligned numeric columns for comparing the groups.
+   Horizontal scrolling preserves readable labels on narrow screens. */
+.passenger-comparison-results {
+  padding: 16px;
+  overflow-x: auto;
+}
+
+.passenger-comparison-results table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.passenger-comparison-results caption {
+  text-align: left;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+/* Row labels stay left-aligned; counts and averages share a right edge. */
+.passenger-comparison-results th,
+.passenger-comparison-results td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #d8dbd5;
+  text-align: left;
+}
+
+.passenger-comparison-results td,
+.passenger-comparison-results thead th:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.passenger-comparison-results .comparison-note {
+  margin-top: 12px;
+}
