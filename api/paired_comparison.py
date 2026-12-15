@@ -17,12 +17,21 @@ interval on D_bar, which the paired comparison also reports.
 from collections import defaultdict
 from collections.abc import Sequence
 from statistics import fmean
-from typing import Final, NamedTuple
+from typing import Final, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.simulation_comparison import NO_HOLDING_STRATEGY
-from api.simulation_replication import DEFAULT_CONFIDENCE_LEVEL, interval_statistics
+from api.simulation_replication import (
+    DEFAULT_CONFIDENCE_LEVEL,
+    DEFAULT_DETECTABLE_DIFFERENCE_S,
+    ReplicationComparisonResponse,
+    ReplicationRun,
+    interval_statistics,
+    replication_comparison,
+    run_replication_pairs,
+)
+from api.simulation_run import SimulationRunRequest, SimulationRunService
 
 # Width of the buckets passengers are grouped into by when they got off the
 # feeder in the no-holding run: 5 minutes, the same as the Compare chart (#275)
@@ -142,4 +151,70 @@ def strategy_results(
     return (
         _strategy_result(holding_strategy, 0, replications, confidence_level),
         _strategy_result(NO_HOLDING_STRATEGY, 1, replications, confidence_level),
+    )
+
+
+class PairedComparisonResponse(ReplicationComparisonResponse):
+    """The replication comparison plus each strategy's own time to depart.
+
+    `summaries` and `statistics` (the paired difference D_bar and its
+    interval) are what `/simulation/replication-comparison` returns for the
+    same request.
+    """
+
+    metric: Literal["time_to_depart_s"] = Field(
+        default="time_to_depart_s",
+        description="What holding and no_holding measure: seconds from getting "
+        "off the feeder (as timed without holding) to leaving on the connecting "
+        "train, for transferring passengers only. The cost to riders already on "
+        "board is US-12.1",
+    )
+    start_clock_s: float = Field(
+        ge=0, description="Local clock time of run start, to label bucket times"
+    )
+    holding: StrategyResult
+    no_holding: StrategyResult
+
+
+def _replication_times(run: ReplicationRun) -> ReplicationTimes:
+    """One replication's overall and bucket means for `strategy_results`."""
+    holding_s, no_holding_s = run.summary.holding_mean_s, run.summary.no_holding_mean_s
+    overall = None
+    if holding_s is not None and no_holding_s is not None:
+        overall = (holding_s, no_holding_s)
+    return ReplicationTimes(overall=overall, buckets=bucket_means(run.times))
+
+
+def run_paired_comparison(
+    service: SimulationRunService,
+    request: SimulationRunRequest,
+    replications: int,
+    *,
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+    detectable_difference_s: float = DEFAULT_DETECTABLE_DIFFERENCE_S,
+) -> PairedComparisonResponse:
+    """Run R paired replications and report both strategies and their difference.
+
+    A Facade over the replication runner and the aggregation above, so the
+    route makes one call. Raises what `run_replication_pairs` raises.
+    """
+    base_seed, runs = run_replication_pairs(service, request, replications)
+    comparison = replication_comparison(
+        request,
+        base_seed,
+        [run.summary for run in runs],
+        confidence_level,
+        detectable_difference_s,
+    )
+    holding, no_holding = strategy_results(
+        comparison.holding_strategy,
+        [_replication_times(run) for run in runs],
+        confidence_level,
+    )
+    return PairedComparisonResponse(
+        **dict(comparison),
+        # Every replication's runs share one scenario window, so its start
+        start_clock_s=runs[0].start_clock_s,
+        holding=holding,
+        no_holding=no_holding,
     )

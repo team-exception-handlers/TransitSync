@@ -22,7 +22,9 @@ from api.run_limits import (
     RunLimits,
     RunTimeoutError,
     ServerBusyError,
+    SimulatedHoursError,
     SlidingWindowLimiter,
+    check_simulated_hours,
 )
 from api.settings import LIMIT_VARIABLES, Settings
 
@@ -32,6 +34,7 @@ ROUTE_BODIES = {
     "/simulation/comparison": UNKNOWN,
     "/simulation/passenger-comparison": UNKNOWN,
     "/simulation/replication-comparison": {**UNKNOWN, "replications": 2},
+    "/simulation/paired-comparison": {**UNKNOWN, "replications": 2},
 }
 
 
@@ -48,6 +51,32 @@ class FakeClock:
 def _limits(clock: FakeClock, **overrides: float) -> RunLimits:
     values = {"max_concurrent_runs": 2, "requests_per_minute": 30, "timeout_s": 10.0}
     return RunLimits(**{**values, **overrides}, clock=clock)
+
+
+# Simulated hours
+
+
+@pytest.mark.parametrize(
+    ("replications", "run_duration_s"),
+    [
+        (50, 3600),  # 2 x 50 x 1 h = 100 h, exactly the cap
+        (2, 73800),  # 2 x 2 x 20.5 h = 82 h
+    ],
+)
+def test_simulated_hours_up_to_the_cap_are_allowed(replications, run_duration_s):
+    check_simulated_hours(replications, run_duration_s)
+
+
+@pytest.mark.parametrize(
+    ("replications", "run_duration_s", "hours"),
+    [
+        (3, 73800, "123"),  # 2 x 3 x 20.5 h, a full day
+        (50, 3601, "100.028"),  # one second past the cap's one-hour runs
+    ],
+)
+def test_simulated_hours_over_the_cap_are_refused(replications, run_duration_s, hours):
+    with pytest.raises(SimulatedHoursError, match=f"simulate {hours} hours"):
+        check_simulated_hours(replications, run_duration_s)
 
 
 # Rate limit
