@@ -9,14 +9,16 @@
  * below them plays, pauses, rewinds and seeks both panels together. A
  * passenger clicked in either panel is followed in both (US-4.2). Under the
  * split summary, one chart plots both runs' transfer delay over time (US-6.2),
- * or, on request, the average over several runs (#276).
+ * or, on request, the average over several runs (#276). The selector under the
+ * heading chooses the holding strategy for the whole screen (#277).
  * The summary board above the panels leads with the headline (US-12.1).
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AveragedComparison } from "../components/averaged-comparison";
 import { ComparisonChart } from "../components/comparison-chart";
 import { ComparisonPanelStats, ComparisonSplitSummary } from "../components/comparison-panel-stats";
+import { HoldingStrategySelector } from "../components/holding-strategy-selector";
 import { FollowedPassengerBar, PassengerJourney } from "../components/passenger-journey";
 import { PassengerMetricsPanel } from "../components/passenger-metrics-panel";
 import { PlaybackControls } from "../components/playback-controls";
@@ -24,6 +26,7 @@ import { PlaybackTimeline } from "../components/playback-timeline";
 import { SpeedSelector } from "../components/speed-selector";
 import { SummaryBoard } from "../components/summary-board";
 import { StationCanvas, type PassengerSelection } from "../components/station-canvas";
+import { comparedSettings } from "../lib/compared-strategy";
 import { comparisonSeries } from "../lib/comparison-series";
 import type { ComparedPair } from "../lib/comparison-stats";
 import { DEFAULT_RUN_SETTINGS, strategyLabel } from "../lib/run-settings";
@@ -40,25 +43,37 @@ interface CompareViewProps {
   runner: ComparisonRunner | null;
 }
 
-// Status line under the heading for each loading state.
-const STATUS_TEXT: Record<ComparisonStatus, string> = {
-  idle: "Choose a connection to compare",
-  loading: "Running both simulations…",
-  ready: "Both runs loaded · one shared playback clock",
-  error: "Comparison failed",
-};
+// Status line under the heading. `strategy` is the one asked for, since the
+// panels may still show the previous pair.
+function statusText(status: ComparisonStatus, strategy: string): string {
+  const texts: Record<ComparisonStatus, string> = {
+    idle: "Choose a connection to compare",
+    loading: `Running ${strategyLabel(strategy)} and No holding…`,
+    ready: "Both runs loaded · one shared playback clock",
+    error: "Comparison failed",
+  };
+  return texts[status];
+}
 
 /**
  * Load the pair for the selected connection and its settings, and restart
  * playback at 0 when a new pair arrives so both sides begin together.
  * Settings are the ones last run for this connection, else the API defaults
  * that the station view's first run uses. Never the panel draft: values the
- * user has not run yet would make Compare disagree with the station view.
+ * user has not run yet would make Compare disagree with the station view. Only
+ * the strategy can differ, as `comparedSettings` explains (#277).
+ *
+ * Returns the strategy asked for and a function that asks for it again.
  */
 function useComparisonLoader(runner: ComparisonRunner | null) {
   const connectionId = usePlaybackStore((state) => state.selectedConnectionId);
-  const settings = useRunSettingsStore((state) =>
+  const lastRun = useRunSettingsStore((state) =>
     (connectionId === null ? undefined : state.applied[connectionId]) ?? DEFAULT_RUN_SETTINGS);
+  const picked = useRunSettingsStore((state) => state.pickedStrategy);
+  // Memoised, because a new object on every render would restart the request
+  const settings = useMemo(() => comparedSettings(lastRun, picked), [lastRun, picked]);
+  // Counts retries; a change is what makes the effect below run again
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (runner === null || connectionId === null) return;
@@ -69,7 +84,8 @@ function useComparisonLoader(runner: ComparisonRunner | null) {
         if (loaded) usePlaybackStore.getState().seek(0);
       });
     return () => controller.abort();
-  }, [runner, connectionId, settings]);
+  }, [runner, connectionId, settings, attempt]);
+  return { strategy: settings.strategy, retry: () => setAttempt((count) => count + 1) };
 }
 
 interface ComparisonPanelProps {
@@ -96,7 +112,14 @@ function ComparisonPanel({ title, run, pair, side, selection }: Readonly<Compari
 
 /** The heading, both panels and the shared playback bar. */
 export function CompareView({ runner }: Readonly<CompareViewProps>) {
-  useComparisonLoader(runner);
+  const { strategy, retry } = useComparisonLoader(runner);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // A retry clears the error and its button with it. Focus moves to the heading
+  // first, so it is never lost: a screen reader keeps its place on the page
+  const tryAgain = () => {
+    headingRef.current?.focus();
+    retry();
+  };
   // Whole-store subscription: every field here is shown, and it only changes
   // on a load, not on each clock tick.
   const comparison = useComparisonStore();
@@ -139,7 +162,7 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
   return (
     <>
       <div className="comparison-heading">
-        <h1 className="view-title">Compare · {connectionLabel ?? "No connection"}</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="view-title">Compare · {connectionLabel ?? "No connection"}</h1>
         {pairIsForSelection && startingConditions && (
           <p className="comparison-conditions">
             Same starting conditions: {startingConditions.serviceDate} · seed{" "}
@@ -147,11 +170,18 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
           </p>
         )}
         {/* <output> is natively a live status region, so no ARIA role is needed. */}
-        <output className="station-status">{STATUS_TEXT[comparison.status]}</output>
+        <output className="station-status">{statusText(comparison.status, strategy)}</output>
         {comparison.error && (
-          <p className="comparison-error" role="alert">{comparison.error}</p>
+          <>
+            <p className="comparison-error" role="alert">{comparison.error}</p>
+            {/* Clicking the checked card again does nothing, so a failure needs its own way back */}
+            <button type="button" className="playback-button comparison-retry" onClick={tryAgain}>
+              Try again
+            </button>
+          </>
         )}
       </div>
+      <HoldingStrategySelector selected={strategy} />
 
       {pairIsForSelection && comparison.summary && holding && holdingStrategy && startingConditions && (
         <SummaryBoard summary={comparison.summary} holding={holding}

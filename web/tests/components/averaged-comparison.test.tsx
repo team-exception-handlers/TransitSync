@@ -104,20 +104,17 @@ describe("AveragedComparison", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["full day", { run_length: "full_day" }, "Averages are only available for one-hour runs."],
-    ["Coordinated", { strategy: "rolling_horizon" },
-      "Averages are not available for Coordinated, which takes too long to repeat."],
-  ] as const)("turns the button off for %s and says why", async (_name, changes, reason) => {
-    await runSettings(changes);
+  it("turns the button off for a full day and says why", async () => {
+    await runSettings({ run_length: "full_day" });
     fireEvent.click(button("Average of 10 runs"));
 
     expect(button("Run 10 times").disabled).toBe(true);
-    expect(screen.getByText(reason)).toBeDefined();
+    expect(screen.getByText("Averages are only available for one-hour runs.")).toBeDefined();
   });
 
-  it.each(STRATEGY_OPTIONS.map((option) => option.name).filter((name) => name !== "rolling_horizon"))(
-    "allows averages for one hour of %s", async (strategy) => {
+  // Coordinated included: Compare then runs Connection protection, which can be averaged
+  it.each(STRATEGY_OPTIONS.map((option) => option.name))(
+    "allows averages after a one-hour run of %s", async (strategy) => {
       await runSettings({ strategy });
       fireEvent.click(button("Average of 10 runs"));
 

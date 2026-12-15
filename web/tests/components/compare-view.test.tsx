@@ -164,7 +164,9 @@ describe("CompareView", () => {
 
     const runner = await openCompare();
 
-    expect(runner).toHaveBeenCalledWith(expect.any(String), DEFAULT_RUN_SETTINGS, expect.anything());
+    // No control cannot be the holding side, so Connection protection stands in for it
+    expect(runner).toHaveBeenCalledWith(expect.any(String),
+      { ...DEFAULT_RUN_SETTINGS, strategy: "connection_protection" }, expect.anything());
   });
 
   it("keeps both panels on the same time through seek, play and pause", async () => {

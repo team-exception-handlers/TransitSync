@@ -8,9 +8,7 @@
 import type { ReactNode } from "react";
 
 import { PAIRED_REPLICATIONS } from "../lib/paired-comparison";
-import { strategyLabel } from "../lib/run-settings";
 import { useComparisonStore, type ChartView } from "../store/use-comparison-store";
-import type { RunSettings } from "../types/run-settings";
 import { AveragedComparisonChart } from "./averaged-comparison-chart";
 import "./averaged-comparison.css";
 
@@ -20,15 +18,6 @@ const VIEWS: readonly { view: ChartView; label: string }[] = [
   { view: "averaged", label: `Average of ${PAIRED_REPLICATIONS} runs` },
 ];
 
-// Why these settings cannot be averaged, or null. Both go over the API's limits for one request
-function unavailableReason(settings: RunSettings | null): string | null {
-  if (settings?.run_length === "full_day") return "Averages are only available for one-hour runs.";
-  if (settings?.strategy === "rolling_horizon") {
-    return `Averages are not available for ${strategyLabel(settings.strategy)}, which takes too long to repeat.`;
-  }
-  return null;
-}
-
 // The averaged chart, or the panel that starts its runs
 function AveragedRuns() {
   const { averaged, settings, startingConditions, runAveraged } = useComparisonStore();
@@ -37,7 +26,9 @@ function AveragedRuns() {
       duration_s={startingConditions?.duration_s ?? 0} />;
   }
   const isLoading = averaged.status === "loading";
-  const unavailable = unavailableReason(settings);
+  // Ten full days go over the API's limit for one request
+  const unavailable = settings?.run_length === "full_day"
+    ? "Averages are only available for one-hour runs." : null;
   return (
     <section className="panel averaged-comparison-start" aria-label="Averaged runs">
       <p>

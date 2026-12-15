@@ -6,6 +6,11 @@
 .comparison-heading .station-status { color: #5b6168; font-size: smaller; }
 .comparison-conditions { margin: 0; font-family: "IBM Plex Mono", monospace; font-size: 13px; }
 .comparison-error { margin: 0; color: #a21b1b; font-size: 13px; }
+.comparison-retry { align-self: flex-start; padding: 0 14px; }
+
+/* Strategy choice (#277); the cards are styled in run-settings.css */
+.holding-strategy { padding: 16px; }
+.holding-strategy .comparison-note { margin-top: 10px; }
 
 .comparison-panels {
   display: grid;

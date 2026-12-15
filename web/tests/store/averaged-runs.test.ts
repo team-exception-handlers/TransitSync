@@ -56,13 +56,13 @@ describe("runAveraged", () => {
     expect(state().averaged).toStrictEqual({ status: "ready", comparison: AVERAGED });
   });
 
-  it("clears the result and goes back to the single run when a new pair loads", async () => {
+  it("clears the result but keeps the averaged chart open when a new pair loads", async () => {
     request.mockResolvedValueOnce(AVERAGED);
     state().showChart("averaged");
     await state().runAveraged();
     await loadPair();
 
-    expect(state()).toMatchObject({ chartView: "single", averaged: { status: "idle" } });
+    expect(state()).toMatchObject({ chartView: "averaged", averaged: { status: "idle" } });
   });
 
   it.each(["answers", "fails"])("ignores an old pair's request that %s late", async (outcome) => {
