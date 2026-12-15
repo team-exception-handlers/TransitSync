@@ -72,7 +72,7 @@ Selecting All periods restores the full view. A new run starts with all periods.
 Files: `api/time_of_day.py`, `api/run_results.py`, `api/main.py`,
 `tests/api/test_time_of_day.py`, `tests/api/test_run_results_time_of_day.py`,
 `web/src/components/time-of-day-chart.tsx`, `web/src/components/time-of-day-chart.css`,
-`web/src/lib/time-of-day-results.ts`, `web/src/lib/validateStationView.ts`,
+`web/src/lib/time-of-day-results.ts`,
 `web/src/store/use-connection-distribution-store.ts`, `web/src/views/results-view.tsx`,
 `web/tests/components/time-of-day-results.test.tsx`, `web/tests/fixtures/time-of-day.ts`,
 `web/tests/store/use-connection-distribution-store.test.ts`,
@@ -85,6 +85,10 @@ Files: `api/time_of_day.py`, `api/run_results.py`, `api/main.py`,
   partial periods, zero and missing values, and overnight labels.
   Filter cases verify the selected statistics, empty periods, return to all periods,
   and resetting when a different run loads.
+  All 22 time-of-day backend tests and 744 frontend tests passed.
+  In a full-day manual run, Midday showed 4,056 successful and 3,173 missed
+  connections, matching the 7,229 transfers shown for Midday in the full chart.
+  Switching statistics updated the chart. Selecting All periods restored all six bars.
 
 Passenger delay-over-time chart and disruption preset controls (#286, #287, #288, #289, #290, #291, #25): Copilot SDK in VS Code, 50% or more AI-generated.
 Aggregate passenger waiting into 300-second buckets, return full-horizon delay/hold time-series data
