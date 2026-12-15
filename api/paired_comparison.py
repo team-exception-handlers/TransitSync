@@ -51,7 +51,13 @@ class TimeBucket(BaseModel):
     replications_used: int = Field(
         ge=1, description="Replications with a passenger in this bucket"
     )
-    mean_s: float
+    mean_s: float = Field(
+        description=(
+            "Passengers still waiting when the run ends count the run end as "
+            "their departure, so the last buckets before the run end are a "
+            "lower bound"
+        )
+    )
     confidence_interval_s: tuple[float, float] | None = Field(
         description="Null when fewer than two replications have a passenger here"
     )
@@ -68,7 +74,11 @@ class StrategyResult(BaseModel):
         ge=0, description="Replications with at least one compared passenger"
     )
     mean_s: float | None = Field(
-        description="Null when no replication had a compared passenger"
+        description=(
+            "Null when no replication had a compared passenger. A lower bound "
+            "when some passengers are still waiting at the run end, which "
+            "counts as their departure"
+        )
     )
     confidence_interval_s: tuple[float, float] | None = Field(
         description="Null when fewer than two replications are used"
