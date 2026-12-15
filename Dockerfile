@@ -35,4 +35,7 @@ RUN python -c "from simulator.control.compiled_prediction import warmup; warmup(
 
 EXPOSE 8000
 
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# uvicorn's default logging only sets up its own loggers, so the api and
+# simulator info lines never showed up in docker logs. this config gives every
+# logger a handler at INFO (see the Logging wiki page)
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-config", "config/logging.json"]

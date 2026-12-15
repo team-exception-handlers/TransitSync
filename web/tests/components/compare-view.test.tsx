@@ -17,6 +17,7 @@ import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
 import { useViewStore } from "../../src/store/use-view-store";
 import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/station-view";
 import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
+import { MCGILL_SUMMARY } from "../fixtures/simulation-summary";
 
 const HOLDING_TITLE = "With holding · Connection protection";
 const CHART_TITLE = "Transfer delay: holding vs no holding";
@@ -353,6 +354,15 @@ describe("CompareView", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("HTTP 500");
     expect(screen.getByText("Comparison failed")).toBeDefined();
+  });
+
+  it("shows the summary board from the paired runner above the panels (US-12.1)", async () => {
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({ ...PAIR, summary: MCGILL_SUMMARY })));
+    const board = screen.getByRole("region", { name: "Simulation summary" });
+    expect(within(board).getByText("+77 connections")).toBeDefined();
+    // Above the panels in document order, so the headline is read first
+    expect(board.compareDocumentPosition(panel("No holding")) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
   });
 
   it("shows both strategy distributions supplied by the paired runner", async () => {

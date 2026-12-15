@@ -27,6 +27,7 @@ from api.connection_time_distribution import (
 from api.passenger_outcomes import match_passengers
 from api.passenger_split import PassengerSplit, split_passengers
 from api.simulation_run import SimulationRunRequest, SimulationRunService
+from api.simulation_summary import SimulationSummary, summarize_pair
 from api.station_view import SimulationRunResponse
 
 # Holding side when Scenario setup still selects "no_control".
@@ -57,6 +58,8 @@ class SimulationComparisonResponse(BaseModel):
     master_seed: int = Field(ge=0)
     duration_s: float = Field(gt=0, allow_inf_nan=False)
     passenger_split: PassengerSplit
+    # US-12.1: the headline, time saved against time lost and the holds used
+    summary: SimulationSummary
     distributions: ComparisonDistributions
 
 
@@ -115,6 +118,9 @@ def run_comparison(
         holding=holding,
         no_holding=no_holding,
         passenger_split=split_passengers(matched, float(scenario.duration_s)),
+        summary=summarize_pair(
+            holding, no_holding, matched, float(scenario.duration_s)
+        ),
         holding_strategy=holding_request.strategy,
         service_date=scenario.service_date.isoformat(),
         # The seed the runs used, so the response can reproduce its own result
