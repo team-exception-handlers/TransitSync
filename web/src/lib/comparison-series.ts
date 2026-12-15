@@ -91,3 +91,9 @@ export function comparisonSeries(
     no_holding_waiting: base.waiting[bucket],
   }));
 }
+
+// True when the chart draws both lines on top of each other; false with nothing drawn
+export function linesMatch(points: readonly ComparisonPoint[]): boolean {
+  return points.some((point) => point.holding_delay_s !== null)
+    && points.every((point) => point.holding_delay_s === point.no_holding_delay_s);
+}

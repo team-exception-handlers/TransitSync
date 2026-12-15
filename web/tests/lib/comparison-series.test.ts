@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { comparisonSeries } from "../../src/lib/comparison-series";
+import { comparisonSeries, linesMatch } from "../../src/lib/comparison-series";
 import type { PassengerOutcome } from "../../src/types/station-view";
 
 // Build an outcome; tests set the fields the series depends on, the rest stay empty.
@@ -199,5 +199,22 @@ describe("comparisonSeries", () => {
 
     expect(comparisonSeries([...holding].reverse(), [...noHolding].reverse(), 900))
       .toStrictEqual(comparisonSeries(holding, noHolding, 900));
+  });
+});
+
+describe("linesMatch", () => {
+  const run = [outcome("a", 10, "made", 40), outcome("b", 700, "made", 0)];
+  const waiting = [outcome("a", 10, "pending", null)];
+
+  it.each([
+    // Buckets 0 and 2 have the same averages (40 s and 0 s), bucket 1 is a gap on both sides
+    ["the same averages and gaps", run, run, true],
+    ["one different average", run, [run[0], outcome("b", 700, "made", 5)], false],
+    // 0 s is a real average, so it must not match a gap
+    ["an average of 0 s against a gap", run, [run[0]], false],
+    ["a gap against an average of 0 s", [run[0]], run, false],
+    ["nothing drawn on either side", waiting, waiting, false],
+  ])("compares %s", (_case, holding, noHolding, matches) => {
+    expect(linesMatch(comparisonSeries(holding, noHolding, 900))).toBe(matches);
   });
 });

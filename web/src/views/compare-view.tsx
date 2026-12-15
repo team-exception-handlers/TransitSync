@@ -200,7 +200,8 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
       {pairIsForSelection && pair && <ComparisonSplitSummary pair={pair} />}
       {pairIsForSelection && holding && noHolding && holdingStrategy && (
         <AveragedComparison>
-          <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy} />
+          <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy}
+            neverHeld={comparison.summary?.holds.count === 0} />
         </AveragedComparison>
       )}
       {pairIsForSelection && comparison.distributions && holdingStrategy && (

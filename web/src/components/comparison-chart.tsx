@@ -17,7 +17,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { COMPARISON_BUCKET_S, type ComparisonPoint } from "../lib/comparison-series";
+import { COMPARISON_BUCKET_S, linesMatch, type ComparisonPoint } from "../lib/comparison-series";
 // Time formats, tick spacing and axis colours shared with the station view's delay chart
 import {
   CHART_AXIS_TICK,
@@ -80,10 +80,12 @@ interface ComparisonChartProps {
   points: readonly ComparisonPoint[];
   // Strategy name as the API sends it, e.g. "connection_protection"
   holdingStrategy: string;
+  // True when the run's summary counts no holds
+  neverHeld: boolean;
 }
 
 // Both strategies' average transfer delay per 5-minute bucket, or nothing without buckets
-export function ComparisonChart({ points, holdingStrategy }: Readonly<ComparisonChartProps>) {
+export function ComparisonChart({ points, holdingStrategy, neverHeld }: Readonly<ComparisonChartProps>) {
   const lastPoint = points.at(-1);
   // No points means a run without a positive length, so there is nothing to plot
   if (lastPoint === undefined) return null;
@@ -98,6 +100,12 @@ export function ComparisonChart({ points, holdingStrategy }: Readonly<Comparison
         <h2 id="comparison-chart-title">Transfer delay: holding vs no holding</h2>
         <ComparisonLegend series={series} />
       </div>
+      {/* One line then hides the other, which looks like a missing result */}
+      {neverHeld && linesMatch(points) && (
+        <p className="comparison-chart-note">
+          This strategy never held a train, so both lines are the same.
+        </p>
+      )}
       <div className="comparison-chart-canvas">
         <ResponsiveContainer width="100%" height="100%">
           {/* Recharts types `data` as a mutable array, so pass a copy */}

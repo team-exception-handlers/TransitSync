@@ -14,6 +14,7 @@ import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
 import { useViewStore } from "../../src/store/use-view-store";
 import type { RunSettings, StrategyName } from "../../src/types/run-settings";
 import { COMPARISON_PAIR } from "../fixtures/comparison-pair";
+import { MCGILL_SUMMARY, NO_HOLD_SUMMARY } from "../fixtures/simulation-summary";
 import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
 vi.mock("../../src/lib/paired-comparison", async (original) => ({
@@ -107,6 +108,25 @@ describe("holding strategy on Compare", () => {
     expect(card(/^Adaptive/).checked).toBe(true);
     expect(requested()).toEqual(["connection_protection", "adaptive"]);
     expect(resultLabels()).toEqual(labelsFor("Adaptive"));
+  });
+
+  it.each([
+    ["says why the lines match when the strategy never held a train", NO_HOLD_SUMMARY, true],
+    ["gives no reason when trains were held", MCGILL_SUMMARY, false],
+    ["gives no reason when the API sent no summary to tell", undefined, false],
+  ])("%s", async (_case, summary, explained) => {
+    // Lines are only drawn when someone transferred, so both runs need a passenger
+    const run = { ...COMPARISON_PAIR.holding, passenger_outcomes: [{
+      passenger_id: "a", connection_id: "c", alighting_s: 0, platform_arrival_s: null,
+      missed_train_ids: [], boarded_train_id: null, boarding_s: null, departure_s: 60,
+      transfer_time_s: null, delay_s: 0, status: "made" as const,
+    }] };
+    runner.mockImplementationOnce(async (_connectionId, settings) =>
+      ({ ...pairFor(settings), holding: run, noHolding: run, summary }));
+    await pick(/^Adaptive/);
+
+    expect(resultLabels()).toEqual(labelsFor("Adaptive"));
+    expect(screen.queryByText(/^This strategy never held a train/) !== null).toBe(explained);
   });
 
   it("turns Coordinated off and says why", () => {
