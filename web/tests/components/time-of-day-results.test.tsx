@@ -3,10 +3,10 @@
 /** Exercise the Results route with a shared API response and multi-hour data. */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { parseTimeOfDayResults } from "../../src/lib/time-of-day-results";
 import { useConnectionDistributionStore } from "../../src/store/use-connection-distribution-store";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { ResultsView } from "../../src/views/results-view";
 import { timeOfDayPayload } from "../fixtures/time-of-day";
 

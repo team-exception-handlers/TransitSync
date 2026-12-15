@@ -4,7 +4,7 @@
  * The endpoint controls the cutoffs and supplies them in service-day seconds.
  * The frontend supplies readable names for the stable band IDs.
  */
-import type { PassengerMetrics } from "../types/stationView";
+import type { PassengerMetrics } from "../types/station-view";
 import { isPassengerMetrics } from "./passenger-metrics";
 import { formatTime } from "./time";
 

@@ -5,7 +5,7 @@
  * the statistic just changes which values the chart reads.
  */
 import { useState } from "react";
-import { formatDuration } from "../lib/comparisonStats";
+import { formatDuration } from "../lib/comparison-stats";
 import {
   BAND_LABELS, formatServiceClock, type TimeOfDayBand, type TimeOfDayResults,
 } from "../lib/time-of-day-results";
