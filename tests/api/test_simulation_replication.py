@@ -81,6 +81,12 @@ def test_replication_comparison_shares_seed_with_single_comparison(client: TestC
     assert (
         single_body["passenger_split"] == replicated["summaries"][0]["passenger_split"]
     )
+    # One measure on both Compare tabs: this run's means are replication 0's
+    first = replicated["summaries"][0]
+    assert single_body["time_to_depart"] == {
+        "holding_mean_s": first["holding_mean_s"],
+        "no_holding_mean_s": first["no_holding_mean_s"],
+    }
     # The comparison reports the seed it ran at, not the scenario file's own
     assert single_body["master_seed"] == first_seed
 

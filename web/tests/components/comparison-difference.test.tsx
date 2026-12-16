@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AveragedDifference, RunDifference } from "../../src/components/comparison-difference";
 import type { PairedComparison, PairedDifference } from "../../src/lib/paired-comparison";
-import type { PassengerOutcome } from "../../src/types/station-view";
+import type { PassengerSplit } from "../../src/lib/simulation-api";
+import type { TimeToDepartMeans } from "../../src/lib/time-to-depart";
 
 afterEach(cleanup);
 
@@ -16,19 +17,18 @@ const numbers = () => Array.from(panel().querySelectorAll("dl > div"))
   .map((row) => [row.querySelector("dt")?.textContent, row.querySelector("dd")?.textContent]);
 const CONCLUSIONS = /faster|slower|no clear difference|no difference/i;
 
-// One passenger who got off at 0 s; a null departure is still waiting at run end
-const passenger = (passenger_id: string, departure_s: number | null): PassengerOutcome => ({
-  passenger_id, connection_id: "c", alighting_s: 0, platform_arrival_s: null, missed_train_ids: [],
-  boarded_train_id: null, boarding_s: null, departure_s, transfer_time_s: null, delay_s: null, status: "made",
-});
-
 describe("RunDifference", () => {
-  const renderRun = (holding: PassengerOutcome[], noHolding: PassengerOutcome[]) => render(
-    <RunDifference holdingStrategy="headway_regulation" holding={holding} noHolding={noHolding} duration_s={900} />);
+  // Every count differs, so adding up the wrong groups cannot pass: 4 + 2 + 10 = 16
+  const SPLIT: PassengerSplit = {
+    better_off: 4, worse_off: 2, unaffected: 10, not_compared: 3, left_in_one_run: 1,
+    unaffected_threshold_s: 30, total_time_saved_s: 400, total_time_lost_s: 80,
+    average_time_saved_s: 100, average_time_lost_s: 40,
+  };
+  const renderRun = (means: TimeToDepartMeans | null, split = SPLIT) => render(
+    <RunDifference holdingStrategy="headway_regulation" means={means} split={split} />);
 
   it("names each strategy beside its own average and signs the gap", () => {
-    // Holding (160 + 160) / 2 = 160 s, no holding (100 + 340) / 2 = 220 s, so -60 s
-    renderRun([passenger("a", 160), passenger("b", 160)], [passenger("a", 100), passenger("b", 340)]);
+    renderRun({ holding_mean_s: 160, no_holding_mean_s: 220 });
 
     expect(numbers()).toStrictEqual([
       ["No holding", "220.0 s"],
@@ -38,30 +38,20 @@ describe("RunDifference", () => {
   });
 
   it("draws no conclusion from a single run", () => {
-    renderRun([passenger("a", 100)], [passenger("a", 700)]);
+    renderRun({ holding_mean_s: 100, no_holding_mean_s: 700 });
 
     expect(panel().textContent).toContain("One run only, so it may be luck.");
     expect(panel().textContent).not.toMatch(CONCLUSIONS);
   });
 
   it("says how many passengers it covers and how many it leaves out", () => {
-    renderRun(
-      [passenger("a", 100), passenger("b", 100), passenger("waiting", null)],
-      [passenger("a", 100), passenger("b", 100), passenger("waiting", null),
-        passenger("other", 50), passenger("another", 50)]);
+    renderRun({ holding_mean_s: 160, no_holding_mean_s: 220 });
 
-    expect(panel().textContent).toMatch(/Passengers compared: 2\. Left out \(.*\): 3\./);
-  });
-
-  it("uses the run's length for someone still waiting in one run", () => {
-    renderRun([passenger("a", 100)], [passenger("a", null)]);
-
-    expect(numbers()[2]).toStrictEqual(["Holding minus no holding", "−800.0 s"]);
+    expect(panel().textContent).toMatch(/Passengers compared: 16\. Left out \(.*\): 3\./);
   });
 
   it("shows no numbers when nobody can be compared", () => {
-    // One passenger in each run, but not the same one
-    renderRun([passenger("a", 100)], [passenger("b", 100)]);
+    renderRun(null, { ...SPLIT, better_off: 0, worse_off: 0, unaffected: 0 });
 
     expect(numbers()).toStrictEqual([]);
     expect(panel().textContent).toContain("No passengers to compare");

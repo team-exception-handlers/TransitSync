@@ -35,7 +35,7 @@ const AVERAGED_CHART = "Time to depart: holding vs no holding";
 // Like the API, the pair names the strategy it was asked to run
 const pairFor = (settings: RunSettings): SimulationComparison =>
   ({ ...COMPARISON_PAIR, holdingStrategy: settings.strategy });
-// Lines and differences only show when someone transferred
+// Lines only show when someone transferred
 const RUN_WITH_PASSENGER: StationViewData = { ...COMPARISON_PAIR.holding, passenger_outcomes: [{
   passenger_id: "a", connection_id: "c", alighting_s: 0, platform_arrival_s: null,
   missed_train_ids: [], boarded_train_id: null, boarding_s: null, departure_s: 60,
@@ -242,7 +242,7 @@ describe("holding strategy on Compare", () => {
     const differenceLabels = () => Array.from(
       region("Difference in time to depart")?.querySelectorAll("dt") ?? []).map((label) => label.textContent);
     runner.mockImplementation(async (_connectionId, settings) =>
-      ({ ...pairFor(settings), holding: RUN_WITH_PASSENGER, noHolding: RUN_WITH_PASSENGER }));
+      ({ ...pairFor(settings), timeToDepart: { holding_mean_s: 160, no_holding_mean_s: 220 } }));
     await pick(/^Adaptive/);
     expect(differenceLabels()).toContain("Holding (Adaptive)");
 

@@ -202,8 +202,10 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
       {pairIsForSelection && pair && <ComparisonSplitSummary pair={pair} />}
       {pairIsForSelection && holding && noHolding && holdingStrategy && (
         <AveragedComparison>
-          <RunDifference holdingStrategy={holdingStrategy} holding={holding.passenger_outcomes ?? []}
-            noHolding={noHolding.passenger_outcomes ?? []} duration_s={startingConditions?.duration_s ?? 0} />
+          {comparison.passengerSplit && (
+            <RunDifference holdingStrategy={holdingStrategy} means={comparison.timeToDepart}
+              split={comparison.passengerSplit} />
+          )}
           <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy}
             neverHeld={comparison.summary?.holds.count === 0} />
         </AveragedComparison>

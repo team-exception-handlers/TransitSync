@@ -50,6 +50,16 @@ class PassengerSplit(BaseModel):
     average_time_lost_s: float | None
 
 
+class TimeToDepartMeans(BaseModel):
+    """Mean time to depart of one paired run, over the same passengers as D."""
+
+    holding_mean_s: float = Field(
+        description="Mean seconds from alighting in the no-holding run to "
+        "leaving on the connecting train, with the holding strategy"
+    )
+    no_holding_mean_s: float = Field(description="The same mean without holding")
+
+
 def _departure_pair(
     passenger: MatchedPassenger, run_end_s: float
 ) -> tuple[float, float] | None:
@@ -95,6 +105,27 @@ def time_to_depart(
     origin_s = passenger.without_holding.alighting_s
     held_s, baseline_s = departures
     return held_s - origin_s, baseline_s - origin_s
+
+
+def time_to_depart_means(
+    matched: Sequence[MatchedPassenger], run_end_s: float
+) -> TimeToDepartMeans | None:
+    """Average `time_to_depart` per strategy, or None with nobody to compare.
+
+    Both comparison endpoints report these means, so one run and the average
+    of several runs always measure the same thing (#278).
+    """
+    times = [
+        pair
+        for passenger in matched
+        if (pair := time_to_depart(passenger, run_end_s)) is not None
+    ]
+    if not times:
+        return None
+    return TimeToDepartMeans(
+        holding_mean_s=fmean(held for held, _ in times),
+        no_holding_mean_s=fmean(baseline for _, baseline in times),
+    )
 
 
 def classify(difference_s: float) -> Group:

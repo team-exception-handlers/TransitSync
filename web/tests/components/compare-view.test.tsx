@@ -63,6 +63,8 @@ const PAIR: SimulationComparison = {
     total_time_saved_s: 200, total_time_lost_s: 50,
     average_time_saved_s: 200, average_time_lost_s: 50,
   },
+  // Over a, b and c: (100 + 250 + 300) / 3 and (300 + 200 + 310) / 3
+  timeToDepart: { holding_mean_s: 650 / 3, no_holding_mean_s: 270 },
 };
 
 /** Small valid summaries supplied by the paired runner, independent of playback. */
@@ -348,15 +350,11 @@ describe("CompareView", () => {
   });
 
   it("leads the chart with the difference between the two runs (#278)", async () => {
-    // d now leaves at 160 s with holding and is still waiting without it, so the
-    // run end (360 s) stands in. Holding (100 + 250 + 300 + 160) / 4 = 202.5 s, no
-    // holding (300 + 200 + 310 + 360) / 4 = 292.5 s
-    const outcomes = [leaves("a", 100), leaves("b", 250), leaves("c", 300), leaves("d", 160)];
-    await openCompare(vi.fn<ComparisonRunner>(async () =>
-      ({ ...PAIR, holding: { ...HOLDING_RUN, passenger_outcomes: outcomes } })));
+    await openCompare(vi.fn<ComparisonRunner>(async () => PAIR));
 
     const values = Array.from(panel("Difference in time to depart").querySelectorAll("dd"));
-    expect(values.map((value) => value.textContent)).toStrictEqual(["292.5 s", "202.5 s", "−90.0 s"]);
+    expect(values.map((value) => value.textContent)).toStrictEqual(["270.0 s", "216.7 s", "−53.3 s"]);
+    expect(panel("Difference in time to depart").textContent).toContain("Passengers compared: 3.");
   });
 
   it("reports a failed load as an alert", async () => {

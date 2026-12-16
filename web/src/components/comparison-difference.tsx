@@ -9,9 +9,10 @@
  */
 import { useId, type ReactNode } from "react";
 
-import { differenceConclusion, singleRunDifference } from "../lib/difference-summary";
+import { differenceConclusion } from "../lib/difference-summary";
 import type { PairedComparison } from "../lib/paired-comparison";
-import type { PassengerOutcome } from "../types/station-view";
+import type { PassengerSplit } from "../lib/simulation-api";
+import { comparedPassengers, type TimeToDepartMeans } from "../lib/time-to-depart";
 import { comparisonChartSeries } from "./comparison-chart-series";
 import "./comparison-difference.css";
 
@@ -64,26 +65,26 @@ function DifferencePanel({
 
 interface RunDifferenceProps {
   holdingStrategy: string;
-  holding: readonly PassengerOutcome[];
-  noHolding: readonly PassengerOutcome[];
-  // Run length in seconds
-  duration_s: number;
+  // The API's averages for this pair; null when it compared nobody
+  means: TimeToDepartMeans | null;
+  // Gives how many passengers the averages cover
+  split: PassengerSplit;
 }
 
 // "This run": one seed, so the numbers come without a conclusion
-export function RunDifference({ holdingStrategy, holding, noHolding, duration_s }: Readonly<RunDifferenceProps>) {
-  const difference = singleRunDifference(holding, noHolding, duration_s);
-  if (difference === null) {
+export function RunDifference({ holdingStrategy, means, split }: Readonly<RunDifferenceProps>) {
+  if (means === null) {
     return (
       <DifferencePanel holdingStrategy={holdingStrategy} conclusion={differenceConclusion(null)} values={null}>
         Nobody was in both runs and left in at least one of them.
       </DifferencePanel>
     );
   }
+  const values = { ...means, difference_s: means.holding_mean_s - means.no_holding_mean_s };
   return (
-    <DifferencePanel holdingStrategy={holdingStrategy} values={difference}>
-      One run only, so it may be luck. Passengers compared: {difference.passengers}. Left out
-      (missing from a run, or still waiting at the end of both): {difference.left_out}. The chart
+    <DifferencePanel holdingStrategy={holdingStrategy} values={values}>
+      One run only, so it may be luck. Passengers compared: {comparedPassengers(split)}. Left out
+      (missing from a run, or still waiting at the end of both): {split.not_compared}. The chart
       below shows transfer delay, which does not count time on a held train.
     </DifferencePanel>
   );

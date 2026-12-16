@@ -28,6 +28,7 @@ import {
   parseDistributionPair,
   type DistributionPair,
 } from "./connection-distribution";
+import { comparedPassengers, parseTimeToDepart, type TimeToDepartMeans } from "./time-to-depart";
 
 /** Loads one run for a connection ID; the store accepts any function of this shape. */
 export type ConnectionRunLoader = (
@@ -375,6 +376,8 @@ export interface SimulationComparison {
   holdingStrategy: string;
   startingConditions: StartingConditions;
   passengerSplit: PassengerSplit;
+  /** Null when nobody could be compared. */
+  timeToDepart: TimeToDepartMeans | null;
     /** Optional for older API responses and existing offline comparison fixtures. */
   distributions?: DistributionPair;
   /** US-12.1 summary board; optional for the same reason as distributions. */
@@ -451,6 +454,7 @@ export function parseSimulationComparison(
     throw new TypeError("Comparison runs do not share one duration");
   }
   const passengerSplit = checkPassengerSplit(body.passenger_split);
+  const timeToDepart = parseTimeToDepart(body.time_to_depart, comparedPassengers(passengerSplit));
   const distributions = body.distributions === undefined 
   ? undefined
   : parseDistributionPair(body.distributions, holding.run_id, noHolding.run_id);
@@ -461,6 +465,7 @@ export function parseSimulationComparison(
     holdingStrategy: body.holding_strategy,
     startingConditions,
     passengerSplit,
+    timeToDepart,
     ...(distributions === undefined ? {} : { distributions }),
     ...(summary === undefined ? {} : { summary }),
   };

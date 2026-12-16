@@ -34,6 +34,7 @@ from api.passenger_split import (
     outcome_difference,
     split_passengers,
     time_to_depart,
+    time_to_depart_means,
 )
 from api.run_length import FULL_DAY_DURATION_S
 from api.run_limits import check_simulated_hours
@@ -316,13 +317,14 @@ def _replication_run(
         for passenger in matched
         if (passenger_times := time_to_depart(passenger, duration_s)) is not None
     ]
+    means = time_to_depart_means(matched, duration_s)
     summary = ReplicationSummary(
         replication=replication,
         seed=seed,
         matched_passengers=len(differences),
         mean_difference_s=fmean(differences) if differences else None,
-        holding_mean_s=fmean(held for _, held, _ in times) if times else None,
-        no_holding_mean_s=fmean(base for _, _, base in times) if times else None,
+        holding_mean_s=means.holding_mean_s if means else None,
+        no_holding_mean_s=means.no_holding_mean_s if means else None,
         passenger_split=split_passengers(matched, duration_s),
     )
     return ReplicationRun(summary, times, holding.start_clock_s)
