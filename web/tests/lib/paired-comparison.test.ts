@@ -1,5 +1,5 @@
 // AI contribution: 50% or more AI-generated
-// Request, response checks and chart points of the paired comparison (US-6.2, #276)
+// Request, response checks and chart points of the paired comparison (US-6.2, #276, #278)
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -30,9 +30,24 @@ function body(holding: unknown[] = [bucket(0, 200, [190, 210])],
     connection_id: CONNECTION,
     holding_strategy: "connection_protection",
     metric: "time_to_depart_s",
-    statistics: { replications: 4, confidence_level: 0.9 },
-    holding: { buckets: holding },
-    no_holding: { buckets: noHolding },
+    // 200 - 240 = -40 s, in 3 of the 4 runs
+    statistics: {
+      replications: 4, confidence_level: 0.9,
+      replications_used: 3, mean_difference_s: -40, confidence_interval_s: [-55, -25],
+    },
+    holding: { mean_s: 200, buckets: holding },
+    no_holding: { mean_s: 240, buckets: noHolding },
+  };
+}
+
+// The same body with other overall numbers; `means` are holding, then no holding
+function withDifference(statistics: object, means: readonly [unknown, unknown] = [200, 240]) {
+  const base = body();
+  return {
+    ...base,
+    statistics: { ...base.statistics, ...statistics },
+    holding: { ...base.holding, mean_s: means[0] },
+    no_holding: { ...base.no_holding, mean_s: means[1] },
   };
 }
 
@@ -72,6 +87,46 @@ describe("parsePairedComparison", () => {
 
     expect(result.holding[0].range_s).toStrictEqual([0, 0]);
     expect(result.noHolding[0].range_s).toBeNull();
+  });
+
+  it("reads the captured response's difference between the strategies", () => {
+    // Numbers read off the saved file: 227.54 - 232.86 = -5.32 s
+    expect(parsePairedComparison(captured, CONNECTION).difference).toStrictEqual({
+      holding_mean_s: 227.54213979470524, no_holding_mean_s: 232.8629303972892,
+      difference_s: -5.320790602583945, range_s: [-14.657687046495305, 4.016105841327415], runs_used: 3,
+    });
+  });
+
+  it("keeps a difference without a range when only one run had passengers", () => {
+    const payload = withDifference({ replications_used: 1, confidence_interval_s: null });
+
+    expect(parsePairedComparison(payload, CONNECTION).difference)
+      .toMatchObject({ difference_s: -40, range_s: null, runs_used: 1 });
+  });
+
+  it("has no difference when no run had a passenger to compare", () => {
+    const payload = withDifference(
+      { replications_used: 0, mean_difference_s: null, confidence_interval_s: null }, [null, null]);
+
+    expect(parsePairedComparison(payload, CONNECTION).difference).toBeNull();
+  });
+
+  it.each([
+    ["the sign flipped", withDifference({ mean_difference_s: 40, confidence_interval_s: [25, 55] })],
+    // 200 - 240 is -40 s; only rounding may separate them
+    ["a value slightly off its two means", withDifference({ mean_difference_s: -40.01 })],
+    ["a value outside its range", withDifference({ confidence_interval_s: [-35, -25] })],
+    ["no value although runs were used", withDifference({ mean_difference_s: null })],
+    ["every value missing although runs were used",
+      withDifference({ mean_difference_s: null, confidence_interval_s: null }, [null, null])],
+    ["a value although no run was used", withDifference({ replications_used: 0 })],
+    ["a missing run count", withDifference({ replications_used: undefined })],
+    ["a missing range", withDifference({ confidence_interval_s: undefined })],
+    ["no holding mean", withDifference({}, [null, 240])],
+    ["a no-holding mean sent as text", withDifference({}, [200, "240"])],
+  ])("rejects a difference with %s", (_name, payload) => {
+    expect(() => parsePairedComparison(payload, CONNECTION))
+      .toThrow(new TypeError("Invalid paired comparison difference"));
   });
 
   const good = [bucket(0, 200, [190, 210])];
@@ -117,6 +172,7 @@ describe("averagedSeries", () => {
     ({ start_s, runs_used: 3, mean_s, range_s: [mean_s - 10, mean_s + 10] });
   const comparison = (holding: StrategyBucket[], noHolding: StrategyBucket[]): PairedComparison => ({
     holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9, holding, noHolding,
+    difference: null,
   });
 
   it("puts both strategies' mean and range on one point per bucket", () => {

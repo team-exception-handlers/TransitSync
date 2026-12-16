@@ -10,13 +10,15 @@
  * passenger clicked in either panel is followed in both (US-4.2). Under the
  * split summary, one chart plots both runs' transfer delay over time (US-6.2),
  * or, on request, the average over several runs (#276). The selector under the
- * heading chooses the holding strategy for the whole screen (#277).
+ * heading chooses the holding strategy for the whole screen (#277), and the
+ * difference between the two strategies leads each chart (#278).
  * The summary board above the panels leads with the headline (US-12.1).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AveragedComparison } from "../components/averaged-comparison";
 import { ComparisonChart } from "../components/comparison-chart";
+import { RunDifference } from "../components/comparison-difference";
 import { ComparisonPanelStats, ComparisonSplitSummary } from "../components/comparison-panel-stats";
 import { HoldingStrategySelector } from "../components/holding-strategy-selector";
 import { FollowedPassengerBar, PassengerJourney } from "../components/passenger-journey";
@@ -209,6 +211,10 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
       )}
       {pairIsForSelection && holding && noHolding && holdingStrategy && (
         <AveragedComparison>
+          {comparison.passengerSplit && (
+            <RunDifference holdingStrategy={holdingStrategy} means={comparison.timeToDepart}
+              split={comparison.passengerSplit} />
+          )}
           <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy}
             neverHeld={comparison.summary?.holds.count === 0} />
         </AveragedComparison>

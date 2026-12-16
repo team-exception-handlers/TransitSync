@@ -25,7 +25,12 @@ from api.connection_time_distribution import (
     compute_connection_time_distribution,
 )
 from api.passenger_outcomes import match_passengers
-from api.passenger_split import PassengerSplit, split_passengers
+from api.passenger_split import (
+    PassengerSplit,
+    TimeToDepartMeans,
+    split_passengers,
+    time_to_depart_means,
+)
 from api.simulation_run import SimulationRunRequest, SimulationRunService
 from api.simulation_summary import SimulationSummary, summarize_pair
 from api.station_view import SimulationRunResponse
@@ -58,6 +63,8 @@ class SimulationComparisonResponse(BaseModel):
     master_seed: int = Field(ge=0)
     duration_s: float = Field(gt=0, allow_inf_nan=False)
     passenger_split: PassengerSplit
+    # US-6.2: covers the passengers in the split's three groups; null when empty
+    time_to_depart: TimeToDepartMeans | None
     # US-12.1: the headline, time saved against time lost and the holds used
     summary: SimulationSummary
     distributions: ComparisonDistributions
@@ -118,6 +125,7 @@ def run_comparison(
         holding=holding,
         no_holding=no_holding,
         passenger_split=split_passengers(matched, float(scenario.duration_s)),
+        time_to_depart=time_to_depart_means(matched, float(scenario.duration_s)),
         summary=summarize_pair(
             holding, no_holding, matched, float(scenario.duration_s)
         ),

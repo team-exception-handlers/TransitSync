@@ -11,4 +11,5 @@ export const COMPARISON_PAIR: SimulationComparison = {
     unaffected_threshold_s: 30, total_time_saved_s: 0, total_time_lost_s: 0,
     average_time_saved_s: null, average_time_lost_s: null,
   },
+  timeToDepart: null,
 };

@@ -1,0 +1,6 @@
+/* AI contribution: 50% or more AI-generated */
+/* Difference above each Compare chart (#278); its numbers use the panels' stat styles */
+.comparison-difference { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; }
+.comparison-difference h2 { margin: 0; font-size: 18px; }
+.comparison-difference-conclusion { margin: 0; font-size: 16px; font-weight: 600; }
+.comparison-difference .comparison-note { max-width: 80ch; }

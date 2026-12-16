@@ -12,6 +12,7 @@ from api.passenger_split import (
     outcome_difference,
     split_passengers,
     time_to_depart,
+    time_to_depart_means,
 )
 
 RUN_END_S = 1000
@@ -132,6 +133,34 @@ def test_time_to_depart_skips_passengers_without_a_difference(passenger):
     """The same passengers as D are left out: missing from a run or never left."""
     assert time_to_depart(passenger, RUN_END_S) is None
     assert outcome_difference(passenger, RUN_END_S) is None
+
+
+def test_means_average_each_strategy_over_the_passengers_compared():
+    # Everyone alights at 100 s without holding and the run ends at 1000 s.
+    # Holding: 180 - 100 = 80, 180 - 100 = 80, 1000 - 100 = 900, mean 1060 / 3.
+    # No holding: 400 - 100 = 300, 160 - 100 = 60, 400 - 100 = 300, mean 220.
+    # The last two are missing from a run or left in neither, so they are skipped
+    departures_s = [(180, 400), (180, 160), (None, 400), (None, None)]
+    matched = [
+        MatchedPassenger(
+            passenger_id="p",
+            selected_strategy=side(held_s, alighting_s=115),
+            without_holding=side(baseline_s, alighting_s=100),
+        )
+        for held_s, baseline_s in departures_s
+    ]
+    matched.append(pair(400, 500, missing=True))
+
+    means = time_to_depart_means(matched, RUN_END_S)
+
+    # 1060 / 3 does not end in binary, so allow rounding far below 0.1 s shown
+    assert means.holding_mean_s == pytest.approx(1060 / 3, abs=1e-9)
+    assert means.no_holding_mean_s == 220
+
+
+@pytest.mark.parametrize("matched", [[], [pair(None, None)]])
+def test_means_are_none_when_nobody_can_be_compared(matched):
+    assert time_to_depart_means(matched, RUN_END_S) is None
 
 
 departures = st.one_of(st.none(), st.floats(min_value=0, max_value=RUN_END_S))

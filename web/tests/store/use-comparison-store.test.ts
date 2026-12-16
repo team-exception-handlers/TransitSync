@@ -21,6 +21,7 @@ function pairFor(strategy: string, holdingDuration = 360): SimulationComparison 
       total_time_saved_s: 300, total_time_lost_s: 40,
       average_time_saved_s: 100, average_time_lost_s: 40,
     },
+    timeToDepart: { holding_mean_s: 160, no_holding_mean_s: 180 },
   };
 }
 
@@ -53,6 +54,7 @@ describe("useComparisonStore", () => {
     expect(state.holdingStrategy).toBe("connection_protection");
     expect(state.startingConditions?.masterSeed).toBe(42);
     expect(state.passengerSplit?.better_off).toBe(3);
+    expect(state.timeToDepart).toEqual({ holding_mean_s: 160, no_holding_mean_s: 180 });
     expect(state.connectionId).toBe(CONNECTION);
   });
 

@@ -63,6 +63,8 @@ const PAIR: SimulationComparison = {
     total_time_saved_s: 200, total_time_lost_s: 50,
     average_time_saved_s: 200, average_time_lost_s: 50,
   },
+  // Over a, b and c: (100 + 250 + 300) / 3 and (300 + 200 + 310) / 3
+  timeToDepart: { holding_mean_s: 650 / 3, no_holding_mean_s: 270 },
 };
 
 /** Small valid summaries supplied by the paired runner, independent of playback. */
@@ -350,6 +352,14 @@ describe("CompareView", () => {
     const dots = Array.from(chart.querySelectorAll(".recharts-line-dots"))
       .map((group) => group.querySelectorAll(".recharts-line-dot").length);
     expect(dots).toStrictEqual([2, 1]);
+  });
+
+  it("leads the chart with the difference between the two runs (#278)", async () => {
+    await openCompare(vi.fn<ComparisonRunner>(async () => PAIR));
+
+    const values = Array.from(panel("Difference in time to depart").querySelectorAll("dd"));
+    expect(values.map((value) => value.textContent)).toStrictEqual(["270.0 s", "216.7 s", "−53.3 s"]);
+    expect(panel("Difference in time to depart").textContent).toContain("Passengers compared: 3.");
   });
 
   it("reports a failed load as an alert", async () => {

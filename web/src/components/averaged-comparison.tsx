@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { PAIRED_REPLICATIONS } from "../lib/paired-comparison";
 import { useComparisonStore, type ChartView } from "../store/use-comparison-store";
 import { AveragedComparisonChart } from "./averaged-comparison-chart";
+import { AveragedDifference } from "./comparison-difference";
 import "./averaged-comparison.css";
 
 // Switch buttons, in display order
@@ -18,12 +19,17 @@ const VIEWS: readonly { view: ChartView; label: string }[] = [
   { view: "averaged", label: `Average of ${PAIRED_REPLICATIONS} runs` },
 ];
 
-// The averaged chart, or the panel that starts its runs
+// The averaged difference and chart, or the panel that starts its runs
 function AveragedRuns() {
   const { averaged, settings, startingConditions, runAveraged } = useComparisonStore();
   if (averaged.status === "ready") {
-    return <AveragedComparisonChart comparison={averaged.comparison}
-      duration_s={startingConditions?.duration_s ?? 0} />;
+    return (
+      <>
+        <AveragedDifference comparison={averaged.comparison} />
+        <AveragedComparisonChart comparison={averaged.comparison}
+          duration_s={startingConditions?.duration_s ?? 0} />
+      </>
+    );
   }
   const isLoading = averaged.status === "loading";
   // Ten full days go over the API's limit for one request
@@ -49,7 +55,7 @@ function AveragedRuns() {
   );
 }
 
-// `children` is the chart of the pair on screen
+// `children` is the difference and chart of the pair on screen
 export function AveragedComparison({ children }: Readonly<{ children: ReactNode }>) {
   const { chartView, showChart } = useComparisonStore();
   return (

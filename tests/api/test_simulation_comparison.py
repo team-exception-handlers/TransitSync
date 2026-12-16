@@ -186,6 +186,45 @@ def test_split_of_the_fixed_seed_pair_is_pinned(comparison: dict):
     assert 45 + 0 + 1238 + 82 == len(ids)
 
 
+def test_time_to_depart_of_the_fixed_seed_pair_is_pinned(comparison: dict):
+    # Pinned like the split above. A second implementation of the same rules, run
+    # on this response's passenger outcomes, gave the same two means (#278)
+    assert comparison["time_to_depart"] == {
+        "holding_mean_s": pytest.approx(249.8020265, abs=1e-6),
+        "no_holding_mean_s": pytest.approx(254.6188620, abs=1e-6),
+    }
+
+
+def test_time_to_depart_uses_the_run_end_for_someone_still_waiting(client: TestClient):
+    # Two passengers leave in one run only, so the 3600 s run end stands in for
+    # their other departure. The pinned pair above has none, so a wrong run
+    # length would not show there
+    response = client.post(
+        "/simulation/comparison",
+        json={
+            "connection_id": SETTINGS["connection_id"],
+            "strategy": "headway_regulation",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["passenger_split"]["left_in_one_run"] == 2
+    assert body["time_to_depart"] == {
+        "holding_mean_s": pytest.approx(252.1971522, abs=1e-6),
+        "no_holding_mean_s": pytest.approx(254.8587076, abs=1e-6),
+    }
+
+
+def test_time_to_depart_is_null_when_nobody_transfers(client: TestClient):
+    response = client.post(
+        "/simulation/comparison", json={**SETTINGS, "transfer_volume": 0}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["time_to_depart"] is None
+
+
 def test_runs_that_are_not_a_pair_return_a_server_error(monkeypatch):
     # Edge: one ID on two connections must not become a wrong split
     def not_a_pair(*_runs):
