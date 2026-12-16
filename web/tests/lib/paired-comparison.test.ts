@@ -1,5 +1,5 @@
 // AI contribution: 50% or more AI-generated
-// Request, response checks and chart points of the paired comparison (US-6.2, #276, #278)
+// Request, response checks and chart points of the paired comparison (US-6.2, #276, #278, #545)
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -18,10 +18,15 @@ import captured from "../fixtures/paired-comparison-response.json";
 const CONNECTION = "gare_centrale_bonaventure-rem-orange";
 const baseUrl = "http://api.test";
 
-// One strategy's bucket in the API's shape
-const bucket = (start_s: number, mean_s: number, range: unknown) => ({
+// One strategy's bucket in the API's shape, by default with nobody cut short
+const bucket = (start_s: number, mean_s: number | null, range: unknown, changes: object = {}) => ({
   start_s, end_s: start_s + 300, replications_used: 4, mean_s, confidence_interval_s: range,
+  capped_passengers: 0, left_out_passengers: 0, ...changes,
 });
+
+// A bucket where nobody left in any run
+const nobodyLeft = (start_s: number, changes: object = {}) =>
+  bucket(start_s, null, null, { replications_used: 0, left_out_passengers: 5, ...changes });
 
 // 4 runs at 90%, so a hard-coded 10 or 95% cannot pass
 function body(holding: unknown[] = [bucket(0, 200, [190, 210])],
@@ -69,8 +74,20 @@ describe("parsePairedComparison", () => {
     // Numbers read off the saved file
     expect(result.holding[0]).toStrictEqual({
       start_s: 0, runs_used: 3, mean_s: 272.7677039140454, range_s: [262.554643455475, 282.9807643726158],
+      capped: 0, left_out: 0,
     });
     expect(result.noHolding[0].mean_s).toBe(266.03120193364094);
+    // The last bucket: 3 passengers left with holding only, and 173 in neither run
+    expect(result.holding[11]).toMatchObject({ capped: 0, left_out: 173 });
+    expect(result.noHolding[11]).toMatchObject({ capped: 3, left_out: 173 });
+  });
+
+  it("reads a bucket where nobody left as having no average", () => {
+    const result = parsePairedComparison(body([nobodyLeft(3300)], [nobodyLeft(3300)]), CONNECTION);
+
+    const expected = { start_s: 3300, runs_used: 0, mean_s: null, range_s: null, capped: 0, left_out: 5 };
+    expect(result.holding).toStrictEqual([expected]);
+    expect(result.noHolding).toStrictEqual([expected]);
   });
 
   it("takes the run count and confidence level from the response", () => {
@@ -157,6 +174,22 @@ describe("parsePairedComparison", () => {
     ["a bucket with no runs", body([{ ...good[0], replications_used: 0 }]), "Invalid holding bucket"],
     ["a bucket without its run count", body([{ ...good[0], replications_used: undefined }]),
       "Invalid holding bucket"],
+    ["no average although runs were used", body([bucket(0, null, null)]), "Invalid holding bucket"],
+    ["an average although no run was used", body([nobodyLeft(0, { mean_s: 200 })]), "Invalid holding bucket"],
+    ["a range without an average", body([nobodyLeft(0, { confidence_interval_s: [190, 210] })]),
+      "Invalid holding bucket"],
+    ["no average and nobody left out", body([nobodyLeft(0, { left_out_passengers: 0 })]),
+      "Invalid holding bucket"],
+    ["capped passengers without an average", body([nobodyLeft(0, { capped_passengers: 1 })]),
+      "Invalid holding bucket"],
+    ["no capped count", body([bucket(0, 200, null, { capped_passengers: undefined })]), "Invalid holding bucket"],
+    ["a negative left out count", body([bucket(0, 200, null, { left_out_passengers: -1 })]),
+      "Invalid holding bucket"],
+    ["part of a passenger", body([bucket(0, 200, null, { left_out_passengers: 1.5 })]), "Invalid holding bucket"],
+    ["strategies that left out different passengers", body(good, [bucket(0, 240, null, { left_out_passengers: 1 })]),
+      "Paired comparison strategies have different buckets"],
+    ["strategies that used different runs", body(good, [bucket(0, 240, null, { replications_used: 3 })]),
+      "Paired comparison strategies have different buckets"],
     ["the same bucket twice", body([...good, ...good], [...good, ...good]), "Invalid holding bucket order"],
     ["strategies with different buckets", body(good, [bucket(300, 240, null)]),
       "Paired comparison strategies have different buckets"],
@@ -168,19 +201,28 @@ describe("parsePairedComparison", () => {
 });
 
 describe("averagedSeries", () => {
-  const at = (start_s: number, mean_s: number): StrategyBucket =>
-    ({ start_s, runs_used: 3, mean_s, range_s: [mean_s - 10, mean_s + 10] });
+  const at = (start_s: number, mean_s: number, capped = 0, left_out = 0): StrategyBucket =>
+    ({ start_s, runs_used: 3, mean_s, range_s: [mean_s - 10, mean_s + 10], capped, left_out });
   const comparison = (holding: StrategyBucket[], noHolding: StrategyBucket[]): PairedComparison => ({
     holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9, holding, noHolding,
     difference: null,
   });
 
-  it("puts both strategies' mean and range on one point per bucket", () => {
-    expect(averagedSeries(comparison([at(0, 200)], [at(0, 240)]), 300)).toStrictEqual([{
+  it("puts both strategies' mean, range and counts on one point per bucket", () => {
+    expect(averagedSeries(comparison([at(0, 200, 1, 7)], [at(0, 240, 2, 7)]), 300)).toStrictEqual([{
       time_s: 0, end_s: 300, runs_used: 3,
       holding_mean_s: 200, holding_range_s: [190, 210],
       no_holding_mean_s: 240, no_holding_range_s: [230, 250],
+      holding_capped: 1, no_holding_capped: 2, left_out: 7,
     }]);
+  });
+
+  it("keeps the count of a bucket where nobody left, with a gap in the lines", () => {
+    const empty: StrategyBucket = { start_s: 0, runs_used: 0, mean_s: null, range_s: null, capped: 0, left_out: 5 };
+
+    expect(averagedSeries(comparison([empty], [empty]), 300)).toMatchObject([
+      { runs_used: 0, holding_mean_s: null, no_holding_mean_s: null, left_out: 5 },
+    ]);
   });
 
   it("leaves a gap for a bucket the API did not send", () => {
@@ -194,6 +236,7 @@ describe("averagedSeries", () => {
     expect(points[1]).toMatchObject({
       runs_used: 0,
       holding_range_s: null, no_holding_mean_s: null, no_holding_range_s: null,
+      holding_capped: 0, no_holding_capped: 0, left_out: 0,
     });
   });
 
@@ -229,6 +272,8 @@ describe("holdingChangedNothing", () => {
     // The averages can agree while single runs do not
     ["only a range differs", same, [bucket(0, 200, [189, 211]), same[1]], false],
     ["there are no buckets to compare", [], [], false],
+    ["nobody left in any bucket", [nobodyLeft(0)], [nobodyLeft(0)], false],
+    ["nobody left in only one of them", [...same, nobodyLeft(600)], [...same, nobodyLeft(600)], true],
   ])("when %s", (_name, holding, noHolding, expected) => {
     expect(holdingChangedNothing(parsePairedComparison(body(holding, noHolding), CONNECTION))).toBe(expected);
   });

@@ -1,5 +1,6 @@
 # AI contribution: 50% or more AI-generated
-"""Each strategy's time to depart across paired replications (#280)."""
+"""Each strategy's time to depart across paired replications (#280), and the
+passengers the run end cut short in each bucket (#545)."""
 
 from statistics import fmean
 
@@ -162,11 +163,21 @@ def test_bucket_counts_are_totals_over_every_replication():
     assert (held.mean_s, base.mean_s) == (110.0, 220.0)
 
 
-def test_a_bucket_where_nobody_left_is_not_sent():
-    replications = [ReplicationTimes(None, {3300: summary(None, left_out=5)})]
-    holding, no_holding = strategy_results(HOLDING, replications)
-
-    assert holding.buckets == no_holding.buckets == []
+# Getting off at the 3600 s run end itself starts one more bucket
+@pytest.mark.parametrize(("alighting_s", "start_s"), [(3599.0, 3300), (3600.0, 3600)])
+def test_a_bucket_where_nobody_left_has_counts_but_no_mean(alighting_s, start_s):
+    # 5 + 2 = 7 passengers left out over two replications
+    passenger = row(alighting_s, None, held=False, baseline=False)
+    replications = [
+        ReplicationTimes(None, summarize_buckets([passenger] * left_out))
+        for left_out in (5, 2)
+    ]
+    for result in strategy_results(HOLDING, replications):
+        (bucket,) = result.buckets
+        assert (bucket.start_s, bucket.replications_used) == (start_s, 0)
+        assert bucket.mean_s is None
+        assert bucket.confidence_interval_s is None
+        assert (bucket.capped_passengers, bucket.left_out_passengers) == (0, 7)
 
 
 def test_no_compared_passengers_gives_no_mean_and_no_buckets():
@@ -209,16 +220,14 @@ def test_mean_difference_is_the_mean_paired_difference(replications):
     holding, no_holding = strategy_results(HOLDING, replications)
 
     overall = [h - n for h, n in (r.overall for r in replications if r.overall)]
-    starts = sorted(
-        {start for r in replications for start, b in r.buckets.items() if b.means}
-    )
+    starts = sorted({start for r in replications for start in r.buckets})
     assert holding.replications_used == no_holding.replications_used == len(overall)
     # Means of up to 50 times under 7200 s round by about 1e-12 s, far inside 1e-6 s
     if overall:
         assert holding.mean_s - no_holding.mean_s == pytest.approx(
             fmean(overall), abs=1e-6
         )
-    # Every bucket with a mean appears once, in time order, for both strategies
+    # Every bucket with passengers appears once, in time order, for both strategies
     assert [bucket.start_s for bucket in holding.buckets] == starts
     assert [bucket.start_s for bucket in no_holding.buckets] == starts
     for held, base in zip(holding.buckets, no_holding.buckets, strict=True):
@@ -228,27 +237,26 @@ def test_mean_difference_is_the_mean_paired_difference(replications):
             if held.start_s in r.buckets and r.buckets[held.start_s].means
         ]
         assert held.replications_used == base.replications_used == len(pairs_here)
+        if not pairs_here:
+            assert held.mean_s is None
+            assert base.mean_s is None
+            continue
         differences = [h - n for h, n in pairs_here]
         assert held.mean_s - base.mean_s == pytest.approx(fmean(differences), abs=1e-6)
 
 
-passenger_rows = st.builds(
-    row,
-    st.floats(min_value=0, max_value=3599),
-    pairs,
-    held=st.booleans(),
-    baseline=st.just(True),
+alightings = st.floats(min_value=0, max_value=3600)
+# Left in both runs or with holding only, then left without holding only
+left_rows = st.one_of(
+    st.builds(row, alightings, pairs, baseline=st.booleans()),
+    st.builds(row, alightings, pairs, held=st.just(False)),
 )
 never_left = st.builds(
-    row,
-    st.floats(min_value=0, max_value=3599),
-    st.none(),
-    held=st.just(False),
-    baseline=st.just(False),
+    row, alightings, st.none(), held=st.just(False), baseline=st.just(False)
 )
 
 
-@given(st.lists(passenger_rows, max_size=20), st.lists(never_left, max_size=20))
+@given(st.lists(left_rows, max_size=20), st.lists(never_left, max_size=20))
 def test_passengers_who_never_left_change_no_mean(left, stayed):
     """They are all counted, and every mean and capped count stays the same."""
     before = summarize_buckets(left)

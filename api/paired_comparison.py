@@ -76,14 +76,15 @@ class TimeBucket(BaseModel):
     start_s: int = Field(ge=0, description="Seconds from run start")
     end_s: int = Field(gt=0)
     replications_used: int = Field(
-        ge=1,
+        ge=0,
         description="Replications where a passenger in this bucket left in "
         "at least one run",
     )
-    mean_s: float = Field(
+    mean_s: float | None = Field(
         description=(
-            "Over the passengers who left in at least one run. It can read too "
-            "low when capped_passengers or left_out_passengers is above 0"
+            "Over the passengers who left in at least one run, and null when "
+            "nobody here did. It can read too low when capped_passengers or "
+            "left_out_passengers is above 0"
         )
     )
     confidence_interval_s: tuple[float, float] | None = Field(
@@ -170,9 +171,6 @@ def _strategy_result(
         # Counts cover every replication here, including those without a mean
         here = [r.buckets[start] for r in replications if start in r.buckets]
         values = [seen.means[side] for seen in here if seen.means is not None]
-        # The web app rejects a bucket without a mean, so it is not sent
-        if not values:
-            continue
         bucket = interval_statistics(values, confidence_level)
         buckets.append(
             TimeBucket(

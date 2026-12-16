@@ -9,7 +9,7 @@ import type { ConfidenceRange, PairedComparison, StrategyBucket } from "../../sr
 import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
 const bucket = (start_s: number, mean_s: number, range_s: ConfidenceRange | null, runs_used = 4): StrategyBucket =>
-  ({ start_s, runs_used, mean_s, range_s });
+  ({ start_s, runs_used, mean_s, range_s, capped: 0, left_out: 0 });
 
 // 4 runs at 90%, so a hard-coded 10 or 95% cannot pass. Both strategies average
 // 220 s in the second bucket, with different ranges

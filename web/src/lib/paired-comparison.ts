@@ -3,7 +3,8 @@
  * Holding versus no holding averaged over several random seeds (US-6.2, #276).
  *
  * An Adapter from `/simulation/paired-comparison` to chart points: each
- * strategy's mean time to depart per 5-minute bucket, with its confidence range.
+ * strategy's mean time to depart per 5-minute bucket, with its confidence range
+ * and how many passengers the run end cut short (#545).
  * Time to depart runs from leaving the feeder train to leaving on the connecting
  * one, so it is not the delay that `comparison-series.ts` plots.
  * It also reads the paired difference between the strategies (#278).
@@ -25,11 +26,17 @@ export type ConfidenceRange = readonly [number, number];
 export interface StrategyBucket {
   // Seconds from run start
   start_s: number;
-  // Runs that had a passenger here; the others are left out of the mean
+  // Runs where a passenger here left; the others are left out of the mean
   runs_used: number;
-  mean_s: number;
-  // Null when fewer than two replications had a passenger here
+  // Null when nobody here left before the run end
+  mean_s: number | null;
+  // Null when fewer than two runs have a mean here
   range_s: ConfidenceRange | null;
+  // Passengers over all runs who had not left by the run end (#545). Capped ones
+  // left with the other strategy only, so the mean counts them as leaving then
+  capped: number;
+  // Left with neither strategy, so in no mean; the same for both strategies
+  left_out: number;
 }
 
 // Both strategies over the whole run, and D_bar from Mathematical Foundations
@@ -67,6 +74,10 @@ export interface AveragedPoint {
   holding_range_s: ConfidenceRange | null;
   no_holding_mean_s: number | null;
   no_holding_range_s: ConfidenceRange | null;
+  // The counts of `StrategyBucket`, 0 in a gap
+  holding_capped: number;
+  no_holding_capped: number;
+  left_out: number;
 }
 
 type Fields = Record<string, unknown>;
@@ -78,9 +89,12 @@ const fieldsOf = (value: unknown): Fields =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+// A whole number, 0 or more
+const isCount = (value: unknown): value is number =>
+  isFiniteNumber(value) && Number.isInteger(value) && value >= 0;
+
 // A whole number of runs, at least one
-const isRunCount = (value: unknown): value is number =>
-  isFiniteNumber(value) && Number.isInteger(value) && value >= 1;
+const isRunCount = (value: unknown): value is number => isCount(value) && value >= 1;
 
 // Null, or two ends with the mean between them; equal ends are a real range
 function isRangeOrNull(value: unknown, mean_s: number): value is ConfidenceRange | null {
@@ -91,14 +105,27 @@ function isRangeOrNull(value: unknown, mean_s: number): value is ConfidenceRange
 
 // A start off the 5-minute grid would match no chart point and vanish
 function parseBucket(value: unknown, side: string): StrategyBucket {
-  const { start_s, replications_used: runs_used, mean_s, confidence_interval_s: range_s } = fieldsOf(value);
+  const {
+    start_s, replications_used: runs_used, mean_s, confidence_interval_s: range_s,
+    capped_passengers: capped, left_out_passengers: left_out,
+  } = fieldsOf(value);
   const startsOnGrid = isFiniteNumber(start_s) && start_s >= 0 && start_s % COMPARISON_BUCKET_S === 0;
-  if (!startsOnGrid || !isRunCount(runs_used)
-    || !isFiniteNumber(mean_s) || !isRangeOrNull(range_s, mean_s)) {
-    throw new TypeError(`Invalid ${side} bucket`);
+  if (startsOnGrid && isCount(capped) && isCount(left_out)) {
+    // Nobody left in any run: no mean, and everyone here is left out
+    if (runs_used === 0 && mean_s === null && range_s === null && capped === 0 && left_out > 0) {
+      return { start_s, runs_used, mean_s: null, range_s: null, capped, left_out };
+    }
+    if (isRunCount(runs_used) && isFiniteNumber(mean_s) && isRangeOrNull(range_s, mean_s)) {
+      return { start_s, runs_used, mean_s, range_s, capped, left_out };
+    }
   }
-  return { start_s, runs_used, mean_s, range_s };
+  throw new TypeError(`Invalid ${side} bucket`);
 }
+
+// What two strategies' buckets share when they cover the same passengers
+const coversSamePassengers = (bucket: StrategyBucket, other: StrategyBucket) =>
+  bucket.start_s === other.start_s && bucket.runs_used === other.runs_used
+  && bucket.left_out === other.left_out;
 
 // One strategy's buckets, in time order and without repeats
 function parseBuckets(value: unknown, side: string): StrategyBucket[] {
@@ -154,7 +181,7 @@ export function parsePairedComparison(value: unknown, connectionId: string): Pai
   const noHolding = parseBuckets(body.no_holding, "no-holding");
   // Both sides cover the same passengers, so their buckets must match
   if (holding.length !== noHolding.length
-    || holding.some((bucket, index) => bucket.start_s !== noHolding[index].start_s)) {
+    || !holding.every((bucket, index) => coversSamePassengers(bucket, noHolding[index]))) {
     throw new TypeError("Paired comparison strategies have different buckets");
   }
   return {
@@ -163,9 +190,11 @@ export function parsePairedComparison(value: unknown, connectionId: string): Pai
   };
 }
 
-// True when both strategies gave the same average and range in every bucket
+// True when both strategies gave the same result in every bucket. With no average
+// anywhere, nothing was measured, so nothing can be said
 export function holdingChangedNothing({ holding, noHolding }: PairedComparison): boolean {
-  return holding.length > 0 && JSON.stringify(holding) === JSON.stringify(noHolding);
+  const measured = holding.some((bucket) => bucket.mean_s !== null);
+  return measured && JSON.stringify(holding) === JSON.stringify(noHolding);
 }
 
 /**
@@ -191,6 +220,9 @@ export function averagedSeries(
       holding_range_s: held?.range_s ?? null,
       no_holding_mean_s: base?.mean_s ?? null,
       no_holding_range_s: base?.range_s ?? null,
+      holding_capped: held?.capped ?? 0,
+      no_holding_capped: base?.capped ?? 0,
+      left_out: held?.left_out ?? 0,
     };
   });
 }
