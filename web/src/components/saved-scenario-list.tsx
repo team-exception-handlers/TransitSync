@@ -1,15 +1,16 @@
 // AI contribution: 50% or more AI-generated
 /**
  * Saved scenarios in the Run settings panel (#469): listed by name, each with
- * Load (puts its settings into the controls) and Delete (asks first).
+ * Load (puts its settings into the controls and says so) and Delete (asks
+ * first).
  *
  * Loading only changes the draft, like any other control: nothing runs until
  * "Run scenario" is clicked.
  */
-import { useId } from "react";
+import { useId, useState } from "react";
 
-import type { RunSettings } from "../types/runSettings";
-import { sortedScenarios, useSavedScenariosStore } from "../store/useSavedScenariosStore";
+import type { RunSettings } from "../types/run-settings";
+import { sortedScenarios, useSavedScenariosStore } from "../store/use-saved-scenarios-store";
 
 interface SavedScenarioListProps {
   /** Applies a saved scenario's settings to the draft. */
@@ -28,6 +29,7 @@ export function SavedScenarioList({
   const titleId = useId();
   const scenarios = useSavedScenariosStore((state) => state.scenarios);
   const remove = useSavedScenariosStore((state) => state.remove);
+  const [status, setStatus] = useState<string | null>(null);
   const list = sortedScenarios(scenarios);
 
   return (
@@ -42,7 +44,7 @@ export function SavedScenarioList({
               <span className="saved-scenario-name">{scenario.name}</span>
               <button type="button" className="playback-button"
                 aria-label={`Load ${scenario.name}`}
-                onClick={() => onLoad(scenario.settings)}>
+                onClick={() => { onLoad(scenario.settings); setStatus(`Loaded "${scenario.name}".`); }}>
                 Load
               </button>
               <button type="button" className="playback-button"
@@ -54,6 +56,7 @@ export function SavedScenarioList({
           ))}
         </ul>
       )}
+      {status !== null && <p className="run-settings-note" role="status">{status}</p>}
     </section>
   );
 }

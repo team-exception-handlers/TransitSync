@@ -6,17 +6,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import App from "../../src/App";
+import App from "../../src/app";
 import { RunSummary } from "../../src/components/run-summary";
 import { RunSettingsPanel } from "../../src/components/run-settings-panel";
 import { connectionRuns } from "../../src/data/connection-runs";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import { runSimulation, type ScenarioRunner } from "../../src/lib/simulation-api";
-import { parseStationViewData } from "../../src/lib/validateStationView";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useViewStore } from "../../src/store/useViewStore";
+import { parseStationViewData } from "../../src/lib/validate-station-view";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useViewStore } from "../../src/store/use-view-store";
 
 const CONNECTION = "mcgill-rem-green";
 const draft = () => useRunSettingsStore.getState().draft;
@@ -147,6 +147,19 @@ describe("run settings controls", () => {
     expect(draft().disruption_enabled).toBe(true);
     expect(draft().disruption_preset).toBe("platform_delay");
     expect(delay.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("stores the run length, One hour by default, with its help text", () => {
+    render(<RunSettingsPanel runner={null} />);
+    const oneHour = screen.getByRole("button", { name: "One hour" });
+    const fullDay = screen.getByRole("button", { name: "Full day" });
+    expect(oneHour.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/from 05:30 to 02:00/)).toBeDefined();
+
+    fireEvent.click(fullDay);
+
+    expect(draft().run_length).toBe("full_day");
+    expect(fullDay.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("shows CV and start-time controls for uneven headways", () => {
@@ -321,6 +334,20 @@ describe("Run scenario through the API client", () => {
     expect(summary.textContent).toContain("DisruptionPlatform delay");
   });
 
+  it("posts full_day and shows Full day with the run's settings", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, simulatedRun()));
+    render(<App runLoader={null} scenarioRunner={runnerWith(fetchImpl)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Full day" }));
+    fireEvent.click(runButton());
+    await waitFor(() => expect(usePlaybackStore.getState().runStatus).toBe("simulated"));
+
+    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(JSON.parse(init.body as string).run_length).toBe("full_day");
+    openStationView();
+    const summary = screen.getByLabelText("Settings used for this run");
+    expect(summary.textContent).toContain("Run lengthFull day");
+  });
+
   it("posts the configured start and CV for uneven headways", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(200, simulatedRun()));
     render(<App runLoader={null} scenarioRunner={runnerWith(fetchImpl)} />);
@@ -337,6 +364,7 @@ describe("Run scenario through the API client", () => {
     expect(body.disruption_magnitude).toBe(0.55);
     openStationView();
     const summary = screen.getByLabelText("Settings used for this run");
+    expect(summary.textContent).toContain("Run lengthOne hour");
     expect(summary.textContent).toContain("Disruption start300 s");
     expect(summary.textContent).toContain("Headway irregularity0.55 CV");
   });

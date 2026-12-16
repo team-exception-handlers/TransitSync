@@ -53,6 +53,32 @@ jobs:
           page="$(curl --fail --silent --show-error http://localhost:5173)"
           grep -q '<div id="root">' <<< "$page"
 
+      # runs one short simulation and one comparison, then checks the backend
+      # container printed the api's own info line for both. uvicorn's default
+      # logging dropped it, which is why the Dockerfile passes --log-config
+      # config/logging.json. a comparison runs its sides in spawned workers
+      # (#526), which load the same file in api/run_pool.py. the startup
+      # sensitivity runs only use no_control, so a schedule_based line can
+      # only have come from the comparison's worker
+      - name: Check simulation logs reach the container output
+        run: |
+          post() {
+            curl --fail --silent --show-error --output /dev/null \
+              --header "Content-Type: application/json" \
+              --data "{\"connection_id\": \"mcgill-rem-green\", \"strategy\": \"$2\"}" \
+              "http://localhost:8000/simulation/$1"
+          }
+          post run no_control
+          post comparison schedule_based
+          docker compose logs backend > backend.log
+          for strategy in no_control schedule_based; do
+            grep -q "INFO api.simulation_run: starting API simulation: .*strategy=$strategy" backend.log || {
+              cat backend.log
+              echo "::error file=config/logging.json::The backend container did not log 'starting API simulation' for $strategy"
+              exit 1
+            }
+          done
+
       - name: Stop services
         if: always()
         run: docker compose down --volumes

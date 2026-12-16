@@ -6,6 +6,11 @@
 .comparison-heading .station-status { color: #5b6168; font-size: smaller; }
 .comparison-conditions { margin: 0; font-family: "IBM Plex Mono", monospace; font-size: 13px; }
 .comparison-error { margin: 0; color: #a21b1b; font-size: 13px; }
+.comparison-retry { align-self: flex-start; padding: 0 14px; }
+
+/* Strategy choice (#277); the cards are styled in run-settings.css */
+.holding-strategy { padding: 16px; }
+.holding-strategy .comparison-note { margin-top: 10px; }
 
 .comparison-panels {
   display: grid;
@@ -56,4 +61,40 @@
 @media (max-width: 930px) {
   .comparison-panels { grid-template-columns: 1fr; }
   .comparison-panel { min-height: 400px; }
+}
+
+/* Completed results use aligned numeric columns for comparing the groups.
+   Horizontal scrolling preserves readable labels on narrow screens. */
+.passenger-comparison-results {
+  padding: 16px;
+  overflow-x: auto;
+}
+
+.passenger-comparison-results table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.passenger-comparison-results caption {
+  text-align: left;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+/* Row labels stay left-aligned; counts and averages share a right edge. */
+.passenger-comparison-results th,
+.passenger-comparison-results td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #d8dbd5;
+  text-align: left;
+}
+
+.passenger-comparison-results td,
+.passenger-comparison-results thead th:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.passenger-comparison-results .comparison-note {
+  margin-top: 12px;
 }

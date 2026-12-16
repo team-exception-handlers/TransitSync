@@ -2,10 +2,12 @@
 """Passengers helped or harmed by holding, from matched paired outcomes (#284).
 
 For each passenger D = Y_hold - Y_no_hold (Mathematical Foundations section 9),
-where Y is when they left the interchange on their connecting train. Negative
-D means holding got them out sooner. Changes within the threshold are noise.
+where Y is their time to depart: from alighting in the no-holding run to
+leaving on their connecting train (#280). Both sides start from that same
+alighting, so D is simply the gap between their two departures. Negative D
+means holding got them out sooner. Changes within the threshold are noise.
 Someone still waiting when one run ends leaves after it there, so the run end
-stands in for that Y and their D is a lower bound on the real change.
+stands in for that departure and their D is a lower bound on the real change.
 """
 
 import math
@@ -48,8 +50,24 @@ class PassengerSplit(BaseModel):
     average_time_lost_s: float | None
 
 
-def outcome_difference(passenger: MatchedPassenger, run_end_s: float) -> float | None:
-    """D in seconds, or None when they are missing from a run or left in neither."""
+class TimeToDepartMeans(BaseModel):
+    """Mean time to depart of one paired run, over the same passengers as D."""
+
+    holding_mean_s: float = Field(
+        description="Mean seconds from alighting in the no-holding run to "
+        "leaving on the connecting train, with the holding strategy"
+    )
+    no_holding_mean_s: float = Field(description="The same mean without holding")
+
+
+def _departure_pair(
+    passenger: MatchedPassenger, run_end_s: float
+) -> tuple[float, float] | None:
+    """When they left with and without holding, or None when not comparable.
+
+    None when they are missing from a run or left in neither. D and the time
+    to depart both come from here, so they always cover the same passengers.
+    """
     held, baseline = passenger.selected_strategy, passenger.without_holding
     if held is None or baseline is None:
         return None
@@ -59,7 +77,55 @@ def outcome_difference(passenger: MatchedPassenger, run_end_s: float) -> float |
     # so using it understates how much they gained or lost, never overstates
     held_s = run_end_s if held.departure_s is None else held.departure_s
     baseline_s = run_end_s if baseline.departure_s is None else baseline.departure_s
+    return held_s, baseline_s
+
+
+def outcome_difference(passenger: MatchedPassenger, run_end_s: float) -> float | None:
+    """D in seconds, or None when they are missing from a run or left in neither."""
+    departures = _departure_pair(passenger, run_end_s)
+    if departures is None:
+        return None
+    held_s, baseline_s = departures
     return held_s - baseline_s
+
+
+def time_to_depart(
+    passenger: MatchedPassenger, run_end_s: float
+) -> tuple[float, float] | None:
+    """Y with holding and without, in seconds, for the same passengers as D.
+
+    Both are measured from when they alighted in the no-holding run, so a
+    hold that delays their feeder counts against holding, and Y_hold - Y_no_hold
+    is D up to rounding (#280).
+    """
+    departures = _departure_pair(passenger, run_end_s)
+    if departures is None:
+        return None
+    # _departure_pair returned a pair, so the no-holding side exists
+    origin_s = passenger.without_holding.alighting_s
+    held_s, baseline_s = departures
+    return held_s - origin_s, baseline_s - origin_s
+
+
+def time_to_depart_means(
+    matched: Sequence[MatchedPassenger], run_end_s: float
+) -> TimeToDepartMeans | None:
+    """Average `time_to_depart` per strategy, or None with nobody to compare.
+
+    Both comparison endpoints report these means, so one run and the average
+    of several runs always measure the same thing (#278).
+    """
+    times = [
+        pair
+        for passenger in matched
+        if (pair := time_to_depart(passenger, run_end_s)) is not None
+    ]
+    if not times:
+        return None
+    return TimeToDepartMeans(
+        holding_mean_s=fmean(held for held, _ in times),
+        no_holding_mean_s=fmean(baseline for _, baseline in times),
+    )
 
 
 def classify(difference_s: float) -> Group:

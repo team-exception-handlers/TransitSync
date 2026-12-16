@@ -15,8 +15,8 @@
 import { useId } from "react";
 import { formatHeadway, formatPassengers, formatSeconds } from "../lib/run-settings";
 import { presetPatch, presetDurationLabel, presetStartLabel } from "../lib/scenario-presets";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
-import type { RunSettings, ScenarioPreset } from "../types/runSettings";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
+import type { RunSettings, ScenarioPreset } from "../types/run-settings";
 
 interface PresetPickerProps {
   /** Presets from GET /scenario/presets; an empty list hides the picker. */

@@ -52,6 +52,15 @@ updates:
       - "/web"
     schedule:
       interval: weekly
+    # Patch releases only for the Python image. A new minor (3.16) starts as
+    # alphas, and numba/llvmlite publish no wheels for it until months after
+    # the final release, so the wheels-only pip install in the Dockerfile
+    # fails (#516). Move to a new minor by hand once llvmlite has wheels
+    ignore:
+      - dependency-name: "python"
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
     commit-message:
       prefix: chore
 

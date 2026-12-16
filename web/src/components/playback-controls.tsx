@@ -4,7 +4,7 @@
  * The native buttons supply keyboard behavior, while their labels and disabled
  * states reflect loaded data, run boundaries and the current playback intent.
  */
-import { usePlaybackStore } from "../store/usePlaybackStore";
+import { usePlaybackStore } from "../store/use-playback-store";
 
 /** Keep native button behavior and accessible labels for icon-only actions. */
 export function PlaybackControls() {

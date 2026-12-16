@@ -1,9 +1,9 @@
 // AI contribution: 50% or more AI-generated
 /**
  * Run settings panel of the Scenario setup view (#45, #50, #60, #183, #182,
- * #25): choose a strategy, the adaptive irregularity threshold, the
- * prediction-error magnitude and the demo disruption, plus the scenario
- * conditions (#251 to #257), then run the selected connection with those
+ * #25): choose a strategy, the run length (#450), the adaptive irregularity
+ * threshold, the prediction-error magnitude and the demo disruption, plus the
+ * scenario conditions (#251 to #257), then run the selected connection with those
  * values.
  *
  * Typed values are checked before a run (#256): while any entry is invalid,
@@ -23,24 +23,28 @@ import {
   DISRUPTION_PRESETS,
   DISRUPTION_TIME_RANGE,
   HEADWAY_IRREGULARITY_RANGE,
+  RUN_LENGTHS,
   STRATEGY_OPTIONS,
   THRESHOLD_RANGE,
   formatErrorMagnitude,
   formatHeadwayIrregularity,
+  formatRunLength,
+  DEFAULT_RUN_SETTINGS,
   formatSeconds,
   formatThreshold,
 } from "../lib/run-settings";
-import type { DisruptionPreset, RunSettings } from "../types/runSettings";
+import type { DisruptionPreset, RunSettings } from "../types/run-settings";
 import type { ScenarioRunner } from "../lib/simulation-api";
 import type { ParameterProvenanceMap } from "../types/provenance";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
+import { usePlaybackStore } from "../store/use-playback-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
 import { SaveScenario } from "./save-scenario";
 import { SavedScenarioList } from "./saved-scenario-list";
 import { SettingChoice } from "./setting-choice";
 import { SettingSlider } from "./setting-slider";
 import { ParameterControls } from "./parameter-controls";
 import { ProvenanceBadge } from "./provenance-badge";
+import { StrategyPicker } from "./strategy-picker";
 import "./run-settings.css";
 
 const ERROR_MAGNITUDE_HELP =
@@ -49,6 +53,9 @@ const ERROR_MAGNITUDE_HELP =
 const DISRUPTION_HELP =
   "None leaves a baseline run. Platform delay and line suspension use seconds; uneven "
   + "headways uses a coefficient of variation (CV). Its start time begins irregular spacing.";
+const RUN_LENGTH_HELP =
+  "One hour runs the scenario's own hour. Full day runs every train from 05:30 to "
+  + "02:00, so morning, midday and evening demand are all in one run; it takes longer.";
 const DISRUPTION_LABELS: Record<DisruptionPreset, string> = {
   none: "None",
   platform_delay: "Platform delay",
@@ -85,7 +92,6 @@ interface RunSettingsPanelProps {
  */
 export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly<RunSettingsPanelProps>) {
   const titleId = useId();
-  const strategyGroup = useId();
   const draft = useRunSettingsStore((state) => state.draft);
   const update = useRunSettingsStore((state) => state.update);
   const reset = useRunSettingsStore((state) => state.reset);
@@ -116,11 +122,13 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
     setEntryErrors({});
     setResetCount((count) => count + 1);
   }
-  // Loading a saved scenario replaces the draft the same way: the settings go
-  // through the store's normalising update, and the rows remount so a bad
-  // typed entry does not hide the loaded value.
+  // Loading a saved scenario replaces the draft the same way: it starts from
+  // the defaults, so a field missing from older saved data falls back to its
+  // default instead of keeping what is on screen; the settings go through the
+  // store's normalising update, and the rows remount so a bad typed entry does
+  // not hide the loaded value.
   function loadScenario(settings: RunSettings) {
-    update(settings);
+    update({ ...DEFAULT_RUN_SETTINGS, ...settings });
     setEntryErrors({});
     setResetCount((count) => count + 1);
   }
@@ -202,19 +210,8 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
           <legend>Strategy</legend>
           <ProvenanceBadge parameterKey="strategy" label="Strategy"
             provenance={provenance?.strategy} />
-          {STRATEGY_OPTIONS.map((option) => (
-            <label key={option.name} className="strategy-option">
-              <input type="radio" name={strategyGroup} value={option.name}
-                checked={draft.strategy === option.name}
-                onChange={() => update({ strategy: option.name })} />
-              {/* Name text sits directly in the span (no <b>) so the label's
-                  text stays within the depth accessibility checkers read. */}
-              <span className="strategy-text">
-                {option.label}
-                <small>{option.description}</small>
-              </span>
-            </label>
-          ))}
+          <StrategyPicker options={STRATEGY_OPTIONS} selected={draft.strategy}
+            onChange={(strategy) => update({ strategy })} />
           {/* Directly under the list, as in the mockup; only Adaptive reads it. */}
           <SettingSlider label="Irregularity threshold (adaptive only)"
             value={draft.irregularity_threshold} range={THRESHOLD_RANGE}
@@ -226,6 +223,9 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
         </fieldset>
 
         <div className="run-settings-values" key={resetCount}>
+          <SettingChoice label="Run length" options={RUN_LENGTHS} value={draft.run_length}
+            format={formatRunLength} note={RUN_LENGTH_HELP}
+            onChange={(runLength) => update({ run_length: runLength })} />
           <ParameterControls provenance={provenance} onEntryError={reportEntryError} />
           <SettingSlider label="Error magnitude" value={draft.error_magnitude}
             range={ERROR_MAGNITUDE_RANGE} format={formatErrorMagnitude}

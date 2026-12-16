@@ -106,6 +106,8 @@ class IncomingTransfer:
     ``passenger_count`` is how many are still walking; ``group_size`` is the
     whole group released at ``feeder_arrival_s``. The break-even rule (#41)
     needs both the original size M and the time since the feeder arrived.
+    ``feeder_system_delayed`` is whether the feeder was late from a hold when
+    it arrived; the one-hop rule (#53, #399) won't hold another train for it.
     """
 
     group_id: str
@@ -115,6 +117,7 @@ class IncomingTransfer:
     last_arrival_s: float
     feeder_arrival_s: float
     group_size: int
+    feeder_system_delayed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

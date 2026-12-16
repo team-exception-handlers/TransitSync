@@ -16,13 +16,19 @@
  * each checked exactly like a single run, plus the passengers holding
  * helped or harmed (#285).
  */
-import type { LineId, StationViewData } from "../types/stationView";
-import type { RunSettings } from "../types/runSettings";
+import type { LineId, StationViewData } from "../types/station-view";
+import type { RunSettings } from "../types/run-settings";
 import type { ExportMetadata } from "./csv";
 import { buildRunRequest } from "./run-settings";
-import { parseStationViewData } from "./validateStationView";
+import { parseStationViewData } from "./validate-station-view";
+import { parseSimulationSummary, type SimulationSummary } from "./simulation-summary";
 import type { ParameterProvenance, ParameterProvenanceMap } from "../types/provenance";
 import { normalizeClassification } from "../types/provenance";
+import {
+  parseDistributionPair,
+  type DistributionPair,
+} from "./connection-distribution";
+import { comparedPassengers, parseTimeToDepart, type TimeToDepartMeans } from "./time-to-depart";
 
 /** Loads one run for a connection ID; the store accepts any function of this shape. */
 export type ConnectionRunLoader = (
@@ -292,18 +298,20 @@ export function runSimulation(
 /**
  * Send the panel's settings to `path` and parse the reply with `parse`.
  * Shared by single runs and comparisons so both explain failures the same
- * way; see `runSimulation` for the errors it throws.
+ * way; see `runSimulation` for the errors it throws. `extraFields` are sent
+ * beside the settings.
  */
-async function requestRun<T>(
+export async function requestRun<T>(
   path: string,
   connectionId: string,
   settings: RunSettings,
   { baseUrl, signal, fetchImpl = fetch }: RunSimulationOptions,
   parse: (payload: unknown) => T,
+  extraFields: Readonly<Record<string, unknown>> = {},
 ): Promise<T> {
   let response: Response;
   try {
-    const body = buildRunRequest(connectionId, settings);
+    const body = { ...buildRunRequest(connectionId, settings), ...extraFields };
     response = await postRun(baseUrl, body, fetchImpl, signal, path);
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -368,6 +376,12 @@ export interface SimulationComparison {
   holdingStrategy: string;
   startingConditions: StartingConditions;
   passengerSplit: PassengerSplit;
+  /** Null when nobody could be compared. */
+  timeToDepart: TimeToDepartMeans | null;
+    /** Optional for older API responses and existing offline comparison fixtures. */
+  distributions?: DistributionPair;
+  /** US-12.1 summary board; optional for the same reason as distributions. */
+  summary?: SimulationSummary;
 }
 
 /** Runs both sides of a comparison; the Compare screen accepts any function of this shape. */
@@ -440,7 +454,32 @@ export function parseSimulationComparison(
     throw new TypeError("Comparison runs do not share one duration");
   }
   const passengerSplit = checkPassengerSplit(body.passenger_split);
-  return { holding, noHolding, holdingStrategy: body.holding_strategy, startingConditions, passengerSplit };
+  const timeToDepart = parseTimeToDepart(body.time_to_depart, comparedPassengers(passengerSplit));
+  const distributions = body.distributions === undefined 
+  ? undefined
+  : parseDistributionPair(body.distributions, holding.run_id, noHolding.run_id);
+  const summary = optionalSummary(body.summary);
+  return {
+    holding,
+    noHolding,
+    holdingStrategy: body.holding_strategy,
+    startingConditions,
+    passengerSplit,
+    timeToDepart,
+    ...(distributions === undefined ? {} : { distributions }),
+    ...(summary === undefined ? {} : { summary }),
+  };
+}
+
+/** A malformed summary hides only the summary board; both runs still show. */
+function optionalSummary(value: unknown): SimulationSummary | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return parseSimulationSummary(value);
+  } catch {
+    // The board is extra information, so it is dropped instead of failing Compare
+    return undefined;
+  }
 }
 
 /**

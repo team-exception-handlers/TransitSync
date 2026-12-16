@@ -6,8 +6,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { RunSettingsPanel } from "../../src/components/run-settings-panel";
 import { SavedScenarioList } from "../../src/components/saved-scenario-list";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useSavedScenariosStore } from "../../src/store/useSavedScenariosStore";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useSavedScenariosStore } from "../../src/store/use-saved-scenarios-store";
 
 const saved = () => useSavedScenariosStore.getState().scenarios;
 const save = (name: string, patch = {}) =>
@@ -80,6 +80,37 @@ describe("SavedScenarioList", () => {
     expect(draft.strategy).toBe("headway_regulation");
     expect(draft.error_magnitude).toBe(2);
     expect(runner).not.toHaveBeenCalled();
+  });
+
+  it("says which scenario was loaded", () => {
+    save("Peak");
+    render(<SavedScenarioList onLoad={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load Peak" }));
+
+    expect(screen.getByRole("status").textContent).toBe('Loaded "Peak".');
+  });
+
+  it("starts from the defaults when older saved data is missing a field", () => {
+    const missing = new Set(["disruption_preset", "disruption_time_s", "disruption_magnitude"]);
+    const old = Object.fromEntries(
+      Object.entries(DEFAULT_RUN_SETTINGS).filter(([key]) => !missing.has(key)),
+    );
+    useSavedScenariosStore.setState({ scenarios: { Old: {
+      name: "Old", savedAt: "2026-12-01T00:00:00.000Z", settings: old as typeof DEFAULT_RUN_SETTINGS,
+    } } });
+    useRunSettingsStore.setState({ draft: {
+      ...DEFAULT_RUN_SETTINGS, disruption_enabled: true, disruption_preset: "line_suspension",
+      disruption_time_s: 1200, disruption_magnitude: 600,
+    } });
+    render(<RunSettingsPanel runner={null} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load Old" }));
+
+    const draft = useRunSettingsStore.getState().draft;
+    expect(draft.disruption_preset).toBe(DEFAULT_RUN_SETTINGS.disruption_preset);
+    expect(draft.disruption_time_s).toBe(DEFAULT_RUN_SETTINGS.disruption_time_s);
+    expect(draft.disruption_magnitude).toBe(DEFAULT_RUN_SETTINGS.disruption_magnitude);
   });
 
   it("normalises an out-of-range value from older saved data", () => {
