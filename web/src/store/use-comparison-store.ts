@@ -138,7 +138,7 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
         connectionId,
         settingsKey,
         settings,
-        chartView: "single",
+        // The chosen chart stays open, but its average was for the old pair
         averaged: { status: "idle" },
         holding: pair.holding,
         noHolding: pair.noHolding,

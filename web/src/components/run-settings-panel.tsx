@@ -38,6 +38,7 @@ import { SettingChoice } from "./setting-choice";
 import { SettingSlider } from "./setting-slider";
 import { ParameterControls } from "./parameter-controls";
 import { ProvenanceBadge } from "./provenance-badge";
+import { StrategyPicker } from "./strategy-picker";
 import "./run-settings.css";
 
 const ERROR_MAGNITUDE_HELP =
@@ -85,7 +86,6 @@ interface RunSettingsPanelProps {
  */
 export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly<RunSettingsPanelProps>) {
   const titleId = useId();
-  const strategyGroup = useId();
   const draft = useRunSettingsStore((state) => state.draft);
   const update = useRunSettingsStore((state) => state.update);
   const reset = useRunSettingsStore((state) => state.reset);
@@ -191,19 +191,8 @@ export function RunSettingsPanel({ runner, provenance, onShowSources }: Readonly
           <legend>Strategy</legend>
           <ProvenanceBadge parameterKey="strategy" label="Strategy"
             provenance={provenance?.strategy} />
-          {STRATEGY_OPTIONS.map((option) => (
-            <label key={option.name} className="strategy-option">
-              <input type="radio" name={strategyGroup} value={option.name}
-                checked={draft.strategy === option.name}
-                onChange={() => update({ strategy: option.name })} />
-              {/* Name text sits directly in the span (no <b>) so the label's
-                  text stays within the depth accessibility checkers read. */}
-              <span className="strategy-text">
-                {option.label}
-                <small>{option.description}</small>
-              </span>
-            </label>
-          ))}
+          <StrategyPicker options={STRATEGY_OPTIONS} selected={draft.strategy}
+            onChange={(strategy) => update({ strategy })} />
           {/* Directly under the list, as in the mockup; only Adaptive reads it. */}
           <SettingSlider label="Irregularity threshold (adaptive only)"
             value={draft.irregularity_threshold} range={THRESHOLD_RANGE}

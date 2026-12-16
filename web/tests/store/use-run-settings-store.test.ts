@@ -81,4 +81,19 @@ describe("useRunSettingsStore", () => {
     expect(store().applied["mcgill-rem-green"].max_hold_time).toBe(45);
     expect(store().applied["edouard_montpetit-rem-blue"]).toBeUndefined();
   });
+
+  it("keeps Compare's pick when the form changes or is reset (#277)", () => {
+    store().pickStrategy("adaptive");
+    store().update({ strategy: "schedule_based" });
+    store().reset();
+
+    expect(store().pickedStrategy).toBe("adaptive");
+  });
+
+  it("drops Compare's pick once a new run is recorded (#277)", () => {
+    store().pickStrategy("adaptive");
+    store().markApplied("mcgill-rem-green", store().draft);
+
+    expect(store().pickedStrategy).toBeNull();
+  });
 });

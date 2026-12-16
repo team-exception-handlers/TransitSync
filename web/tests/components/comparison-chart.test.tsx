@@ -29,6 +29,9 @@ const POINTS: ComparisonPoint[] = [
   },
 ];
 
+// Both strategies plot the same values, with a gap in the middle bucket
+const SAME_POINTS = POINTS.map((point) => ({ ...point, no_holding_delay_s: point.holding_delay_s }));
+
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", SizedResizeObserver);
 });
@@ -47,11 +50,11 @@ function tickLabels(container: HTMLElement, axis: "xAxis" | "yAxis"): (string | 
 }
 
 // Render the chart inside act() so Recharts' size update lands before the checks
-function renderChart(points: readonly ComparisonPoint[] = POINTS): HTMLElement {
+function renderChart(points: readonly ComparisonPoint[] = POINTS, neverHeld = false): HTMLElement {
   let container!: HTMLElement;
   act(() => {
     ({ container } = render(
-      <ComparisonChart points={points} holdingStrategy="connection_protection" />,
+      <ComparisonChart points={points} holdingStrategy="connection_protection" neverHeld={neverHeld} />,
     ));
   });
   return container;
@@ -132,6 +135,18 @@ describe("ComparisonChart", () => {
 
     expect(screen.getByRole("heading", { name: "Transfer delay: holding vs no holding" })).toBeDefined();
     expect(screen.getByText(/transferring passengers only/i)).toBeDefined();
+  });
+
+  // Both conditions matter: the sentence gives a reason, so it must be the true one
+  it.each([
+    ["the strategy never held and the lines match", true, SAME_POINTS, true],
+    ["the lines match although trains were held", false, SAME_POINTS, false],
+    ["the strategy never held but the lines differ", true, POINTS, false],
+  ])("explains hidden lines only when that is why: %s", (_case, neverHeld, points, explained) => {
+    renderChart(points, neverHeld);
+
+    expect(screen.queryByText("This strategy never held a train, so both lines are the same.") !== null)
+      .toBe(explained);
   });
 
   it("still opens the hover box over a bucket left out on both lines", async () => {
