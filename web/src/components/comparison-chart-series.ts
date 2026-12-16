@@ -13,6 +13,8 @@ interface SeriesStyle {
   // Fields of the averaged chart's points: the average over several runs and its range
   meanKey: "holding_mean_s" | "no_holding_mean_s";
   rangeKey: "holding_range_s" | "no_holding_range_s";
+  // How many the average counts as leaving at the run end
+  cappedKey: "holding_capped" | "no_holding_capped";
   stroke: string;
   // Band colour; holding's is brighter than its line, which turns greyish once see-through
   bandFill: string;
@@ -24,12 +26,12 @@ interface SeriesStyle {
 // blue keeps holding apart from the delay chart's red hold markers (US-6.4)
 const NO_HOLDING: SeriesStyle = {
   delayKey: "no_holding_delay_s", countKey: "no_holding_count", waitingKey: "no_holding_waiting",
-  meanKey: "no_holding_mean_s", rangeKey: "no_holding_range_s",
+  meanKey: "no_holding_mean_s", rangeKey: "no_holding_range_s", cappedKey: "no_holding_capped",
   stroke: "#6b7280", bandFill: "#6b7280", lineStyle: "dashed",
 };
 const HOLDING: SeriesStyle = {
   delayKey: "holding_delay_s", countKey: "holding_count", waitingKey: "holding_waiting",
-  meanKey: "holding_mean_s", rangeKey: "holding_range_s",
+  meanKey: "holding_mean_s", rangeKey: "holding_range_s", cappedKey: "holding_capped",
   stroke: "#1d4ed8", bandFill: "#0066ff", lineStyle: "solid",
 };
 

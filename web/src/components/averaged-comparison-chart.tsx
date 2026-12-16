@@ -1,7 +1,8 @@
 // AI contribution: 50% or more AI-generated
 /**
  * Time to depart with and without holding, averaged over several runs, with
- * each strategy's confidence range shaded behind its line (US-6.2, #276).
+ * each strategy's confidence range shaded behind its line (US-6.2, #276). Buckets
+ * where the run ended before everyone left have a grey background (#545).
  *
  * A separate chart from `ComparisonChart` because it plots another metric. Both
  * share the series colours, legend, axis look and styles.
@@ -11,6 +12,7 @@ import {
   CartesianGrid,
   ComposedChart,
   Line,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -30,6 +32,7 @@ import {
 import {
   averagedSeries,
   holdingChangedNothing,
+  isCutShort,
   type AveragedPoint,
   type PairedComparison,
 } from "../lib/paired-comparison";
@@ -40,14 +43,32 @@ import "./comparison-chart.css";
 // Light enough to read the lines and the other band through
 const BAND_OPACITY = 0.28;
 
+// Grey behind buckets the run end cut short; the legend swatch in the CSS matches it
+const CUT_SHORT_FILL = "#16191d";
+const CUT_SHORT_OPACITY = 0.07;
+
 // One tooltip line: the strategy's average and its range, or why there is none
 function tooltipLine(point: AveragedPoint, series: ChartSeries): string {
   const mean_s = point[series.meanKey];
   const range_s = point[series.rangeKey];
-  if (mean_s === null) return `${series.label}: no passengers`;
+  if (mean_s === null) {
+    return `${series.label}: ${point.left_out > 0 ? "no average" : "no passengers"}`;
+  }
   const average = `${series.label}: ${mean_s.toFixed(1)} s`;
   if (range_s === null) return `${average} · too few runs for a range`;
   return `${average} (${range_s[0].toFixed(1)} to ${range_s[1].toFixed(1)} s)`;
+}
+
+// Tooltip lines counting the passengers cut short, if any. "Had not left" covers
+// walking, on the platform and on a train that has not left yet
+function cutShortLines(point: AveragedPoint, series: readonly ChartSeries[], replications: number): string[] {
+  if (!isCutShort(point)) return [];
+  const lines = [`Had not left by the run end, over ${replications} runs:`];
+  for (const { label, cappedKey } of series) {
+    if (point[cappedKey] > 0) lines.push(`${label}: ${point[cappedKey]} counted as leaving at the run end`);
+  }
+  if (point.left_out > 0) lines.push(`With either strategy: ${point.left_out} not in the averages`);
+  return lines;
 }
 
 // What Recharts hands the hover box, plus the chart's own series list
@@ -74,6 +95,7 @@ function AveragedTooltip({ active, payload, series, replications }: Readonly<Ave
         {partial && ` · ${point.runs_used} of ${replications} runs`}
       </strong>
       {series.map((line) => <span key={line.meanKey}>{tooltipLine(point, line)}</span>)}
+      {cutShortLines(point, series, replications).map((text) => <span key={text}>{text}</span>)}
     </output>
   );
 }
@@ -101,6 +123,7 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
   // One list drives the legend, bands, lines and hover box, so they always agree
   const series = comparisonChartSeries(comparison.holdingStrategy);
   const { replications } = comparison;
+  const cutShort = points.filter(isCutShort);
   // 0.95 reads as 95%
   const level = Math.round(comparison.confidenceLevel * 100);
 
@@ -113,6 +136,12 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
             <span className="comparison-legend-band" aria-hidden="true" />
             Shaded: {level}% confidence range, {replications} runs
           </li>
+          {cutShort.length > 0 && (
+            <li>
+              <span className="comparison-legend-cut-short" aria-hidden="true" />
+              Cut short by the run end
+            </li>
+          )}
         </ComparisonLegend>
       </div>
       {/* The two lines then cover each other, which looks like one is missing */}
@@ -149,6 +178,10 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
               // Keep gaps hoverable, so an empty bucket can say why
               filterNull={false}
             />
+            {/* These share the bands' layer, so they must come before them */}
+            {cutShort.map(({ time_s, end_s }) => (
+              <ReferenceArea key={time_s} x1={time_s} x2={end_s} fill={CUT_SHORT_FILL} fillOpacity={CUT_SHORT_OPACITY} />
+            ))}
             {/* Recharts draws areas under lines. Both use straight segments: smoothing each
                 apart could bend a line out of its own band */}
             {series.map((line) => (
@@ -196,9 +229,14 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
         Average time from getting off the feeder train to leaving on the connecting train,
         over {replications} runs with different random seeds. Transferring passengers only,
         by when they got off. The vertical axis may not start at 0. Overlapping bands do not
-        mean holding made no difference. Near the end of the run, times are cut short and
-        passengers who never left in either run are not counted.
+        mean holding made no difference.
       </p>
+      {cutShort.length > 0 && (
+        <p className="comparison-chart-note">
+          Where the background is grey, the run ended before some passengers left, so a drop
+          there may not be real. Hover to see how many.
+        </p>
+      )}
     </section>
   );
 }

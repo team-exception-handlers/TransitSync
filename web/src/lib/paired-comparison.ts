@@ -197,6 +197,10 @@ export function holdingChangedNothing({ holding, noHolding }: PairedComparison):
   return measured && JSON.stringify(holding) === JSON.stringify(noHolding);
 }
 
+// True when the run ended before some of this bucket's passengers left (#545)
+export const isCutShort = (point: AveragedPoint): boolean =>
+  point.left_out > 0 || point.holding_capped > 0 || point.no_holding_capped > 0;
+
 /**
  * One point per 5-minute bucket over `[0, duration_s]` seconds. Buckets the API
  * leaves out become gaps, and one that starts at the run end is dropped.
