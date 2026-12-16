@@ -5,6 +5,7 @@ import {
   parseConnectionDistribution,
   useConnectionDistributionStore,
 } from "../../src/store/use-connection-distribution-store";
+import { timeOfDayPayload } from "../fixtures/time-of-day";
 
 vi.mock("../../src/lib/simulation-api", () => ({
   configuredApiUrl: () => "https://api.example.test",
@@ -17,6 +18,7 @@ const SECOND = "b".repeat(64);
 function payload(runId = FIRST) {
   return {
     run_id: runId,
+    ...timeOfDayPayload(),
     connection_time_distribution: {
       bins: Array.from({ length: 20 }, (_, index) => ({
         lower_s: index * 30, upper_s: (index + 1) * 30,
@@ -29,11 +31,13 @@ function payload(runId = FIRST) {
 }
 
 beforeEach(() => {
-  useConnectionDistributionStore.setState({ runId: null, data: null, error: null });
+  useConnectionDistributionStore.setState({
+    runId: null, data: null, error: null, timeOfDay: null, timeOfDayError: null,
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("loads and publishes the requested histogram from a histogram-only response", async () => {
+it("loads and publishes the requested histogram and time bands", async () => {
   const fetchMock = vi.fn().mockResolvedValue(Response.json(payload()));
   vi.stubGlobal("fetch", fetchMock);
   const signal = new AbortController().signal;
@@ -43,7 +47,31 @@ it("loads and publishes the requested histogram from a histogram-only response",
   );
   expect(useConnectionDistributionStore.getState().data)
     .toEqual(payload().connection_time_distribution);
+  expect(useConnectionDistributionStore.getState().timeOfDay?.bands)
+    .toEqual(payload().time_of_day_metrics);
   expect(useConnectionDistributionStore.getState().error).toBeNull();
+});
+
+it("keeps the histogram when the backend omits the time bands", async () => {
+  const body = { ...payload(), time_of_day_metrics: undefined };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body)));
+  await useConnectionDistributionStore.getState().load(FIRST, new AbortController().signal);
+
+  const state = useConnectionDistributionStore.getState();
+  expect(state.data).toEqual(body.connection_time_distribution);
+  expect(state.error).toBeNull();
+  expect(state.timeOfDay).toBeNull();
+  expect(state.timeOfDayError).toContain("Could not load time-of-day results");
+});
+
+it("keeps valid time bands when the histogram is malformed", async () => {
+  const body = { ...payload(), connection_time_distribution: null };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body)));
+  await useConnectionDistributionStore.getState().load(FIRST, new AbortController().signal);
+
+  const state = useConnectionDistributionStore.getState();
+  expect(state.data).toBeNull();
+  expect(state.timeOfDay?.bands).toEqual(body.time_of_day_metrics);
 });
 
 it.each(["wrong run", "wrong boundary", "negative count", "bad total", "bad percentile"])(
@@ -78,13 +106,15 @@ it("does not publish an aborted response", async () => {
   await pending;
   expect(useConnectionDistributionStore.getState().data).toBeNull();
   expect(useConnectionDistributionStore.getState().error).toBeNull();
+  expect(useConnectionDistributionStore.getState().timeOfDay).toBeNull();
 });
 
 it("does not let an older run overwrite a newer result", async () => {
   let resolve!: (response: Response) => void;
+  const newer = { ...payload(SECOND), start_clock_s: 28800 };
   const fetchMock = vi.fn()
     .mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }))
-    .mockResolvedValueOnce(Response.json(payload(SECOND)));
+    .mockResolvedValueOnce(Response.json(newer));
   vi.stubGlobal("fetch", fetchMock);
   const old = useConnectionDistributionStore.getState().load(
     FIRST, new AbortController().signal,
@@ -95,6 +125,26 @@ it("does not let an older run overwrite a newer result", async () => {
   expect(useConnectionDistributionStore.getState().runId).toBe(SECOND);
   expect(useConnectionDistributionStore.getState().data)
     .toEqual(payload(SECOND).connection_time_distribution);
+  expect(useConnectionDistributionStore.getState().timeOfDay?.start_clock_s).toBe(28800);
+});
+
+it("keeps the newest histogram and time bands even when both loads use the same run ID", async () => {
+  let resolve!: (response: Response) => void;
+  const older = payload();
+  const newer = { ...payload(), start_clock_s: 28800 };
+  newer.connection_time_distribution.p95_s = 28;
+  vi.stubGlobal("fetch", vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }))
+    .mockResolvedValueOnce(Response.json(newer)));
+
+  const original = useConnectionDistributionStore.getState().load(FIRST, new AbortController().signal);
+  await useConnectionDistributionStore.getState().load(FIRST, new AbortController().signal);
+  resolve(Response.json(older));
+  await original;
+
+  const state = useConnectionDistributionStore.getState();
+  expect(state.data?.p95_s).toBe(28);
+  expect(state.timeOfDay?.start_clock_s).toBe(28800);
 });
 
 it("accepts a longer contiguous API range", () => {

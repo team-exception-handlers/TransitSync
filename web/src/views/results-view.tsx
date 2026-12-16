@@ -2,7 +2,7 @@
 /**
  * Show connection outcomes at the playhead and charts for the completed run.
  * Playback data supplies the passenger totals and the delay series.
- * The histogram loads from the cached results for the selected run.
+ * The histogram and time-band chart share the cached results request.
  * The sensitivity chart follows the run's connection, because its sweep uses
  * that connection's default settings rather than this run's.
  */
@@ -15,6 +15,7 @@ import { PlaybackControls } from "../components/playback-controls";
 import { PlaybackTimeline } from "../components/playback-timeline";
 import { SensitivityChart } from "../components/sensitivity-chart";
 import { SpeedSelector } from "../components/speed-selector";
+import { TimeOfDayChart } from "../components/time-of-day-chart";
 import { useConnectionDistributionStore } from "../store/use-connection-distribution-store";
 import { usePlaybackStore } from "../store/use-playback-store";
 import { useSensitivityStore } from "../store/use-sensitivity-store";
@@ -34,7 +35,7 @@ export function ResultsView() {
   // Bumped by the Retry button so the effect below requests the sweep again.
   const [sensitivityAttempt, setSensitivityAttempt] = useState(0);
 
-  // The histogram is available for runs without per-passenger playback data.
+  // Cached charts also work for runs without per-passenger playback data.
   useEffect(() => {
     if (!runId) return;
     const controller = new AbortController();
@@ -84,6 +85,15 @@ export function ResultsView() {
         <p className="panel view-message">
           {currentResults?.error ?? "Loading connection times…"}
         </p>
+      )}
+      {runId && (
+        currentResults?.timeOfDay ? (
+          <TimeOfDayChart key={runId} data={currentResults.timeOfDay} />
+        ) : (
+          <p className="panel view-message">
+            {currentResults?.timeOfDayError ?? "Loading time-of-day results…"}
+          </p>
+        )
       )}
       {connectionId && currentSensitivity?.data && (
         <SensitivityChart data={currentSensitivity.data} />

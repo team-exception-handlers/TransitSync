@@ -33,3 +33,9 @@ export function comparedSettings(lastRun: RunSettings, picked: StrategyName | nu
   const wanted = picked ?? lastRun.strategy;
   return { ...lastRun, strategy: canCompare(wanted) ? wanted : FALLBACK_STRATEGY };
 }
+
+// The last run's holding strategy when Compare had to replace it, else null. No
+// control is not one: it is always the other side, so nothing was swapped out
+export function replacedStrategy(lastRun: RunSettings, picked: StrategyName | null): StrategyName | null {
+  return picked === null && lastRun.strategy in UNAVAILABLE_STRATEGIES ? lastRun.strategy : null;
+}
