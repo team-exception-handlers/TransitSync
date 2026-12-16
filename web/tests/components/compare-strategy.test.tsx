@@ -13,6 +13,7 @@ import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
 import { useViewStore } from "../../src/store/use-view-store";
 import type { RunSettings, StrategyName } from "../../src/types/run-settings";
+import type { StationViewData } from "../../src/types/station-view";
 import { COMPARISON_PAIR } from "../fixtures/comparison-pair";
 import { MCGILL_SUMMARY, NO_HOLD_SUMMARY } from "../fixtures/simulation-summary";
 import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
@@ -25,13 +26,21 @@ const AVERAGED: PairedComparison = {
   holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9,
   holding: [{ start_s: 0, runs_used: 4, mean_s: 200, range_s: [190, 210] }],
   noHolding: [{ start_s: 0, runs_used: 4, mean_s: 240, range_s: [225, 255] }],
-  difference: null,
+  difference: {
+    holding_mean_s: 200, no_holding_mean_s: 240, difference_s: -40, range_s: [-55, -25], runs_used: 4,
+  },
 };
 const AVERAGED_CHART = "Time to depart: holding vs no holding";
 
 // Like the API, the pair names the strategy it was asked to run
 const pairFor = (settings: RunSettings): SimulationComparison =>
   ({ ...COMPARISON_PAIR, holdingStrategy: settings.strategy });
+// Lines and differences only show when someone transferred
+const RUN_WITH_PASSENGER: StationViewData = { ...COMPARISON_PAIR.holding, passenger_outcomes: [{
+  passenger_id: "a", connection_id: "c", alighting_s: 0, platform_arrival_s: null,
+  missed_train_ids: [], boarded_train_id: null, boarding_s: null, departure_s: 60,
+  transfer_time_s: null, delay_s: 0, status: "made",
+}] };
 const runner = vi.fn<ComparisonRunner>();
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
@@ -116,14 +125,8 @@ describe("holding strategy on Compare", () => {
     ["gives no reason when trains were held", MCGILL_SUMMARY, false],
     ["gives no reason when the API sent no summary to tell", undefined, false],
   ])("%s", async (_case, summary, explained) => {
-    // Lines are only drawn when someone transferred, so both runs need a passenger
-    const run = { ...COMPARISON_PAIR.holding, passenger_outcomes: [{
-      passenger_id: "a", connection_id: "c", alighting_s: 0, platform_arrival_s: null,
-      missed_train_ids: [], boarded_train_id: null, boarding_s: null, departure_s: 60,
-      transfer_time_s: null, delay_s: 0, status: "made" as const,
-    }] };
     runner.mockImplementationOnce(async (_connectionId, settings) =>
-      ({ ...pairFor(settings), holding: run, noHolding: run, summary }));
+      ({ ...pairFor(settings), holding: RUN_WITH_PASSENGER, noHolding: RUN_WITH_PASSENGER, summary }));
     await pick(/^Adaptive/);
 
     expect(resultLabels()).toEqual(labelsFor("Adaptive"));
@@ -224,6 +227,28 @@ describe("holding strategy on Compare", () => {
 
     expect(button("Average of 10 runs").getAttribute("aria-pressed")).toBe("true");
     expect(region(AVERAGED_CHART)).toBeNull();
+  });
+
+  it("shows the averaged difference with its chart, and clears it with the average", async () => {
+    await runAverage();
+    expect(screen.getByText("Faster with holding")).toBeDefined();
+
+    await pick(/^Adaptive/);
+    expect(screen.queryByText("Faster with holding")).toBeNull();
+    expect(region("Difference in time to depart")).toBeNull();
+  });
+
+  it("names the strategy that gave the difference, not the one still loading", async () => {
+    const differenceLabels = () => Array.from(
+      region("Difference in time to depart")?.querySelectorAll("dt") ?? []).map((label) => label.textContent);
+    runner.mockImplementation(async (_connectionId, settings) =>
+      ({ ...pairFor(settings), holding: RUN_WITH_PASSENGER, noHolding: RUN_WITH_PASSENGER }));
+    await pick(/^Adaptive/);
+    expect(differenceLabels()).toContain("Holding (Adaptive)");
+
+    deferRun();
+    await pick(/^Headway regulation/);
+    expect(differenceLabels()).toContain("Holding (Adaptive)");
   });
 
   it("averages the picked strategy", async () => {

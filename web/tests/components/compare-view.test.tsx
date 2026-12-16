@@ -347,6 +347,18 @@ describe("CompareView", () => {
     expect(dots).toStrictEqual([2, 1]);
   });
 
+  it("leads the chart with the difference between the two runs (#278)", async () => {
+    // d now leaves at 160 s with holding and is still waiting without it, so the
+    // run end (360 s) stands in. Holding (100 + 250 + 300 + 160) / 4 = 202.5 s, no
+    // holding (300 + 200 + 310 + 360) / 4 = 292.5 s
+    const outcomes = [leaves("a", 100), leaves("b", 250), leaves("c", 300), leaves("d", 160)];
+    await openCompare(vi.fn<ComparisonRunner>(async () =>
+      ({ ...PAIR, holding: { ...HOLDING_RUN, passenger_outcomes: outcomes } })));
+
+    const values = Array.from(panel("Difference in time to depart").querySelectorAll("dd"));
+    expect(values.map((value) => value.textContent)).toStrictEqual(["292.5 s", "202.5 s", "−90.0 s"]);
+  });
+
   it("reports a failed load as an alert", async () => {
     const failing = vi.fn<ComparisonRunner>(async () => {
       throw new Error("The simulation run failed on the server (HTTP 500).");
