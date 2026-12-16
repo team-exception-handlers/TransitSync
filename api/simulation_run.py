@@ -36,7 +36,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pydantic_core import from_json
 
 from api.connection_data import index_connections
-from api.network_data import DATASET_ID, dataset_metadata, load_reference_network
+from api.network_data import (
+    DATASET_ID,
+    check_transfer_topology,
+    dataset_metadata,
+    load_reference_network,
+)
+from api.run_length import RunLength, apply_run_length
 from api.run_results import RunResultsResponse
 from api.station_layout import Connection, StationLayoutResponse
 from api.station_layout import Platform as LayoutPlatform
@@ -186,6 +192,8 @@ class SimulationRunRequest(BaseModel):
     # scenario while holding and no-holding still share one. None keeps
     # the scenario's own seed, as every other optional field does.
     master_seed: int | None = Field(default=None, ge=0, strict=True)
+    # One hour (the default) or the full service day (US-8.1, #452)
+    run_length: RunLength = "one_hour"
 
     @model_validator(mode="before")
     @classmethod
@@ -209,10 +217,13 @@ class SimulationRunRequest(BaseModel):
     def run_id(self) -> str:
         """Identify this settings combination in the application's run cache.
 
-        An unset master_seed is left out, so a request without one keeps the
-        run ID it had before the field existed (#438, the #412 references).
+        An unset master_seed and the default one-hour run length are left out,
+        so such a request keeps the run ID it had before those fields existed
+        (#438, #452, the #412 references).
         """
-        unset = {"master_seed"} if self.master_seed is None else None
+        unset = {"master_seed"} if self.master_seed is None else set()
+        if self.run_length == "one_hour":
+            unset.add("run_length")
         return sha256(self.model_dump_json(exclude=unset).encode("utf-8")).hexdigest()
 
     @model_validator(mode="after")
@@ -285,6 +296,10 @@ class SimulationRunService:
         self._connections = index_connections(station_layouts)
         self._on_event = on_event
         self._network = load_reference_network()
+        # Fail at startup if a layout connection does not match the topology.
+        check_transfer_topology(
+            self._network, (data.connection for data in self._connections.values())
+        )
         self._dataset = dataset_metadata(self._network)
         # Compile the prediction kernel during application setup, so the first
         # user request does not wait for it. Later planner kernels add their own.
@@ -295,12 +310,18 @@ class SimulationRunService:
         self._in_flight: dict[str, Future[SimulationRunResponse]] = {}
         self._cache_lock = RLock()
 
-    def run(self, request: SimulationRunRequest) -> SimulationRunResponse:
+    def run(
+        self,
+        request: SimulationRunRequest,
+        runner: Callable[[SimulationRunRequest], SimulationRunResponse] | None = None,
+    ) -> SimulationRunResponse:
         """Return a cached station-view response or run the selected scenario.
 
         Identical requests share an in-flight future; distinct settings can run
         concurrently. Cached payloads are reconstructed into typed responses.
         Least-recently-used entries are evicted after the configured cache limit.
+        ``runner`` replaces the in-process run, so a comparison can send it to
+        a worker process (#334) while this cache stays the only one.
         """
         cache_key = request.run_id
         with self._cache_lock:
@@ -319,7 +340,7 @@ class SimulationRunService:
             return deepcopy(future.result())
 
         try:
-            response = self._run_uncached(request)
+            response = (runner or self._run_uncached)(request)
         except BaseException as error:
             with self._cache_lock:
                 self._in_flight.pop(cache_key, None)
@@ -466,6 +487,7 @@ class SimulationRunService:
         The maximum hold is set in both control search and operating safeguards.
         Prediction-error kappa is shared across arrival, transfer, and load inputs.
         Returned scenario state is replaced rather than mutating the committed data.
+        A full-day run length then widens the window before headways are read.
         """
         if request.preset is None:
             scenario = load_scenario_file(
@@ -475,6 +497,7 @@ class SimulationRunService:
             scenario = resolve_preset(
                 request.preset, self._dataset, interchanges=(interchange_id,)
             )
+        scenario = apply_run_length(scenario, request.run_length, self._dataset)
         parameters = _requested_parameters(scenario.parameters, request)
         max_hold_s = (
             scenario.operating_rules.max_hold_time
@@ -587,7 +610,13 @@ def _build_components(
     connecting = platform_by_id[connection.to_platform_id]
     feeder_headway_s = _headway_targets(network, scenario)[feeder.platform_id]
     route = _build_transfer_route(scenario, feeder_headway_s, feeder, connecting)
-    transfers = TransferComponent([route], streams)
+    # The lambda reads ``trains`` only during the run, after it is assigned
+    # below; the two components need each other (#399)
+    transfers = TransferComponent(
+        [route],
+        streams,
+        feeder_delayed=lambda train_id: trains.system_delayed(train_id),
+    )
     trains = _build_train_component(
         scenario, network, connection, request, transfers, route, streams
     )

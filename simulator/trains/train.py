@@ -66,7 +66,8 @@ class Train:
     inherited_delay_s: float = 0.0
     line_id: str = ""
     return_trips: tuple[tuple[ScheduledStop, ...], ...] = ()
-    system_delayed: bool = False  # 2.4.4
+    # One-hop rule (#53, #399): held at its last decision, so still late from it
+    system_delayed: bool = False
     current_trip_index: int = field(default=0, init=False)
     _hold_delay_s: float = field(default=0.0, init=False, repr=False)
 
@@ -235,7 +236,6 @@ class Train:
             return False
 
         self.current_stop_index += 1
-        self.system_delayed = False  # 2.4.4
         return True
 
     def begin_return_trip(self) -> float | None:

@@ -1,13 +1,15 @@
 // AI contribution: 50% or more AI-generated
 /** runComparison posts the panel's settings and checks both runs (US-4.1, #230). */
 import { describe, expect, it, vi } from "vitest";
-import { stationViewData } from "../../src/data/stationViewData";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import {
   SimulationRunError,
   parseSimulationComparison,
   runComparison,
 } from "../../src/lib/simulation-api";
+import type { ConnectionDistribution } from "../../src/lib/connection-distribution";
+import { MCGILL_SUMMARY } from "../fixtures/simulation-summary";
 
 const CONNECTION = "mcgill-rem-green";
 
@@ -18,6 +20,12 @@ const SPLIT = {
   total_time_saved_s: 11490, total_time_lost_s: 100,
   average_time_saved_s: 255.33, average_time_lost_s: 50,
 };
+// Nobody in both runs, as when no one transfers
+const EMPTY_SPLIT = {
+  ...SPLIT, better_off: 0, worse_off: 0, unaffected: 0, total_time_saved_s: 0, total_time_lost_s: 0,
+  average_time_saved_s: null, average_time_lost_s: null,
+};
+const MEANS = { holding_mean_s: 231.5, no_holding_mean_s: 240 };
 const baseUrl = "http://api.test";
 
 // The API's comparison body: both sides plus the shared starting conditions.
@@ -29,6 +37,7 @@ const BODY = {
   master_seed: 42,
   duration_s: stationViewData.duration_s,
   passenger_split: SPLIT,
+  time_to_depart: MEANS,
 };
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -63,6 +72,19 @@ describe("runComparison", () => {
     expect(pair.holding.connections.map((item) => item.id)).toContain(CONNECTION);
     expect(pair.noHolding.duration_s).toBe(360);
     expect(pair.passengerSplit).toEqual(SPLIT);
+    expect(pair.timeToDepart).toEqual(MEANS);
+  });
+
+  it("keeps a valid summary and drops only a broken one (US-12.1)", () => {
+    expect(parseSimulationComparison({ ...BODY, summary: MCGILL_SUMMARY }, CONNECTION).summary)
+      .toEqual(MCGILL_SUMMARY);
+    expect(parseSimulationComparison(BODY, CONNECTION).summary).toBeUndefined();
+    // 803 - 726 is 77, so a gain of 1 is inconsistent; the runs are still returned.
+    const broken = parseSimulationComparison(
+      { ...BODY, summary: { ...MCGILL_SUMMARY, connections_gained: 1 } }, CONNECTION,
+    );
+    expect(broken.summary).toBeUndefined();
+    expect(broken.holdingStrategy).toBe("connection_protection");
   });
 
   it("explains an unknown connection (404)", async () => {
@@ -108,12 +130,65 @@ describe("parseSimulationComparison", () => {
       "Invalid comparison passenger split"],
     [{ ...BODY, passenger_split: { ...SPLIT, average_time_lost_s: null } },
       "Invalid comparison passenger split"],
+    [{ ...BODY, time_to_depart: undefined }, "Invalid comparison time to depart"],
+    [{ ...BODY, time_to_depart: { ...MEANS, holding_mean_s: "231.5" } }, "Invalid comparison time to depart"],
+    [{ ...BODY, time_to_depart: { ...MEANS, no_holding_mean_s: null } }, "Invalid comparison time to depart"],
+    // Edge: no averages although people were compared, or averages of nobody
+    [{ ...BODY, time_to_depart: null }, "Invalid comparison time to depart"],
+    [{ ...BODY, passenger_split: EMPTY_SPLIT }, "Invalid comparison time to depart"],
   ])("rejects %#", (body, message) => {
     expect(() => parseSimulationComparison(body, CONNECTION)).toThrow(message);
+  });
+
+  it("accepts no averages when nobody was compared", () => {
+    const body = { ...BODY, passenger_split: EMPTY_SPLIT, time_to_depart: null };
+
+    expect(parseSimulationComparison(body, CONNECTION).timeToDepart).toBeNull();
   });
 
   it("rejects a side that is missing the requested connection", () => {
     expect(() => parseSimulationComparison(BODY, "edouard_montpetit-rem-blue"))
       .toThrow("Run does not contain connection: edouard_montpetit-rem-blue");
   });
+});
+
+/** A compact valid distribution; algorithm correctness has separate tests. */
+function histogram(): ConnectionDistribution {
+  return {
+    bins: [{ lower_s: 0, upper_s: 600, count: 1 }],
+    observed_count: 1, incomplete_count: 0, overflow_count: 0,
+    median_s: 60, p95_s: 60,
+  };
+}
+
+it("parses distributions from the paired response", () => {
+  const holding = histogram();
+  const noHolding = histogram();
+  const pair = parseSimulationComparison({
+    ...BODY,
+    holding: { ...BODY.holding, run_id: "a".repeat(64) },
+    no_holding: { ...BODY.no_holding, run_id: "b".repeat(64) },
+    distributions: { holding, no_holding: noHolding },
+  }, CONNECTION);
+
+  expect(pair.distributions).toEqual({ holding, noHolding });
+});
+
+it("preserves the comparison when valid distributions have different boundaries", () => {
+  const holding = histogram();
+  const noHolding = histogram();
+  noHolding.bins[0].upper_s = 900;
+  const body = {
+    ...BODY,
+    holding: { ...BODY.holding, run_id: "a".repeat(64) },
+    no_holding: { ...BODY.no_holding, run_id: "b".repeat(64) },
+    distributions: { holding, no_holding: noHolding },
+  };
+
+  const pair = parseSimulationComparison(body, CONNECTION);
+
+  expect(pair.distributions).toEqual({ holding, noHolding });
+  expect(pair.passengerSplit).toEqual(SPLIT);
+  expect(pair.holding.run_id).toBe("a".repeat(64));
+  expect(pair.noHolding.run_id).toBe("b".repeat(64));
 });

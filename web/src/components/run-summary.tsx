@@ -11,13 +11,14 @@ import {
   formatHeadway,
   formatPassengers,
   formatHeadwayIrregularity,
+  formatRunLength,
   formatSeconds,
   formatThreshold,
   strategyLabel,
 } from "../lib/run-settings";
-import { usePlaybackStore } from "../store/usePlaybackStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
-import type { RunSettings } from "../types/runSettings";
+import { usePlaybackStore } from "../store/use-playback-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
+import type { RunSettings } from "../types/run-settings";
 
 const DISRUPTION_LABELS: Record<RunSettings["disruption_preset"], string> = {
   none: "None",
@@ -53,6 +54,8 @@ function summaryRows(settings: RunSettings): [label: string, text: string][] {
   const disruptionPreset = settings.disruption_preset ?? "none";
   const rows: [string, string][] = [
     ["Strategy", strategyLabel(settings.strategy)],
+    // Older applied settings have no run length; the API ran one hour for them
+    ["Run length", formatRunLength(settings.run_length ?? "one_hour")],
     ["Max hold", formatSeconds(settings.max_hold_time)],
   ];
   if (settings.strategy === "adaptive") {

@@ -1,0 +1,28 @@
+/* AI contribution: 50% or more AI-generated */
+/* Match the existing results panels; keep period labels and counts legible. */
+.time-of-day-chart { min-width: 0; padding: 18px 20px; }
+.time-of-day-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 12px; }
+.time-of-day-heading h2 { margin: 0; font-size: 18px; }
+.time-of-day-heading p { margin: 5px 0 0; color: #5b6168; font-size: 13px; }
+.time-of-day-controls { display: flex; flex-wrap: wrap; gap: 10px; }
+.time-of-day-statistic { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
+.time-of-day-statistic select { max-width: 100%; border: 1px solid #d8dbd5; border-radius: 6px; background: #fff; padding: 7px; font: inherit; }
+.time-of-day-bars { list-style: none; padding: 0; margin: 16px 0 0; }
+/* Give every bar the same track width so its length reflects the selected statistic. */
+.time-of-day-bars li { display: grid; grid-template-columns: 11rem minmax(1rem, 1fr) minmax(5rem, auto); align-items: center; gap: 12px; padding: 7px 0; }
+.time-of-day-period { display: grid; gap: 2px; font-size: 14px; }
+.time-of-day-period small { color: #5b6168; }
+.time-of-day-track { height: 14px; overflow: hidden; border-radius: 4px; background-color: #ecede9; }
+.time-of-day-track span { display: block; height: 100%; background-color: #0b6e69; }
+.time-of-day-value { text-align: right; font: 600 13px "IBM Plex Mono", monospace; }
+.time-of-day-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #d8dbd5; }
+.time-of-day-details h3 { margin: 0; font-size: 15px; }
+.time-of-day-details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 12px; margin: 8px 0 0; }
+.time-of-day-details dt { color: #5b6168; font-size: 13px; }
+.time-of-day-details dd { margin: 4px 0 0; font: 600 14px "IBM Plex Mono", monospace; }
+
+/* On narrow screens the interval and value share the row above the bar. */
+@media (max-width: 780px) {
+  .time-of-day-bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  .time-of-day-track { grid-column: 1 / -1; grid-row: 2; }
+}

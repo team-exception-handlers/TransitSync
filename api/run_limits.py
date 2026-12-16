@@ -19,7 +19,12 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from fastapi import Request
+
 WINDOW_S = 60.0
+# The Performance wiki page's cap on simulated time per request, counting both
+# runs of every replication: 50 one-hour replications use all of it
+MAX_SIMULATED_HOURS = 100
 # Once this many clients are tracked, clients with no request in the current
 # window are forgotten, so requests from many addresses cannot grow memory
 # without bound.
@@ -50,6 +55,29 @@ class RunTimeoutError(Exception):
     Not a ``RunError`` or ``ValueError``, so the routes' generic 500 handling
     never catches it and it reaches the 504 handler instead.
     """
+
+
+def client_address(request: Request) -> str:
+    """Identify the caller for the rate limit by the address uvicorn reports."""
+    return request.client.host if request.client is not None else "unknown"
+
+
+class SimulatedHoursError(Exception):
+    """A replication request would simulate more than the hours cap allows.
+
+    Not a ``ValueError``, so the routes' generic 500 handling never catches
+    it; the replication routes answer it with 422.
+    """
+
+
+def check_simulated_hours(replications: int, run_duration_s: float) -> None:
+    """Raise SimulatedHoursError if 2R runs of this length pass the cap."""
+    hours = 2 * replications * run_duration_s / 3600
+    if hours > MAX_SIMULATED_HOURS:
+        raise SimulatedHoursError(
+            f"{replications} replications simulate {hours:g} hours; "
+            f"at most {MAX_SIMULATED_HOURS} are allowed"
+        )
 
 
 class SlidingWindowLimiter:
@@ -134,6 +162,33 @@ class RunLimits:
         finally:
             _deadline.reset(token)
             self._slots.release()
+
+    @contextmanager
+    def background_guard(self) -> Iterator[None]:
+        """Run background work using a shared slot and the normal time limit.
+
+        Background work waits for an available slot and does not consume a
+        client's request quota.
+        """
+        self._slots.acquire()
+        token = _deadline.set(self._clock() + self.timeout_s)
+        try:
+            yield
+        finally:
+            _deadline.reset(token)
+            self._slots.release()
+
+    def remaining_s(self) -> float | None:
+        """Seconds left before the current request's deadline, at least 0.
+
+        None outside ``guard``. Worker processes cannot read the context
+        variable, so the run pool turns this value into a deadline on the
+        system-wide monotonic clock and passes that instead (#334).
+        """
+        deadline = _deadline.get()
+        if deadline is None:
+            return None
+        return max(0.0, deadline - self._clock())
 
     def check_deadline(self) -> None:
         """Raise ``RunTimeoutError`` once the current request is out of time.

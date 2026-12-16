@@ -347,9 +347,17 @@ def _train_draws(
 
     The kernel reads them in that interleaved order. Binding the value kind
     once means the key's shared start is hashed once per kind, not per train.
+    The run's own draws are computed in one compiled call with identical
+    values (#414); other draws and key types keep one call per value.
     """
+    from simulator.engine.compiled_keys import interleaved_normals
+
     load = draw.bind("load")
     arrival = draw.bind("arrival")
+    ids = [train.train_id for train in trains]
+    compiled = interleaved_normals(load, arrival, ids, [row[2] for row in rows])
+    if compiled is not None:
+        return compiled
     draws = []
     for train, row in zip(trains, rows, strict=True):
         draws.append(load(train.train_id))

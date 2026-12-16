@@ -7,16 +7,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import App from "../../src/App";
-import { stationViewData } from "../../src/data/stationViewData";
+import App from "../../src/app";
+import { stationViewData } from "../../src/data/station-view-data";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import type { ComparisonRunner, SimulationComparison } from "../../src/lib/simulation-api";
-import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/useComparisonStore";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useViewStore } from "../../src/store/useViewStore";
-import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/stationView";
-import { SizedResizeObserver } from "../fixtures/sizedResizeObserver";
+import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/use-comparison-store";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useViewStore } from "../../src/store/use-view-store";
+import type { PassengerOutcome, StationViewData, TimeSeriesData } from "../../src/types/station-view";
+import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
+import { MCGILL_SUMMARY } from "../fixtures/simulation-summary";
 
 const HOLDING_TITLE = "With holding · Connection protection";
 const CHART_TITLE = "Transfer delay: holding vs no holding";
@@ -62,7 +63,31 @@ const PAIR: SimulationComparison = {
     total_time_saved_s: 200, total_time_lost_s: 50,
     average_time_saved_s: 200, average_time_lost_s: 50,
   },
+  // Over a, b and c: (100 + 250 + 300) / 3 and (300 + 200 + 310) / 3
+  timeToDepart: { holding_mean_s: 650 / 3, no_holding_mean_s: 270 },
 };
+
+/** Small valid summaries supplied by the paired runner, independent of playback. */
+function comparisonDistributions(): NonNullable<SimulationComparison["distributions"]> {
+  return {
+    holding: {
+      bins: [{ lower_s: 0, upper_s: 600, count: 1 }],
+      observed_count: 1,
+      incomplete_count: 0,
+      overflow_count: 0,
+      median_s: 60,
+      p95_s: 60,
+    },
+    noHolding: {
+      bins: [{ lower_s: 0, upper_s: 600, count: 1 }],
+      observed_count: 1,
+      incomplete_count: 0,
+      overflow_count: 0,
+      median_s: 120,
+      p95_s: 120,
+    },
+  };
+}
 
 const panel = (name: string) => screen.getByRole("region", { name });
 /** The simulation time each panel's canvas announces, e.g. "120.0". */
@@ -93,8 +118,10 @@ beforeEach(() => {
   useViewStore.setState({ activeView: "station" });
   useComparisonStore.setState(EMPTY_COMPARISON);
   useRunSettingsStore.setState({ draft: DEFAULT_RUN_SETTINGS, applied: {} });
-  usePlaybackStore.setState({ data: null, currentTime_s: 0, selectedConnectionId: null,
-    availableRuns: [], availableConnections: null, isPlaying: false, updatedAt_ms: null });
+  usePlaybackStore.setState({
+    data: null, currentTime_s: 0, selectedConnectionId: null,
+    availableRuns: [], availableConnections: null, isPlaying: false, updatedAt_ms: null
+  });
 });
 
 afterEach(() => {
@@ -139,7 +166,9 @@ describe("CompareView", () => {
 
     const runner = await openCompare();
 
-    expect(runner).toHaveBeenCalledWith(expect.any(String), DEFAULT_RUN_SETTINGS, expect.anything());
+    // No control cannot be the holding side, so Connection protection stands in for it
+    expect(runner).toHaveBeenCalledWith(expect.any(String),
+      { ...DEFAULT_RUN_SETTINGS, strategy: "connection_protection" }, expect.anything());
   });
 
   it("keeps both panels on the same time through seek, play and pause", async () => {
@@ -179,6 +208,31 @@ describe("CompareView", () => {
     expect(within(panel(HOLDING_TITLE)).queryByText("Holding")).toBeNull();
   });
 
+  it("updates one outcome panel per scenario at the same playhead", async () => {
+    const finalMetrics = {
+      total_affected_passengers: 4, successful_connections: 3, missed_connections: 0,
+      average_transfer_time_s: 120, average_passenger_delay_s: 0,
+    };
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      holding: { ...HOLDING_RUN, passenger_metrics: finalMetrics },
+      noHolding: { ...NO_HOLDING_RUN, passenger_metrics: { ...finalMetrics, average_transfer_time_s: 182 } },
+    })));
+    const values = (title: string) => {
+      const outcomes = within(panel(title)).getByRole("region", { name: "Connection outcomes" });
+      return within(outcomes).getAllByRole("definition").map((item) => item.textContent);
+    };
+
+    const slider = screen.getByRole("slider", { name: "Seek simulation time" });
+    fireEvent.change(slider, { target: { value: "100" } });
+    expect(values(HOLDING_TITLE)).toEqual(["4", "1", "0", "—", "—"]);
+    expect(values("No holding")).toEqual(["4", "0", "0", "—", "—"]);
+
+    fireEvent.change(slider, { target: { value: "360" } });
+    expect(values(HOLDING_TITLE)).toEqual(["4", "3", "0", "2 min 0 s", "0 s"]);
+    expect(values("No holding")).toEqual(["4", "3", "0", "3 min 2 s", "0 s"]);
+  });
+
   it("starts both runs at time 0 when a new pair loads", async () => {
     render(<App runLoader={null} comparisonRunner={null} />);
     act(() => usePlaybackStore.getState().seek(200));
@@ -215,6 +269,11 @@ describe("CompareView", () => {
     expect(screen.queryByRole("region", { name: HOLDING_TITLE })).toBeNull();
     expect(screen.queryByText(/Same starting conditions/)).toBeNull();
     expect(screen.queryByRole("region", { name: CHART_TITLE })).toBeNull();
+
+    // Hide the previous connection's completed passenger results too.
+    expect(screen.queryByRole("table", {
+      name: "Passenger comparison results",
+    })).toBeNull();
   });
 
   it("follows a passenger clicked in one panel in both panels as playback runs (#238, #239)", async () => {
@@ -295,6 +354,14 @@ describe("CompareView", () => {
     expect(dots).toStrictEqual([2, 1]);
   });
 
+  it("leads the chart with the difference between the two runs (#278)", async () => {
+    await openCompare(vi.fn<ComparisonRunner>(async () => PAIR));
+
+    const values = Array.from(panel("Difference in time to depart").querySelectorAll("dd"));
+    expect(values.map((value) => value.textContent)).toStrictEqual(["270.0 s", "216.7 s", "−53.3 s"]);
+    expect(panel("Difference in time to depart").textContent).toContain("Passengers compared: 3.");
+  });
+
   it("reports a failed load as an alert", async () => {
     const failing = vi.fn<ComparisonRunner>(async () => {
       throw new Error("The simulation run failed on the server (HTTP 500).");
@@ -305,4 +372,132 @@ describe("CompareView", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("HTTP 500");
     expect(screen.getByText("Comparison failed")).toBeDefined();
   });
+
+  it("shows the summary board from the paired runner above the panels (US-12.1)", async () => {
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({ ...PAIR, summary: MCGILL_SUMMARY })));
+    const board = screen.getByRole("region", { name: "Simulation summary" });
+    expect(within(board).getByText("+77 connections")).toBeDefined();
+    // Above the panels in document order, so the headline is read first
+    expect(board.compareDocumentPosition(panel("No holding")) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+  });
+
+  it("shows both strategy distributions supplied by the paired runner", async () => {
+    const distributions = comparisonDistributions();
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      distributions,
+    })));
+
+    const histogram = screen.getByRole("region", {
+      name: "Connection time distribution",
+    });
+    const legend = within(histogram).getByRole("list", {
+      name: "Strategy legend",
+    });
+
+    expect(within(legend).getAllByRole("listitem").map((item) => item.textContent))
+      .toEqual(["Connection protection", "No control"]);
+    expect(histogram.querySelectorAll('[data-series="selected"]')).toHaveLength(1);
+    expect(histogram.querySelectorAll('[data-series="comparison"]')).toHaveLength(1);
+  });
+
+  it("keeps the runs, delay chart, and split when overlay boundaries differ", async () => {
+    const distributions = comparisonDistributions();
+    distributions.noHolding.bins[0].upper_s = 900;
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      distributions,
+    })));
+
+    expect(screen.getByRole("alert").textContent)
+      .toBe("Comparison unavailable: histogram bins differ.");
+    expect(panel("No holding")).toBeDefined();
+    expect(panel(HOLDING_TITLE)).toBeDefined();
+    expect(screen.getByRole("region", { name: CHART_TITLE })).toBeDefined();
+    expect(screen.getByText(/not compared yet/)).toBeDefined();
+    expect(screen.queryByText("Comparison failed")).toBeNull();
+
+    const histogram = screen.getByRole("region", {
+      name: "Connection time distribution",
+    });
+    expect(histogram.querySelectorAll('[data-series="selected"]')).toHaveLength(1);
+    expect(histogram.querySelectorAll('[data-series="comparison"]')).toHaveLength(0);
+  });
+
+  it("shows completed group counts and averages before playback", async () => {
+    await openCompare();
+
+    const table = screen.getByRole("table", {
+      name: "Passenger comparison results",
+    });
+    const cells = (name: string) =>
+      within(within(table).getByRole("row", { name }))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+
+    expect(cells("Better off 1 200.0 s gained"))
+      .toEqual(["1", "200.0 s gained"]);
+    expect(cells("Worse off 1 50.0 s lost"))
+      .toEqual(["1", "50.0 s lost"]);
+    expect(cells("Unaffected 1 -")).toEqual(["1", "-"]);
+
+    // Seeking changes playback statistics, not completed comparison results.
+    act(() => usePlaybackStore.getState().seek(360));
+
+    expect(cells("Better off 1 200.0 s gained"))
+      .toEqual(["1", "200.0 s gained"]);
+  });
+
+  it("updates counts and averages when the paired results change", async () => {
+    await openCompare();
+
+    act(() => useComparisonStore.setState({
+      passengerSplit: {
+        ...PAIR.passengerSplit,
+        better_off: 2,
+        total_time_saved_s: 121,
+        average_time_saved_s: 60.5,
+      },
+    }));
+
+    const table = screen.getByRole("table", {
+      name: "Passenger comparison results",
+    });
+    const row = within(table).getByRole("row", {
+      name: "Better off 2 60.5 s gained",
+    });
+
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent))
+      .toEqual(["2", "60.5 s gained"]);
+  });
+
+  it("shows no average for empty better-off and worse-off groups", async () => {
+    await openCompare(vi.fn<ComparisonRunner>(async () => ({
+      ...PAIR,
+      passengerSplit: {
+        ...PAIR.passengerSplit,
+        better_off: 0,
+        worse_off: 0,
+        unaffected: 3,
+        total_time_saved_s: 0,
+        total_time_lost_s: 0,
+        average_time_saved_s: null,
+        average_time_lost_s: null,
+      },
+    })));
+
+    const table = screen.getByRole("table", {
+      name: "Passenger comparison results",
+    });
+
+    expect(within(table).getByRole("row", {
+      name: "Better off 0 - gained",
+    })).toBeDefined();
+    expect(within(table).getByRole("row", {
+      name: "Worse off 0 - lost",
+    })).toBeDefined();
+    expect(within(table).queryByText(/NaN|Infinity/)).toBeNull();
+  });
+
 });

@@ -20,6 +20,8 @@
 .strategy-option { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid #e4e6e1; border-radius: 10px; font-size: 14px; cursor: pointer; }
 /* Selection is shown by the native radio dot and a darker border, not colour alone. */
 .strategy-option:has(input:checked) { border-color: #16191d; }
+/* Greyed, not faded, so the reason on the card stays readable. */
+.strategy-option:has(input:disabled) { background: #f3f4f1; cursor: default; }
 .strategy-option:focus-within { outline: 3px solid #4b96dd; outline-offset: 2px; }
 .strategy-option input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: #16191d; flex-shrink: 0; }
 .strategy-text { font-weight: 700; }

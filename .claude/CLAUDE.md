@@ -41,6 +41,7 @@ py -3.12 -m venv .venv                   # once; project targets Python 3.12+
 .\.venv\Scripts\python.exe -m ruff check .            # lint
 .\.venv\Scripts\python.exe -m ruff format --check .   # format check
 .\.venv\Scripts\pip-audit.exe -r requirements.txt --require-hashes --disable-pip   # known vulnerabilities (CI: security.yml)
+.\.venv\Scripts\python.exe scripts/check_wiki.py ../TransitSync.wiki   # wiki: template text, placeholders, old or broken links
 python scripts/load_gtfs.py data/rem --agency REM --dry-run
 # after changing requirements.in, regenerate the hashed requirements.txt the Docker image uses
 .\.venv\Scripts\pip-compile.exe --allow-unsafe --generate-hashes --no-emit-index-url --output-file=requirements.txt --strip-extras requirements.in
@@ -88,7 +89,8 @@ These come from the Mathematical Foundations wiki page. Do not break them.
 
 ## Skills
 
-- Project skills: `code-workflow`, `sim-logic`, `gtfs-data`, `python-tests`, `sonar-clean-code`, `grilling`
+- Project skills: `code-workflow`, `docs-and-releases`, `sim-logic`, `gtfs-data`, `python-tests`, `sonar-clean-code`, `grilling`
+- Use `docs-and-releases` for wiki pages, the README, release notes, presentations and LLL evidence
 - Use `grilling` when someone asks to be grilled or to stress-test a plan, design or decision (for example a strategy, a scenario config or a task breakdown) before any code is written
 - `grilling` is also in `.agents/skills/grilling/` so Codex picks it up. Keep both copies identical
 - Codex reads `AGENTS.md` at the repo root, which sends it to this file. Keep project rules here, not in `AGENTS.md`
@@ -120,6 +122,20 @@ These apply to code written or changed from Iteration 3 on. Do not edit existing
 | 1 to 250 | 1 (2 if possible) |
 | 251 to 400 | 2 |
 | Over 400 | Split into smaller PRs, unless the extra lines are static files |
+
+## Release 1 feedback rules
+
+The Release 1 grading took marks for each of these, so they apply to every story, PR and wiki page from Release 2 on.
+
+- **Stories:** close a story only when its demo steps pass, and record the stakeholder's sign-off on it (date and how it was given). Its description has an `**Iteration:**` line and a `**Tests:**` line naming its test files
+- **PRs:** every PR links its task with a closing keyword (for example `Closes #523`). An approval says what the reviewer checked or ran; "No issue found" or "LGTM" alone does not count. A review point left for later becomes its own issue, linked from the PR before it merges
+- **No placeholders:** never commit `PR_N`, `FOLLOW_UP_ISSUE` or any other stand-in for a number. Open the issue or PR first, then write its real number
+- **Unused code:** no module that only tests import, and no file kept for later. `tests/repo/test_unused_modules.py` checks `simulator/` and `api/`
+- **Front-end file names:** new files in `web/src` and `web/tests` use kebab-case (`use-playback-store.ts`). The older files are renamed in #503
+- **Dependencies and run limits:** a new package must pass `security.yml` (pip-audit and npm audit). A new simulation route goes through `RunLimits.guard` in `api/run_limits.py` (rate limit, run slots, time limit)
+- **Wiki:** no course template text on any page. Run `scripts/check_wiki.py` before pushing wiki changes
+- **LLL spikes:** before an `[LLL]` issue is closed, its owner posts an evidence comment with the PR, the tests, each Definition of Done item with its measured result, and how to reproduce it. The PR has a milestone and its learning log
+- **Presentations:** numbered slides, a demo that is readable at full screen, and the coverage numbers with the metric each tool measures. Details are in the `docs-and-releases` skill
 
 ## Tests
 

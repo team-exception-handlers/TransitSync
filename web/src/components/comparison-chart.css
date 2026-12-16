@@ -9,10 +9,13 @@
 /* A short horizontal stroke in the line's colour; dashed or solid like the line */
 .comparison-legend-swatch { display: inline-block; width: 22px; border-top: 3px solid; }
 .comparison-legend-swatch[data-line-style="dashed"] { border-top-style: dashed; }
+/* A shaded block, like the confidence bands of the averaged chart (#276) */
+.comparison-legend-band { display: inline-block; width: 22px; height: 12px; border-radius: 2px; background: rgb(22 25 29 / 28%); }
 /* Fixed height: ResponsiveContainer fills its parent, so the parent needs one */
 .comparison-chart-canvas { height: 280px; margin-top: 8px; }
 .comparison-chart-note { margin: 6px 0 0; color: #5b6168; font-size: 12px; }
-.comparison-tooltip { display: flex; flex-direction: column; gap: 3px; min-width: 220px; padding: 10px 12px; border: 1px solid #d8dbd5; border-radius: 8px; background: #fff; box-shadow: 0 5px 18px rgb(22 25 29 / 12%); font-size: 12px; }
+/* Capped so its long lines wrap on a phone instead of running off the screen */
+.comparison-tooltip { display: flex; flex-direction: column; gap: 3px; min-width: 220px; max-width: 65vw; padding: 10px 12px; border: 1px solid #d8dbd5; border-radius: 8px; background: #fff; box-shadow: 0 5px 18px rgb(22 25 29 / 12%); font-size: 12px; }
 .comparison-tooltip strong { font-family: "IBM Plex Mono", monospace; }
 @media (max-width: 930px) {
   .comparison-chart-heading { align-items: flex-start; flex-direction: column; }

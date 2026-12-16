@@ -6,8 +6,8 @@
  */
 import { useId, useState, type FormEvent } from "react";
 
-import { scenarioName, useSavedScenariosStore } from "../store/useSavedScenariosStore";
-import { useRunSettingsStore } from "../store/useRunSettingsStore";
+import { scenarioName, useSavedScenariosStore } from "../store/use-saved-scenarios-store";
+import { useRunSettingsStore } from "../store/use-run-settings-store";
 
 interface SaveScenarioProps {
   /** Asks the user to confirm a replacement; window.confirm by default. */
@@ -28,7 +28,7 @@ export function SaveScenario({ confirmReplace = defaultConfirm }: Readonly<SaveS
     event.preventDefault();
     if (key === "") return;
     const { scenarios, save } = useSavedScenariosStore.getState();
-    if (key in scenarios && !confirmReplace(key)) {
+    if (Object.hasOwn(scenarios, key) && !confirmReplace(key)) {
       setStatus(`"${key}" was not replaced.`);
       return;
     }

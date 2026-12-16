@@ -16,7 +16,7 @@ import {
   formatThreshold,
   strategyLabel,
 } from "./run-settings";
-import type { RunSettings } from "../types/runSettings";
+import type { RunSettings } from "../types/run-settings";
 import {
   normalizeClassification,
   type ConfidenceClassification,

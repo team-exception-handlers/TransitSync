@@ -1,33 +1,46 @@
 # AI contribution: 50% or more AI-generated
 """Run R paired replications of a scenario's holding vs. no-holding strategies.
 
-Implements US-6.2 (#438) from Mathematical Foundations sections 9 and 10.
+Implements US-6.2 (#438) from the Mathematical Foundations wiki page:
+section 9 ("Common random numbers") and section 10 ("Confidence intervals
+and replication count"). Later mentions of a section refer to that page.
 Replication r of both runs shares its random scenario: one
 `numpy.random.SeedSequence` is spawned into R child sequences and child r's
 seed becomes `master_seed` for both the holding and no-holding run of
 replication r (common random numbers, section 9).
 
 Only a per-replication summary is kept: the paired difference `D_r`
-(section 9) over matched passengers, and the passenger split used to compute
-it. Replication runs skip the shared run cache, so a replication request
-never evicts a run someone has open, and no event log is kept past each
-run's own temporary directory.
+(section 9) over matched passengers, the passenger split used to compute it,
+and each strategy's mean time to depart over the same passengers. Replication
+runs skip the shared run cache, so a replication request never evicts a run
+someone has open, and no event log is kept past each run's own temporary
+directory.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 from statistics import NormalDist, fmean, stdev
-from typing import Final
+from typing import Final, NamedTuple
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.passenger_outcomes import match_passengers
-from api.passenger_split import PassengerSplit, outcome_difference, split_passengers
+from api.passenger_split import (
+    PassengerSplit,
+    outcome_difference,
+    split_passengers,
+    time_to_depart,
+    time_to_depart_means,
+)
+from api.run_length import FULL_DAY_DURATION_S
+from api.run_limits import check_simulated_hours
 from api.simulation_comparison import paired_requests
 from api.simulation_run import SimulationRunRequest, SimulationRunService
+from api.station_view import SimulationRunResponse
 
 # SeedSequence.generate_state draws unsigned 32-bit words; one word is plenty
 # of entropy for a run seed and keeps master_seed within a normal int range.
@@ -82,7 +95,8 @@ PLANNING_POWER: Final = 0.8
 
 
 class ReplicationSummary(BaseModel):
-    """What one replication keeps: its seed, D_r, and the split it came from.
+    """What one replication keeps: its seed, D_r, the split it came from, and
+    each strategy's mean time to depart over the same passengers.
 
     `mean_difference_s` is the mean of every matched passenger's
     `Y_hold - Y_no_hold` (section 9); it is `None` when no passenger could be
@@ -95,6 +109,17 @@ class ReplicationSummary(BaseModel):
     seed: int = Field(ge=0)
     matched_passengers: int = Field(ge=0)
     mean_difference_s: float | None
+    # Mean time to depart over the same passengers as D_r, so the two differ
+    # by D_r (#280); None whenever mean_difference_s is
+    holding_mean_s: float | None = Field(
+        description="Mean seconds from alighting in the no-holding run to "
+        "leaving on the connecting train, with the selected strategy. Null "
+        "when no passenger could be compared"
+    )
+    no_holding_mean_s: float | None = Field(
+        description="The same mean without holding. Only transferring "
+        "passengers count; the cost to riders already on board is US-12.1"
+    )
     passenger_split: PassengerSplit
 
 
@@ -221,37 +246,129 @@ def _base_request(
     return SimulationRunRequest.model_validate(base_fields)
 
 
-def _replication_summary(
+def check_pair(
+    holding: SimulationRunResponse,
+    no_holding: SimulationRunResponse,
+    seed: int,
+    connection_id: str,
+) -> None:
+    """Raise ValueError unless the two runs are one replication's pair.
+
+    Section 9 compares runs that share a seed, a connection and a length;
+    anything else means the runs were mixed up, and the route reports a 500.
+    Their passengers may differ (a hold can push a feeder past the run end),
+    so those are counted in `PassengerSplit.not_compared`, not rejected.
+    """
+    if holding.seed != seed or no_holding.seed != seed:
+        raise ValueError(
+            f"replication runs used seeds {holding.seed} and {no_holding.seed}, "
+            f"not {seed}"
+        )
+    if holding.duration_s != no_holding.duration_s:
+        raise ValueError(
+            f"replication runs last {holding.duration_s} s and "
+            f"{no_holding.duration_s} s"
+        )
+    outcomes = [*holding.passenger_outcomes, *no_holding.passenger_outcomes]
+    others = {outcome.connection_id for outcome in outcomes} - {connection_id}
+    if others:
+        raise ValueError(f"replication runs include connections {sorted(others)}")
+
+
+class ReplicationRun(NamedTuple):
+    """One replication's summary and what the paired comparison also needs."""
+
+    summary: ReplicationSummary
+    # (no-holding alighting, Y_hold, Y_no_hold) for each passenger in D_r
+    times: list[tuple[float, float, float]]
+    # Local clock time the runs start at, so times can be shown as clock times
+    start_clock_s: float
+
+
+def _replication_run(
     service: SimulationRunService,
     request: SimulationRunRequest,
     replication: int,
     seed: int,
-) -> ReplicationSummary:
+) -> ReplicationRun:
     """Run the holding and no-holding pair for one replication and summarize it.
 
     Both runs skip the shared cache: it holds only `MAX_CACHED_RUNS` full
     responses, so caching 2R replication runs would evict the runs users
-    have open. Only the returned summary outlives this call.
+    have open. Only the returned values outlive this call.
     """
     seeded_request = _base_request(request, master_seed=seed)
     holding_request, baseline_request = paired_requests(seeded_request)
     holding = service.run_without_cache(holding_request)
     no_holding = service.run_without_cache(baseline_request)
+    check_pair(holding, no_holding, seed, request.connection_id)
     matched = match_passengers(
         holding.passenger_outcomes, no_holding.passenger_outcomes
     )
-    duration_s = max(holding.duration_s, no_holding.duration_s)
+    duration_s = holding.duration_s
     differences = [
         difference
         for passenger in matched
         if (difference := outcome_difference(passenger, duration_s)) is not None
     ]
-    return ReplicationSummary(
+    # (no-holding alighting, Y_hold, Y_no_hold) for the same passengers as D_r
+    times = [
+        (passenger.without_holding.alighting_s, *passenger_times)
+        for passenger in matched
+        if (passenger_times := time_to_depart(passenger, duration_s)) is not None
+    ]
+    means = time_to_depart_means(matched, duration_s)
+    summary = ReplicationSummary(
         replication=replication,
         seed=seed,
         matched_passengers=len(differences),
         mean_difference_s=fmean(differences) if differences else None,
+        holding_mean_s=means.holding_mean_s if means else None,
+        no_holding_mean_s=means.no_holding_mean_s if means else None,
         passenger_split=split_passengers(matched, duration_s),
+    )
+    return ReplicationRun(summary, times, holding.start_clock_s)
+
+
+@dataclass(frozen=True)
+class IntervalEstimate:
+    """Mean, sample SD, standard error and CI of one sample (section 10)."""
+
+    mean_s: float | None
+    sample_std_s: float | None = None
+    standard_error_s: float | None = None
+    confidence_interval_s: tuple[float, float] | None = None
+
+
+def interval_statistics(
+    values: Sequence[float],
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+) -> IntervalEstimate:
+    """Mathematical Foundations section 10's confidence interval for a mean,
+    `Y_bar ± t_{alpha/2, R-1} · s / sqrt(R)`.
+
+    Shared by `D_bar` and each strategy's mean, so every reported interval
+    uses the same exact t table. Needs 2 or more values (fewer give only the
+    mean) and at most MAX_REPLICATIONS, one per replication. Raises
+    ValueError for a level with no table.
+    """
+    if confidence_level not in _T_CRITICAL:
+        raise ValueError(
+            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
+            f"got {confidence_level!r}"
+        )
+    if len(values) < 2:
+        return IntervalEstimate(mean_s=values[0] if values else None)
+    mean = fmean(values)
+    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
+    standard_error = sample_std / math.sqrt(len(values))
+    # The table starts at df = 1, so R values sit at index R - 2
+    half_width = _T_CRITICAL[confidence_level][len(values) - 2] * standard_error
+    return IntervalEstimate(
+        mean_s=mean,
+        sample_std_s=sample_std,
+        standard_error_s=standard_error,
+        confidence_interval_s=(mean - half_width, mean + half_width),
     )
 
 
@@ -269,46 +386,84 @@ def replication_statistics(
     The replication count needs a spread to plan from: with fewer than two
     D_r values, or all of them equal (no hold ever happened, say), it is None.
     """
-    if confidence_level not in _T_CRITICAL:
-        raise ValueError(
-            f"confidence_level must be one of {CONFIDENCE_LEVELS}, "
-            f"got {confidence_level!r}"
-        )
     values = [value for value in mean_differences if value is not None]
-    counts = {"replications": len(mean_differences), "replications_used": len(values)}
-    if len(values) < 2:
-        return ReplicationStatistics(
-            **counts,
-            detectable_difference_s=detectable_difference_s,
-            required_replications=None,
-            mean_difference_s=values[0] if values else None,
-            sample_std_s=None,
-            standard_error_s=None,
-            confidence_level=confidence_level,
-            confidence_interval_s=None,
-        )
-    mean = fmean(values)
-    sample_std = stdev(values)  # divides by n - 1, as section 10 requires
-    standard_error = sample_std / math.sqrt(len(values))
-    t_critical = _T_CRITICAL[confidence_level][len(values) - 2]
-    half_width = t_critical * standard_error
+    estimate = interval_statistics(values, confidence_level)
     required = None
-    if sample_std > 0:
+    if estimate.sample_std_s is not None and estimate.sample_std_s > 0:
         required = required_replications(
-            sample_std,
+            estimate.sample_std_s,
             detectable_difference_s,
             alpha=1 - confidence_level,
             power=PLANNING_POWER,
         )
     return ReplicationStatistics(
-        **counts,
+        replications=len(mean_differences),
+        replications_used=len(values),
         detectable_difference_s=detectable_difference_s,
         required_replications=required,
-        mean_difference_s=mean,
-        sample_std_s=sample_std,
-        standard_error_s=standard_error,
+        mean_difference_s=estimate.mean_s,
+        sample_std_s=estimate.sample_std_s,
+        standard_error_s=estimate.standard_error_s,
         confidence_level=confidence_level,
-        confidence_interval_s=(mean - half_width, mean + half_width),
+        confidence_interval_s=estimate.confidence_interval_s,
+    )
+
+
+def run_replication_pairs(
+    service: SimulationRunService, request: SimulationRunRequest, replications: int
+) -> tuple[int, list[ReplicationRun]]:
+    """Run `replications` paired replications; return the base seed and each run.
+
+    Replication r's holding and no-holding run share a seed spawned from
+    `SeedSequence(request.master_seed)` (section 9), so they share the same
+    random scenario; different replications use different seeds. Only each
+    replication's summary and passenger times are kept, never its event log.
+
+    Raises `UnknownConnectionError` for an unknown connection and
+    `SimulatedHoursError` when the request passes the simulated-hours cap,
+    both before any run starts; simulator and file errors propagate.
+    """
+    scenario = service.starting_conditions(request.connection_id)
+    run_duration_s = (
+        FULL_DAY_DURATION_S if request.run_length == "full_day" else scenario.duration_s
+    )
+    check_simulated_hours(replications, run_duration_s)
+    # A request with no master_seed override runs from the committed
+    # scenario's own seed, so a plain replication run without one still
+    # reproduces what /simulation/comparison would do at replication 0.
+    base_seed = request.master_seed
+    if base_seed is None:
+        base_seed = scenario.master_seed
+    seeds = spawn_seeds(base_seed, replications)
+    return base_seed, [
+        _replication_run(service, request, replication, seed)
+        for replication, seed in enumerate(seeds)
+    ]
+
+
+def replication_comparison(
+    request: SimulationRunRequest,
+    base_seed: int,
+    summaries: list[ReplicationSummary],
+    confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+    detectable_difference_s: float = DEFAULT_DETECTABLE_DIFFERENCE_S,
+) -> ReplicationComparisonResponse:
+    """The replication comparison for these summaries, with D_bar's statistics.
+
+    The paired comparison response extends it, so both routes report the
+    same values for the same request.
+    """
+    holding_request, _ = paired_requests(_base_request(request))
+    return ReplicationComparisonResponse(
+        connection_id=request.connection_id,
+        holding_strategy=holding_request.strategy,
+        base_seed=base_seed,
+        summaries=summaries,
+        statistics=replication_statistics(
+            [summary.mean_difference_s for summary in summaries],
+            confidence_level,
+            detectable_difference_s,
+        ),
     )
 
 
@@ -322,34 +477,13 @@ def run_replications(
 ) -> ReplicationComparisonResponse:
     """Run `replications` paired replications and return their summaries.
 
-    Replication r's holding and no-holding run share a seed spawned from
-    `SeedSequence(request.master_seed)` (section 9), so they share the same
-    random scenario; different replications use different seeds. Only each
-    replication's summary is kept (section 10), never its event log.
-
-    Raises `UnknownConnectionError` for an unknown connection; simulator and
-    file errors propagate, as for a single run.
+    See `run_replication_pairs` for how they are seeded and what it raises.
     """
-    # A request with no master_seed override runs from the committed
-    # scenario's own seed, so a plain replication run without one still
-    # reproduces what /simulation/comparison would do at replication 0.
-    base_seed = request.master_seed
-    if base_seed is None:
-        base_seed = service.starting_conditions(request.connection_id).master_seed
-    seeds = spawn_seeds(base_seed, replications)
-    summaries = [
-        _replication_summary(service, request, replication, seed)
-        for replication, seed in enumerate(seeds)
-    ]
-    holding_request, _ = paired_requests(_base_request(request))
-    return ReplicationComparisonResponse(
-        connection_id=request.connection_id,
-        holding_strategy=holding_request.strategy,
-        base_seed=base_seed,
-        summaries=summaries,
-        statistics=replication_statistics(
-            [summary.mean_difference_s for summary in summaries],
-            confidence_level,
-            detectable_difference_s,
-        ),
+    base_seed, runs = run_replication_pairs(service, request, replications)
+    return replication_comparison(
+        request,
+        base_seed,
+        [run.summary for run in runs],
+        confidence_level,
+        detectable_difference_s,
     )

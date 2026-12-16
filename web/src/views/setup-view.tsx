@@ -16,7 +16,7 @@ import { ExamplePicker } from "../components/example-picker";
 import { RunSettingsPanel } from "../components/run-settings-panel";
 import type { ScenarioRunner } from "../lib/simulation-api";
 import type { ParameterProvenanceMap } from "../types/provenance";
-import type { ScenarioPreset } from "../types/runSettings";
+import type { ScenarioPreset } from "../types/run-settings";
 
 interface SetupViewProps {
   /** Sends one run to the API; null when no API is configured (mock runs only). */

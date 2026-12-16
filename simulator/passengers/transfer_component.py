@@ -4,7 +4,7 @@ then apply individual walking times. Section 5: enter the corridor in simulation
 time order, including when walks from different groups overlap. Times are seconds.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import NamedTuple
@@ -38,6 +38,7 @@ class _Walk(NamedTuple):
     end_s: float
     feeder_arrival_s: float
     group_size: int
+    feeder_system_delayed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,8 @@ class TransferComponent:
     alighting and missed connections remain boarding logic's responsibility (#100).
     Feeder demand is external: it is not subtracted from aggregate train loads.
     A separate immutable walk snapshot survives corridor admission for playback.
+    ``feeder_delayed(train_id)`` reports whether a feeder is late from a hold
+    (``TrainComponent.system_delayed``); without it no feeder is flagged.
     """
 
     def __init__(
@@ -115,6 +118,7 @@ class TransferComponent:
         stream_manager: StreamManager,
         *,
         id_prefix: str = "passenger",
+        feeder_delayed: Callable[[str], bool] | None = None,
     ) -> None:
         if (
             isinstance(routes, str | bytes)
@@ -136,6 +140,7 @@ class TransferComponent:
         self._generator = PassengerGenerator(stream_manager, id_prefix=id_prefix)
         self._walking_sampler = WalkingTimeSampler(stream_manager)
         self._id_prefix = id_prefix
+        self._feeder_delayed = feeder_delayed or (lambda _train_id: False)
         # (station, train) -> feeder arrivals so far, to tell repeat visits apart
         self._feeder_visits: dict[tuple[str, str], int] = {}
         self._walking_routes: dict[str, TransferRoute] = {}
@@ -167,6 +172,7 @@ class TransferComponent:
                 max(walk.end_s for walk in walks),
                 walks[0].feeder_arrival_s,
                 walks[0].group_size,
+                walks[0].feeder_system_delayed,
             )
             for (group_id, platform_id), walks in sorted(groups.items())
         )
@@ -226,6 +232,8 @@ class TransferComponent:
     ) -> None:
         station_id, train_id, visit = group_key
         group_id = f"{self._id_prefix}-group-{station_id}-{train_id}-{visit}"
+        # Read once at the arrival: the flag can clear before the group lands
+        delayed = self._feeder_delayed(train_id)
         walks = self._walking_sampler.sample(
             size=len(passengers),
             mean=route.walking_mean_s,
@@ -241,7 +249,12 @@ class TransferComponent:
             walk_end_s = event.time_s + float(walk_s)
             platform_id = route.connecting_platform_id
             self._walks[passenger_id] = _Walk(
-                group_id, platform_id, walk_end_s, event.time_s, len(passengers)
+                group_id,
+                platform_id,
+                walk_end_s,
+                event.time_s,
+                len(passengers),
+                delayed,
             )
             self._walk_history[passenger_id] = PassengerWalk(group_id, walk_end_s)
             scheduler.schedule(

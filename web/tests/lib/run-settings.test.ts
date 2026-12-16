@@ -110,6 +110,27 @@ describe("applyRunSettings", () => {
   });
 });
 
+describe("run length (#450)", () => {
+  it("defaults to one hour and leaves it out of the body, as before #450", () => {
+    const body = buildRunRequest("c", DEFAULT_RUN_SETTINGS);
+
+    expect(DEFAULT_RUN_SETTINGS.run_length).toBe("one_hour");
+    expect("run_length" in body).toBe(false);
+  });
+
+  it("sends full_day when Full day is chosen", () => {
+    const settings = applyRunSettings(DEFAULT_RUN_SETTINGS, { run_length: "full_day" });
+
+    expect(buildRunRequest("c", settings).run_length).toBe("full_day");
+  });
+
+  it("keeps the current run length when a value is not one the API accepts", () => {
+    const patch = { run_length: "week" } as unknown as Partial<typeof DEFAULT_RUN_SETTINGS>;
+
+    expect(applyRunSettings(DEFAULT_RUN_SETTINGS, patch).run_length).toBe("one_hour");
+  });
+});
+
 describe("applyRunSettings for run conditions", () => {
   it("accepts scenario parameters inside their ranges and the disruption switch", () => {
     const next = applyRunSettings(DEFAULT_RUN_SETTINGS, {
@@ -165,11 +186,11 @@ describe("buildRunRequest", () => {
   it("uses exactly the API's field names when every field is sent", () => {
     const body = buildRunRequest("c", {
       ...DEFAULT_RUN_SETTINGS, strategy: "adaptive", train_headway_s: 240,
-      preset: "weekday_morning", master_seed: 7,
+      preset: "weekday_morning", master_seed: 7, run_length: "full_day",
     });
     const sent = Object.keys(body).toSorted((a, b) => a.localeCompare(b));
 
-    expect(backendRequestFields()).toHaveLength(15);
+    expect(backendRequestFields()).toHaveLength(16);
     expect(sent).toStrictEqual(backendRequestFields());
   });
 

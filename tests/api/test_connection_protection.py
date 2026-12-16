@@ -39,9 +39,9 @@ def observed_components(monkeypatch, request):
         strategies.append(strategy)
         return strategy
 
-    def observe_transfers(configured_routes, streams):
+    def observe_transfers(configured_routes, streams, **options):
         routes.extend(configured_routes)
-        return transfer_component(configured_routes, streams)
+        return transfer_component(configured_routes, streams, **options)
 
     def configured_route(*args):
         return replace(build_route(*args), walking_mean_s=mean_s, walking_min_s=min_s)

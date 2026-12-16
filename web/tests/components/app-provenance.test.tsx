@@ -3,9 +3,9 @@
 /** App loads GET /parameters once and every panel shows each parameter's own source (US-7.1, #311, #313, #314). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import App from "../../src/App";
-import { usePlaybackStore } from "../../src/store/usePlaybackStore";
-import { useViewStore } from "../../src/store/useViewStore";
+import App from "../../src/app";
+import { usePlaybackStore } from "../../src/store/use-playback-store";
+import { useViewStore } from "../../src/store/use-view-store";
 import type { ParameterProvenanceMap } from "../../src/types/provenance";
 
 /** Settings with different classifications, plus the two schedule feeds with their own links. */

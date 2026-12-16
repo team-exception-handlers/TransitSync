@@ -1,0 +1,10 @@
+/* AI contribution: 50% or more AI-generated */
+/* Switch above Compare's chart, and the panel that starts the averaged runs (#276) */
+.averaged-comparison { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.averaged-comparison-switch { align-self: flex-start; }
+.averaged-comparison-switch button { padding: 0 14px; }
+.averaged-comparison-start { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; }
+.averaged-comparison-start p { margin: 0; max-width: 70ch; font-size: 13px; }
+.averaged-comparison-status { color: #5b6168; font-size: 13px; }
+/* Playback buttons hold an icon, so they have no padding of their own */
+.averaged-comparison-start .playback-button { padding: 0 16px; }

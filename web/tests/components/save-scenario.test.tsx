@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SaveScenario } from "../../src/components/save-scenario";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
-import { useRunSettingsStore } from "../../src/store/useRunSettingsStore";
-import { useSavedScenariosStore } from "../../src/store/useSavedScenariosStore";
+import { useRunSettingsStore } from "../../src/store/use-run-settings-store";
+import { useSavedScenariosStore } from "../../src/store/use-saved-scenarios-store";
 
 const nameField = () => screen.getByRole("textbox", { name: "Scenario name" });
 const saveButton = () => screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
@@ -51,6 +51,19 @@ describe("SaveScenario", () => {
 
     expect(confirmReplace).not.toHaveBeenCalled();
   });
+
+  it.each(["constructor", "toString", "valueOf"])(
+    "does not treat %j as already saved when nothing is",
+    (name) => {
+      const confirmReplace = vi.fn(() => false);
+      render(<SaveScenario confirmReplace={confirmReplace} />);
+      typeAndSave(name);
+
+      expect(confirmReplace).not.toHaveBeenCalled();
+      expect(Object.keys(saved())).toStrictEqual([name]);
+      expect(screen.getByRole("status").textContent).toBe(`Saved "${name}".`);
+    },
+  );
 
   it("replaces a scenario with the same name after the user confirms", () => {
     useSavedScenariosStore.getState().save("Peak", DEFAULT_RUN_SETTINGS);
