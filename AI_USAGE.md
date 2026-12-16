@@ -60,6 +60,36 @@ Files: api/passenger_metrics.py, api/station_view.py, web/src/types/station-view
 tests/api/test_passenger_metrics.py, tests/api/test_passenger_outcomes.py,
 web/src/lib/validate-station-view.ts, web/tests/data/validate-station-view.test.ts.
 
+Time-of-day passenger metrics, results endpoint, chart and band filter (US-6.6, #301, #302, #299, #300): Codex (OpenAI), 50% or more AI-generated.
+Reuse the timetable's service bands and compute the existing metrics once per band.
+Assign a transfer using the run's start clock plus its feeder alighting time.
+The results endpoint adds the breakdown on read and supports selecting a single band.
+The Results chart uses the same request as the connection histogram. It labels all
+six periods, clips intervals to the run window, and keeps missing averages distinct
+from zero. The statistic picker changes which value is displayed for every band.
+The time-band picker uses the loaded results to show one period and its summary.
+Selecting All periods restores the full view. A new run starts with all periods.
+Files: `api/time_of_day.py`, `api/run_results.py`, `api/main.py`,
+`tests/api/test_time_of_day.py`, `tests/api/test_run_results_time_of_day.py`,
+`web/src/components/time-of-day-chart.tsx`, `web/src/components/time-of-day-chart.css`,
+`web/src/lib/time-of-day-results.ts`,
+`web/src/store/use-connection-distribution-store.ts`, `web/src/views/results-view.tsx`,
+`web/tests/components/time-of-day-results.test.tsx`, `web/tests/fixtures/time-of-day.ts`,
+`web/tests/store/use-connection-distribution-store.test.ts`,
+`README.md`, and `AI_USAGE.md`.
+- **Verification:** Hand-calculated multi-hour samples check per-band counts and
+  averages. Tests check every cutoff, empty bands, after-midnight service, and
+  invalid timestamps. API tests use two cached runs, check all bands and filtering,
+  reject invalid selections, and verify the filter preserves other results.
+  Frontend tests check shared fetching, independent failures, statistic selection,
+  partial periods, zero and missing values, and overnight labels.
+  Filter cases verify the selected statistics, empty periods, return to all periods,
+  and resetting when a different run loads.
+  All 22 time-of-day backend tests and 744 frontend tests passed.
+  In a full-day manual run, Midday showed 4,056 successful and 3,173 missed
+  connections, matching the 7,229 transfers shown for Midday in the full chart.
+  Switching statistics updated the chart. Selecting All periods restored all six bars.
+
 Passenger delay-over-time chart and disruption preset controls (#286, #287, #288, #289, #290, #291, #25): Copilot SDK in VS Code, 50% or more AI-generated.
 Aggregate passenger waiting into 300-second buckets, return full-horizon delay/hold time-series data
 through the run response, render it with Recharts markers and hover values, and replace the
