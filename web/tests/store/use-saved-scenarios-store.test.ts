@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import {
   SAVED_SCENARIOS_KEY,
+  sortedScenarios,
   useSavedScenariosStore,
 } from "../../src/store/use-saved-scenarios-store";
 
@@ -57,5 +58,51 @@ describe("useSavedScenariosStore", () => {
   it.each(["", "   "])("refuses a blank name (%j)", (name) => {
     expect(store().save(name, DEFAULT_RUN_SETTINGS)).toBe(false);
     expect(store().scenarios).toStrictEqual({});
+  });
+});
+
+describe("useSavedScenariosStore remove (#469)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useSavedScenariosStore.setState({ scenarios: {} });
+  });
+
+  it("deletes a scenario and the stored copy", () => {
+    store().save("Peak", DEFAULT_RUN_SETTINGS);
+    store().save("Quiet", DEFAULT_RUN_SETTINGS);
+
+    store().remove(" Peak ");
+
+    expect(Object.keys(store().scenarios)).toStrictEqual(["Quiet"]);
+    expect(Object.keys(stored().state.scenarios)).toStrictEqual(["Quiet"]);
+  });
+
+  it("does nothing for a name that is not saved", () => {
+    store().save("Peak", DEFAULT_RUN_SETTINGS);
+    const before = store().scenarios;
+
+    store().remove("Missing");
+
+    expect(store().scenarios).toBe(before);
+  });
+
+  it.each(["constructor", "toString", "valueOf"])(
+    "leaves the scenarios untouched for the inherited name %j",
+    (name) => {
+      store().save("Peak", DEFAULT_RUN_SETTINGS);
+      const before = store().scenarios;
+
+      store().remove(name);
+
+      expect(store().scenarios).toBe(before);
+    },
+  );
+
+  it("sorts scenarios by name", () => {
+    store().save("b", DEFAULT_RUN_SETTINGS);
+    store().save("A", DEFAULT_RUN_SETTINGS);
+    store().save("c", DEFAULT_RUN_SETTINGS);
+
+    expect(sortedScenarios(store().scenarios).map((s) => s.name)).toStrictEqual(["A", "b", "c"]);
   });
 });
