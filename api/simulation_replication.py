@@ -30,10 +30,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.passenger_outcomes import match_passengers
 from api.passenger_split import (
+    PassengerRow,
     PassengerSplit,
     outcome_difference,
+    passenger_row,
     split_passengers,
-    time_to_depart,
     time_to_depart_means,
 )
 from api.run_length import FULL_DAY_DURATION_S
@@ -279,8 +280,8 @@ class ReplicationRun(NamedTuple):
     """One replication's summary and what the paired comparison also needs."""
 
     summary: ReplicationSummary
-    # (no-holding alighting, Y_hold, Y_no_hold) for each passenger in D_r
-    times: list[tuple[float, float, float]]
+    # Each passenger in both runs; those who left in neither are not in D_r
+    rows: list[PassengerRow]
     # Local clock time the runs start at, so times can be shown as clock times
     start_clock_s: float
 
@@ -311,11 +312,10 @@ def _replication_run(
         for passenger in matched
         if (difference := outcome_difference(passenger, duration_s)) is not None
     ]
-    # (no-holding alighting, Y_hold, Y_no_hold) for the same passengers as D_r
-    times = [
-        (passenger.without_holding.alighting_s, *passenger_times)
+    rows = [
+        row
         for passenger in matched
-        if (passenger_times := time_to_depart(passenger, duration_s)) is not None
+        if (row := passenger_row(passenger, duration_s)) is not None
     ]
     means = time_to_depart_means(matched, duration_s)
     summary = ReplicationSummary(
@@ -327,7 +327,7 @@ def _replication_run(
         no_holding_mean_s=means.no_holding_mean_s if means else None,
         passenger_split=split_passengers(matched, duration_s),
     )
-    return ReplicationRun(summary, times, holding.start_clock_s)
+    return ReplicationRun(summary, rows, holding.start_clock_s)
 
 
 @dataclass(frozen=True)
@@ -417,7 +417,7 @@ def run_replication_pairs(
     Replication r's holding and no-holding run share a seed spawned from
     `SeedSequence(request.master_seed)` (section 9), so they share the same
     random scenario; different replications use different seeds. Only each
-    replication's summary and passenger times are kept, never its event log.
+    replication's summary and passenger rows are kept, never its event log.
 
     Raises `UnknownConnectionError` for an unknown connection and
     `SimulatedHoursError` when the request passes the simulated-hours cap,

@@ -13,6 +13,7 @@ from api.paired_comparison import (
     bucket_means,
     strategy_results,
 )
+from api.passenger_split import PassengerRow
 from api.simulation_comparison import NO_HOLDING_STRATEGY
 from api.simulation_replication import MAX_REPLICATIONS
 
@@ -31,13 +32,38 @@ REPLICATIONS = [
 ]
 
 
+def row(alighting_s, times_s, *, held=True, baseline=True):
+    """A passenger's row; held and baseline say if they left in that run."""
+    return PassengerRow(alighting_s, times_s, held, baseline)
+
+
 def test_bucket_means_group_by_five_minutes_of_no_holding_alighting():
-    # (alighting, Y_hold, Y_no_hold). 100 s and 299 s fall in [0, 300):
+    # Alighting, then (Y_hold, Y_no_hold). 100 s and 299 s fall in [0, 300):
     # holding (80 + 20) / 2 = 50, no holding (300 + 60) / 2 = 180.
     # 300 s starts the next bucket: (10, 20)
-    rows = [(100.0, 80.0, 300.0), (299.0, 20.0, 60.0), (300.0, 10.0, 20.0)]
+    rows = [
+        row(100.0, (80.0, 300.0)),
+        row(299.0, (20.0, 60.0)),
+        row(300.0, (10.0, 20.0)),
+    ]
 
     assert bucket_means(rows) == {0: (50.0, 180.0), 300: (10.0, 20.0)}
+
+
+def test_bucket_means_skip_passengers_who_never_left():
+    # The run ends at 3600 s. In [3300, 3600), one passenger left in both runs
+    # (100, 120) and one only without holding, so the run end stands in with
+    # holding (3600 - 3400 = 200): holding (100 + 200) / 2 = 150, no holding
+    # (120 + 80) / 2 = 100. The third left in neither run and changes nothing.
+    # In [3000, 3300) nobody left, so that bucket has no mean
+    rows = [
+        row(3300.0, (100.0, 120.0)),
+        row(3400.0, (200.0, 80.0), held=False),
+        row(3500.0, None, held=False, baseline=False),
+        row(3200.0, None, held=False, baseline=False),
+    ]
+
+    assert bucket_means(rows) == {3300: (150.0, 100.0)}
 
 
 def test_strategy_results_name_holding_then_no_holding():

@@ -21,6 +21,7 @@ from typing import Final, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.passenger_split import PassengerRow
 from api.simulation_comparison import NO_HOLDING_STRATEGY
 from api.simulation_replication import (
     DEFAULT_CONFIDENCE_LEVEL,
@@ -95,19 +96,17 @@ class StrategyResult(BaseModel):
     buckets: list[TimeBucket]
 
 
-def bucket_means(
-    rows: Sequence[tuple[float, float, float]],
-) -> dict[int, tuple[float, float]]:
-    """Mean time to depart per bucket from (alighting, Y_hold, Y_no_hold) rows.
+def bucket_means(rows: Sequence[PassengerRow]) -> dict[int, tuple[float, float]]:
+    """Mean time to depart per bucket, over the passengers who left in a run.
 
     Buckets go by no-holding alighting time, the same for both strategies, so
-    each bucket compares the same passengers.
+    each bucket compares the same passengers. Someone who left in neither run
+    has no time to depart and is skipped.
     """
     buckets: defaultdict[int, list[tuple[float, float]]] = defaultdict(list)
-    for alighting_s, holding_s, no_holding_s in rows:
-        buckets[int(alighting_s // BUCKET_S) * BUCKET_S].append(
-            (holding_s, no_holding_s)
-        )
+    for row in rows:
+        if row.times_s is not None:
+            buckets[int(row.alighting_s // BUCKET_S) * BUCKET_S].append(row.times_s)
     return {
         start: (fmean(h for h, _ in pairs), fmean(n for _, n in pairs))
         for start, pairs in sorted(buckets.items())
@@ -192,7 +191,7 @@ def _replication_times(run: ReplicationRun) -> ReplicationTimes:
     overall = None
     if holding_s is not None and no_holding_s is not None:
         overall = (holding_s, no_holding_s)
-    return ReplicationTimes(overall=overall, buckets=bucket_means(run.times))
+    return ReplicationTimes(overall=overall, buckets=bucket_means(run.rows))
 
 
 def run_paired_comparison(
