@@ -7,11 +7,20 @@
  * followed in both panels (#238). It has no playback state: both panels read
  * the time from `usePlaybackStore`, so one clock (Observer pattern) drives
  * both and they can never drift apart.
+ *
+ * It also keeps the average over several runs of the same pair (US-6.2, #276),
+ * so a new pair clears it.
  */
 import { create } from "zustand";
 
+import { type PairedComparison, runPairedComparison } from "../lib/paired-comparison";
 import { buildRunRequest } from "../lib/run-settings";
-import type { ComparisonRunner, PassengerSplit, StartingConditions } from "../lib/simulation-api";
+import {
+  configuredApiUrl,
+  type ComparisonRunner,
+  type PassengerSplit,
+  type StartingConditions,
+} from "../lib/simulation-api";
 import type { StationViewData } from "../types/station-view";
 import type { RunSettings } from "../types/run-settings";
 import type { DistributionPair } from "../lib/connection-distribution";
@@ -20,10 +29,23 @@ import type { SimulationSummary } from "../lib/simulation-summary";
 /** Nothing requested yet, a request in flight, a pair shown, or the last request failed. */
 export type ComparisonStatus = "idle" | "loading" | "ready" | "error";
 
+/** The chart under the panels: the pair shown, or the average over several runs. */
+export type ChartView = "single" | "averaged";
+
+/** The averaged runs of the pair now shown. */
+type AveragedRuns =
+  | { status: "idle" | "loading" }
+  | { status: "ready"; comparison: PairedComparison }
+  | { status: "error"; error: string };
+
 interface ComparisonStore {
   // Connection and request body behind the pair now shown; null before the first load.
   connectionId: string | null;
   settingsKey: string | null;
+  // The settings that gave this pair, so its averaged runs use the same ones.
+  settings: RunSettings | null;
+  chartView: ChartView;
+  averaged: AveragedRuns;
   holding: StationViewData | null;
   noHolding: StationViewData | null;
   holdingStrategy: string | null;
@@ -49,12 +71,18 @@ interface ComparisonStore {
     runner: ComparisonRunner,
     signal?: AbortSignal,
   ) => Promise<boolean>;
+  showChart: (chartView: ChartView) => void;
+  // Average the pair now shown over several seeds; takes about a minute.
+  runAveraged: () => Promise<void>;
 }
 
 /** Empty state, also used by tests to reset the store between cases. */
 export const EMPTY_COMPARISON = {
   connectionId: null,
   settingsKey: null,
+  settings: null,
+  chartView: "single",
+  averaged: { status: "idle" },
   holding: null,
   noHolding: null,
   holdingStrategy: null,
@@ -65,7 +93,7 @@ export const EMPTY_COMPARISON = {
   selectedPassengerId: null,
   distributions: null,
   summary: null,
-} as const satisfies Omit<ComparisonStore, "loadComparison" | "selectPassenger">;
+} as const satisfies Omit<ComparisonStore, "loadComparison" | "selectPassenger" | "showChart" | "runAveraged">;
 
 // Numbers every load that really starts, so only the newest one may publish.
 let latestLoad = 0;
@@ -109,6 +137,9 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
       set({
         connectionId,
         settingsKey,
+        settings,
+        chartView: "single",
+        averaged: { status: "idle" },
         holding: pair.holding,
         noHolding: pair.noHolding,
         holdingStrategy: pair.holdingStrategy,
@@ -127,6 +158,26 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
       const reason = error instanceof Error ? error.message : String(error);
       set({ status: "error", error: reason });
       return false;
+    }
+  },
+
+  showChart: (chartView) => set({ chartView }),
+
+  runAveraged: async () => {
+    const { connectionId, settings } = get();
+    const baseUrl = configuredApiUrl();
+    if (connectionId === null || settings === null || baseUrl === null) return;
+    // Only this request's own "loading" may be replaced: a new pair or a later
+    // request has put something else there, so a late answer is dropped
+    const loading: AveragedRuns = { status: "loading" };
+    const publish = (averaged: AveragedRuns) => {
+      if (get().averaged === loading) set({ averaged });
+    };
+    set({ averaged: loading });
+    try {
+      publish({ status: "ready", comparison: await runPairedComparison(connectionId, settings, { baseUrl }) });
+    } catch (error) {
+      publish({ status: "error", error: error instanceof Error ? error.message : String(error) });
     }
   },
 

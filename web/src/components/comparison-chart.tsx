@@ -2,8 +2,8 @@
 /**
  * Holding versus no-holding transfer delay on one chart (US-6.2, #275).
  *
- * The component only draws the points it is given, so the single-seed pair
- * used now and the replicated averages from #279/#280 can feed it alike.
+ * The component only draws the points it is given, from the single-seed pair.
+ * The average over several runs has its own chart, `AveragedComparisonChart`.
  * Both lines share one time axis (minutes) and one delay axis (seconds). The
  * legend is plain HTML outside the SVG so screen readers can read it.
  */
@@ -27,6 +27,7 @@ import {
   timeAxisTicks,
 } from "../lib/delay-series";
 import { type ChartSeries, comparisonChartSeries } from "./comparison-chart-series";
+import { ComparisonLegend } from "./comparison-legend";
 import "./comparison-chart.css";
 
 // "1 passenger" or "3 passengers"
@@ -95,20 +96,7 @@ export function ComparisonChart({ points, holdingStrategy }: Readonly<Comparison
     <section className="panel comparison-chart" aria-labelledby="comparison-chart-title">
       <div className="comparison-chart-heading">
         <h2 id="comparison-chart-title">Transfer delay: holding vs no holding</h2>
-        <ul className="comparison-legend" aria-label="Strategies">
-          {series.map((line) => (
-            <li key={line.delayKey}>
-              {/* The swatch only repeats the line's look; the text is what is read out */}
-              <span
-                className="comparison-legend-swatch"
-                data-line-style={line.lineStyle}
-                style={{ borderColor: line.stroke }}
-                aria-hidden="true"
-              />
-              {line.label}
-            </li>
-          ))}
-        </ul>
+        <ComparisonLegend series={series} />
       </div>
       <div className="comparison-chart-canvas">
         <ResponsiveContainer width="100%" height="100%">

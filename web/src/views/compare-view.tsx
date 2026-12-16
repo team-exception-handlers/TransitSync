@@ -8,11 +8,13 @@
  * canvases read the time from `usePlaybackStore`, so the one playback bar
  * below them plays, pauses, rewinds and seeks both panels together. A
  * passenger clicked in either panel is followed in both (US-4.2). Under the
- * split summary, one chart plots both runs' transfer delay over time (US-6.2).
+ * split summary, one chart plots both runs' transfer delay over time (US-6.2),
+ * or, on request, the average over several runs (#276).
  * The summary board above the panels leads with the headline (US-12.1).
  */
 import { useEffect, useMemo } from "react";
 
+import { AveragedComparison } from "../components/averaged-comparison";
 import { ComparisonChart } from "../components/comparison-chart";
 import { ComparisonPanelStats, ComparisonSplitSummary } from "../components/comparison-panel-stats";
 import { FollowedPassengerBar, PassengerJourney } from "../components/passenger-journey";
@@ -171,7 +173,9 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
         <PassengerComparisonResults split={comparison.passengerSplit} />
       )}
       {pairIsForSelection && holding && noHolding && holdingStrategy && (
-        <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy} />
+        <AveragedComparison>
+          <ComparisonChart points={chartPoints} holdingStrategy={holdingStrategy} />
+        </AveragedComparison>
       )}
       {pairIsForSelection && comparison.distributions && holdingStrategy && (
         <ConnectionHistogram
