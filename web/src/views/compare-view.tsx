@@ -26,7 +26,7 @@ import { PlaybackTimeline } from "../components/playback-timeline";
 import { SpeedSelector } from "../components/speed-selector";
 import { SummaryBoard } from "../components/summary-board";
 import { StationCanvas, type PassengerSelection } from "../components/station-canvas";
-import { comparedSettings } from "../lib/compared-strategy";
+import { comparedSettings, replacedStrategy } from "../lib/compared-strategy";
 import { comparisonSeries } from "../lib/comparison-series";
 import type { ComparedPair } from "../lib/comparison-stats";
 import { DEFAULT_RUN_SETTINGS, strategyLabel } from "../lib/run-settings";
@@ -64,7 +64,8 @@ function statusText(status: ComparisonStatus, strategy: string): string {
  * user has not run yet would make Compare disagree with the station view. Only
  * the strategy can differ, as `comparedSettings` explains (#277).
  *
- * Returns the strategy asked for and a function that asks for it again.
+ * Returns the strategy asked for, the last run's one if it had to be replaced,
+ * and a function that asks again.
  */
 function useComparisonLoader(runner: ComparisonRunner | null) {
   const connectionId = usePlaybackStore((state) => state.selectedConnectionId);
@@ -86,7 +87,11 @@ function useComparisonLoader(runner: ComparisonRunner | null) {
       });
     return () => controller.abort();
   }, [runner, connectionId, settings, attempt]);
-  return { strategy: settings.strategy, retry: () => setAttempt((count) => count + 1) };
+  return {
+    strategy: settings.strategy,
+    replaced: replacedStrategy(lastRun, picked),
+    retry: () => setAttempt((count) => count + 1),
+  };
 }
 
 interface ComparisonPanelProps {
@@ -113,7 +118,7 @@ function ComparisonPanel({ title, run, pair, side, selection }: Readonly<Compari
 
 /** The heading, both panels and the shared playback bar. */
 export function CompareView({ runner }: Readonly<CompareViewProps>) {
-  const { strategy, retry } = useComparisonLoader(runner);
+  const { strategy, replaced, retry } = useComparisonLoader(runner);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // A retry clears the error and its button with it. Focus moves to the heading
   // first, so it is never lost: a screen reader keeps its place on the page
@@ -182,7 +187,7 @@ export function CompareView({ runner }: Readonly<CompareViewProps>) {
           </>
         )}
       </div>
-      <HoldingStrategySelector selected={strategy} />
+      <HoldingStrategySelector selected={strategy} replaced={replaced} />
 
       {pairIsForSelection && comparison.summary && holding && holdingStrategy && startingConditions && (
         <SummaryBoard summary={comparison.summary} holding={holding}

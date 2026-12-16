@@ -133,6 +133,23 @@ describe("holding strategy on Compare", () => {
     expect(card(/^Coordinated.*it takes too long to compare\.$/).disabled).toBe(true);
   });
 
+  it("says when the last run's strategy was replaced, until the user picks one", async () => {
+    const note = "Your last run used Coordinated, which can't be compared here, so this shows Connection protection.";
+    await runScenario("rolling_horizon");
+    expect(card(/^Connection protection/).checked).toBe(true);
+    expect(screen.getByText(note)).toBeDefined();
+
+    await pick(/^Adaptive/);
+    // Matched by its start, since its end names the strategy now shown
+    expect(screen.queryByText(/^Your last run used/)).toBeNull();
+  });
+
+  it.each<StrategyName>(["no_control", "adaptive"])(
+    "has nothing to explain after a %s run", async (strategy) => {
+      await runScenario(strategy);
+      expect(screen.queryByText(/^Your last run used/)).toBeNull();
+    });
+
   it("leaves the setup form and the last run's settings alone", async () => {
     await runScenario("headway_regulation");
     const before = useRunSettingsStore.getState();
