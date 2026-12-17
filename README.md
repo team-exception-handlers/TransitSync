@@ -23,7 +23,7 @@ Pull requests to `main` run these GitHub Actions workflows:
 |---|---|---|
 | Release 1 | [Recorded Presentation](https://1drv.ms/v/c/44ad8ea29acb7bf5/IQAXPbx3spOTSbwqgY7HggGNASzoGT_PsayHJIYYqBVG5Lc?e=xyOg6G) | [Release 1 notes](https://github.com/team-exception-handlers/TransitSync/releases/tag/Release_1) · [Slides](https://docs.google.com/presentation/d/10ll2VH4cBHSkHh4KYiL8QeMqWpek6zDXyl2MctDgDbE/edit?usp=sharing) |
 
-Iteration release notes: [Iteration 1](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_1), [Iteration 2](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_2), [Iteration 3](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_3).
+Iteration release notes: [Iteration 1](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_1), [Iteration 2](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_2), [Iteration 3](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_3), [Iteration 5](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_5), [Iteration 6](https://github.com/team-exception-handlers/TransitSync/releases/tag/Iteration_6).
 
 ## Project summary
 
