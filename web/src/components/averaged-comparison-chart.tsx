@@ -2,7 +2,7 @@
 /**
  * Time to depart with and without holding, averaged over several runs, with
  * each strategy's confidence range shaded behind its line (US-6.2, #276). Buckets
- * where the run ended before everyone left have a grey background (#545).
+ * where the run ended before everyone left are striped (#545).
  *
  * A separate chart from `ComparisonChart` because it plots another metric. Both
  * share the series colours, legend, axis look and styles.
@@ -43,9 +43,19 @@ import "./comparison-chart.css";
 // Light enough to read the lines and the other band through
 const BAND_OPACITY = 0.28;
 
-// Grey behind buckets the run end cut short; the legend swatch in the CSS matches it
-const CUT_SHORT_FILL = "#16191d";
-const CUT_SHORT_OPACITY = 0.07;
+// Stripes for buckets the run end cut short: 3.39:1 on white (WCAG asks 3:1), where a
+// flat grey light enough to see the bands through is 1.15:1. The legend swatch uses these too
+const CUT_SHORT_STRIPE = "#878c93";
+const CUT_SHORT_STRIPE_WIDTH = 1.5;
+const CUT_SHORT_STRIPE_GAP = 6;
+// Only one averaged chart is ever shown, so this ID is unique
+const CUT_SHORT_PATTERN_ID = "cut-short-stripes";
+// -45deg here slants like the pattern's rotate(45)
+const CUT_SHORT_SWATCH = {
+  background: "repeating-linear-gradient(-45deg, "
+    + `${CUT_SHORT_STRIPE} 0 ${CUT_SHORT_STRIPE_WIDTH}px, `
+    + `transparent ${CUT_SHORT_STRIPE_WIDTH}px ${CUT_SHORT_STRIPE_GAP}px)`,
+};
 
 // One tooltip line: the strategy's average and its range, or why there is none
 function tooltipLine(point: AveragedPoint, series: ChartSeries): string {
@@ -138,7 +148,7 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
           </li>
           {cutShort.length > 0 && (
             <li>
-              <span className="comparison-legend-cut-short" aria-hidden="true" />
+              <span className="comparison-legend-cut-short" style={CUT_SHORT_SWATCH} aria-hidden="true" />
               Cut short by the run end
             </li>
           )}
@@ -178,9 +188,26 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
               // Keep gaps hoverable, so an empty bucket can say why
               filterNull={false}
             />
-            {/* These share the bands' layer, so they must come before them */}
+            <defs>
+              <pattern
+                id={CUT_SHORT_PATTERN_ID}
+                width={CUT_SHORT_STRIPE_GAP}
+                height={CUT_SHORT_STRIPE_GAP}
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <line y2={CUT_SHORT_STRIPE_GAP} stroke={CUT_SHORT_STRIPE} strokeWidth={CUT_SHORT_STRIPE_WIDTH} />
+              </pattern>
+            </defs>
+            {/* Before the bands, which share their layer. Recharts fades these to 0.5 by default */}
             {cutShort.map(({ time_s, end_s }) => (
-              <ReferenceArea key={time_s} x1={time_s} x2={end_s} fill={CUT_SHORT_FILL} fillOpacity={CUT_SHORT_OPACITY} />
+              <ReferenceArea
+                key={time_s}
+                x1={time_s}
+                x2={end_s}
+                fill={`url(#${CUT_SHORT_PATTERN_ID})`}
+                fillOpacity={1}
+              />
             ))}
             {/* Recharts draws areas under lines. Both use straight segments: smoothing each
                 apart could bend a line out of its own band */}
@@ -233,7 +260,7 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
       </p>
       {cutShort.length > 0 && (
         <p className="comparison-chart-note">
-          Where the background is grey, the run ended before some passengers left, so a drop
+          Where the chart is striped, the run ended before some passengers left, so a drop
           there may not be real. Hover to see how many.
         </p>
       )}

@@ -156,7 +156,7 @@ describe("AveragedComparisonChart", () => {
     expect(note).toContain("Overlapping bands do not mean holding made no difference");
   });
 
-  it("puts grey behind only the buckets the run end cut short", () => {
+  it("stripes only the buckets the run end cut short", () => {
     // Nobody in the first bucket, one left out in the second, one capped without
     // holding in the third
     const { holding, noHolding } = COMPARISON;
@@ -174,26 +174,47 @@ describe("AveragedComparisonChart", () => {
       expect(start).toBeCloseTo(line[index + 1][0], 6);
       expect(widths[index]).toBeCloseTo(line[1][0] - line[0][0], 6);
     }
+    // Striped, and not faded
+    const areas = Array.from(container.querySelectorAll(".recharts-reference-area-rect"));
+    for (const area of areas) {
+      const id = /^url\(#(.+)\)$/.exec(area.getAttribute("fill") ?? "")?.[1];
+      expect(container.querySelector(`pattern[id="${id}"] line`)).not.toBeNull();
+      expect(area.getAttribute("fill-opacity")).toBe("1");
+    }
     // Behind the bands and lines
-    const [area] = Array.from(container.querySelectorAll(".recharts-reference-area-rect"));
+    const [area] = areas;
     for (const shape of Array.from(container.querySelectorAll(".recharts-area-area, .recharts-line-curve"))) {
       expect(area.compareDocumentPosition(shape)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
   });
 
-  it("explains the grey in the legend and the note", () => {
-    renderChart({ holding: [cutShort(COMPARISON.holding[0], 1, 0)], noHolding: [COMPARISON.noHolding[0]] });
+  it("explains the stripes in the legend and the note", () => {
+    const container = renderChart({
+      holding: [cutShort(COMPARISON.holding[0], 1, 0)], noHolding: [COMPARISON.noHolding[0]],
+    });
 
     const items = within(screen.getByRole("list", { name: "Strategies" })).getAllByRole("listitem");
     expect(items.at(-1)?.textContent).toBe("Cut short by the run end");
-    expect(screen.getByText(/^Where the background is grey, the run ended before some passengers left/)).toBeDefined();
+    expect(screen.getByText(/^Where the chart is striped, the run ended before some passengers left/)).toBeDefined();
+    // The swatch matches the stripes' colour, width and gap
+    const stripe = container.querySelector("pattern line");
+    const pattern = stripe?.parentElement;
+    const swatch = items.at(-1)?.querySelector<HTMLElement>(".comparison-legend-cut-short");
+    const [colour, width, gap] = [stripe?.getAttribute("stroke"), stripe?.getAttribute("stroke-width"),
+      pattern?.getAttribute("width")];
+    // The browser turns hex into rgb()
+    const probe = document.createElement("span");
+    probe.style.color = colour ?? "";
+    expect(probe.style.color).not.toBe("");
+    const stripes = `${probe.style.color} ${width}px, transparent ${width}px, transparent ${gap}px`;
+    expect(swatch?.style.background).toContain(stripes);
   });
 
-  it("neither draws nor explains grey when everyone left", () => {
+  it("neither draws nor explains stripes when everyone left", () => {
     const container = renderChart();
 
     expect(container.querySelectorAll(".recharts-reference-area-rect")).toHaveLength(0);
-    expect(screen.queryByText(/background is grey/)).toBeNull();
+    expect(screen.queryByText(/chart is striped/)).toBeNull();
   });
 
   it("says when holding changed nothing, with the run count", () => {
@@ -303,7 +324,7 @@ describe("AveragedComparisonChart", () => {
     ]);
   });
 
-  it("leaves a grey gap where nobody left, and says why on hover", async () => {
+  it("leaves a striped gap where nobody left, and says why on hover", async () => {
     const buckets = [bucket(0, 200, [190, 210]), nobodyLeft(300, 57)];
     const container = renderChart({ holding: buckets, noHolding: buckets }, 600);
 
