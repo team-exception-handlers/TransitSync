@@ -19,10 +19,10 @@ numpy==2.5.5
 numba==0.68.1
 
 # FastAPI backend and ASGI server.
-fastapi==0.165.2
+fastapi==0.168.0
 pydantic==2.14.4
 uvicorn==0.56.0
 
 # Supabase access and local connection settings.
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.10
 python-dotenv==1.2.4
