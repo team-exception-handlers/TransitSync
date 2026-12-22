@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 from api import simulation_run
 from api.main import create_app
 from api.passenger_outcomes import PassengerOutcome
+from api.simulation_comparison import NO_HOLDING_STRATEGY
 from api.simulation_replication import (
     CONFIDENCE_LEVELS,
     MAX_REPLICATIONS,
@@ -19,6 +20,7 @@ from api.simulation_replication import (
     interval_statistics,
     replication_statistics,
     required_replications,
+    run_replication_pairs,
     spawn_seeds,
 )
 from api.simulation_run import SimulationRunRequest
@@ -161,6 +163,51 @@ def test_replication_comparison_reports_a_mixed_up_pair_as_a_500(
 
     assert response.status_code == 500
     assert "seeds" in caplog.text
+
+
+def test_replication_rows_keep_passengers_who_never_left():
+    """Rows cover everyone in both runs; D_r covers only those who left (#545)."""
+
+    def run(request: SimulationRunRequest) -> SimpleNamespace:
+        # The run ends at 1000 s and everyone gets off at 100 s. "a" leaves at
+        # 200 s either way, "b" at 400 s without holding only, "c" in neither
+        # run, and "d" exists without holding only
+        departures_s = {"a": 200, "b": None, "c": None}
+        if request.strategy == NO_HOLDING_STRATEGY:
+            departures_s = {"a": 200, "b": 400, "c": None, "d": 200}
+        return SimpleNamespace(
+            seed=request.master_seed,
+            duration_s=1000,
+            start_clock_s=0,
+            passenger_outcomes=[
+                PassengerOutcome(
+                    passenger_id=passenger_id,
+                    connection_id=CONNECTION,
+                    alighting_s=100,
+                    departure_s=departure_s,
+                )
+                for passenger_id, departure_s in departures_s.items()
+            ],
+        )
+
+    service = SimpleNamespace(
+        starting_conditions=lambda _: SimpleNamespace(duration_s=1000, master_seed=42),
+        run_without_cache=run,
+    )
+    request = SimulationRunRequest(
+        connection_id=CONNECTION, strategy="connection_protection"
+    )
+    _, (replication,) = run_replication_pairs(service, request, 1)
+
+    # "a": 200 - 100 = 100 in both. "b": 1000 - 100 = 900 and 400 - 100 = 300
+    assert replication.rows == [
+        (100, (100, 100), True, True),
+        (100, (900, 300), False, True),
+        (100, None, False, False),
+    ]
+    # D_r still covers "a" and "b" only: (0 + 600) / 2 = 300
+    assert replication.summary.matched_passengers == 2
+    assert replication.summary.mean_difference_s == 300
 
 
 def test_replications_do_not_evict_cached_runs(monkeypatch: pytest.MonkeyPatch):

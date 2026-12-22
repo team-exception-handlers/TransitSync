@@ -24,8 +24,8 @@ vi.mock("../../src/lib/paired-comparison", async (original) => ({
 
 const AVERAGED: PairedComparison = {
   holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9,
-  holding: [{ start_s: 0, runs_used: 4, mean_s: 200, range_s: [190, 210] }],
-  noHolding: [{ start_s: 0, runs_used: 4, mean_s: 240, range_s: [225, 255] }],
+  holding: [{ start_s: 0, runs_used: 4, mean_s: 200, range_s: [190, 210], capped: 0, left_out: 0, passengers: 20 }],
+  noHolding: [{ start_s: 0, runs_used: 4, mean_s: 240, range_s: [225, 255], capped: 0, left_out: 0, passengers: 20 }],
   difference: {
     holding_mean_s: 200, no_holding_mean_s: 240, difference_s: -40, range_s: [-55, -25], runs_used: 4,
   },

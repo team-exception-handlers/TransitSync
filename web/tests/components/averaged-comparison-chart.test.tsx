@@ -1,6 +1,7 @@
 // AI contribution: 50% or more AI-generated
 // @vitest-environment jsdom
 // Compare chart averaged over several runs, with confidence ranges (US-6.2, #276)
+// and the buckets the run end cut short (#545)
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +10,15 @@ import type { ConfidenceRange, PairedComparison, StrategyBucket } from "../../sr
 import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
 const bucket = (start_s: number, mean_s: number, range_s: ConfidenceRange | null, runs_used = 4): StrategyBucket =>
-  ({ start_s, runs_used, mean_s, range_s });
+  ({ start_s, runs_used, mean_s, range_s, capped: 0, left_out: 0, passengers: 20 });
+
+// The same bucket with passengers the run end cut short; 1 of 20 is the 5% that stripes it
+const cutShort = (base: StrategyBucket, capped: number, left_out: number, passengers = 20): StrategyBucket =>
+  ({ ...base, capped, left_out, passengers });
+
+// A bucket where nobody left in any run
+const nobodyLeft = (start_s: number, left_out: number): StrategyBucket =>
+  ({ start_s, runs_used: 0, mean_s: null, range_s: null, capped: 0, left_out, passengers: left_out });
 
 // 4 runs at 90%, so a hard-coded 10 or 95% cannot pass. Both strategies average
 // 220 s in the second bucket, with different ranges
@@ -145,7 +154,81 @@ describe("AveragedComparisonChart", () => {
     expect(note).toContain("4 runs with different random seeds");
     expect(note).toContain("may not start at 0");
     expect(note).toContain("Overlapping bands do not mean holding made no difference");
-    expect(note).toContain("Near the end of the run");
+  });
+
+  it("stripes only the buckets the run end cut short", () => {
+    // Nobody in the first bucket, one left out in the second, one capped without
+    // holding in the third
+    const { holding, noHolding } = COMPARISON;
+    const container = renderChart({
+      holding: [holding[0], cutShort(holding[1], 0, 1), holding[2]],
+      noHolding: [noHolding[0], cutShort(noHolding[1], 0, 1), cutShort(noHolding[2], 1, 0)],
+    });
+
+    const [line] = pathPoints(container, ".recharts-line-curve");
+    const numbers = (name: string) => attributes(container, ".recharts-reference-area-rect", name).map(Number);
+    // The second and third buckets: each starts at its point and is one bucket wide
+    const [starts, widths] = [numbers("x"), numbers("width")];
+    expect(starts).toHaveLength(2);
+    for (const [index, start] of starts.entries()) {
+      expect(start).toBeCloseTo(line[index + 1][0], 6);
+      expect(widths[index]).toBeCloseTo(line[1][0] - line[0][0], 6);
+    }
+    // Striped, and not faded
+    const areas = Array.from(container.querySelectorAll(".recharts-reference-area-rect"));
+    for (const area of areas) {
+      const id = /^url\(#(.+)\)$/.exec(area.getAttribute("fill") ?? "")?.[1];
+      expect(container.querySelector(`pattern[id="${id}"] line`)).not.toBeNull();
+      expect(area.getAttribute("fill-opacity")).toBe("1");
+    }
+    // Behind the bands and lines
+    const [area] = areas;
+    for (const shape of Array.from(container.querySelectorAll(".recharts-area-area, .recharts-line-curve"))) {
+      expect(area.compareDocumentPosition(shape)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
+  it("explains the stripes in the legend and the note", () => {
+    const container = renderChart({
+      holding: [cutShort(COMPARISON.holding[0], 1, 0)], noHolding: [COMPARISON.noHolding[0]],
+    });
+
+    const items = within(screen.getByRole("list", { name: "Strategies" })).getAllByRole("listitem");
+    expect(items.at(-1)?.textContent).toBe("Cut short by the run end");
+    expect(screen.getByText(/^Where the chart is striped, at least 5% of the passengers had not left by the run end/)).toBeDefined();
+    // The swatch matches the stripes' colour, width and gap
+    const stripe = container.querySelector("pattern line");
+    const pattern = stripe?.parentElement;
+    const swatch = items.at(-1)?.querySelector<HTMLElement>(".comparison-legend-cut-short");
+    const [colour, width, gap] = [stripe?.getAttribute("stroke"), stripe?.getAttribute("stroke-width"),
+      pattern?.getAttribute("width")];
+    // The browser turns hex into rgb()
+    const probe = document.createElement("span");
+    probe.style.color = colour ?? "";
+    expect(probe.style.color).not.toBe("");
+    const stripes = `${probe.style.color} ${width}px, transparent ${width}px, transparent ${gap}px`;
+    expect(swatch?.style.background).toContain(stripes);
+  });
+
+  it("does not stripe a bucket with under 5% cut short, but counts them on hover", async () => {
+    // 1 of 160 passengers is 0.6%
+    const few = [cutShort(bucket(0, 200, [190, 210]), 0, 1, 160)];
+    const container = renderChart({ holding: few, noHolding: few }, 300);
+
+    expect(container.querySelectorAll(".recharts-reference-area-rect")).toHaveLength(0);
+    expect(screen.queryByText("Cut short by the run end")).toBeNull();
+    expect(screen.queryByText(/chart is striped/)).toBeNull();
+    expect((await hoverAt(container, 70)).slice(3)).toStrictEqual([
+      "Had not left by the run end, of 160 passengers over 4 runs:",
+      "With either strategy: 1 not in the averages",
+    ]);
+  });
+
+  it("neither draws nor explains stripes when everyone left", () => {
+    const container = renderChart();
+
+    expect(container.querySelectorAll(".recharts-reference-area-rect")).toHaveLength(0);
+    expect(screen.queryByText(/chart is striped/)).toBeNull();
   });
 
   it("says when holding changed nothing, with the run count", () => {
@@ -225,6 +308,48 @@ describe("AveragedComparisonChart", () => {
     expect(await hoverAt(container, 70)).toContain("No holding: 200.0 s · too few runs for a range");
     expect(await hoverAt(container, 780)).toStrictEqual([
       "5m 0s – 10m 0s", "No holding: no passengers", "Holding (Connection protection): no passengers",
+    ]);
+  });
+
+  it("counts on hover who had not left, for each strategy and for both", async () => {
+    const container = renderChart({
+      holding: [cutShort(bucket(0, 200, [190, 210]), 2, 548, 600)],
+      noHolding: [cutShort(bucket(0, 240, [225, 255]), 27, 548, 600)],
+    }, 300);
+
+    expect(await hoverAt(container, 70)).toStrictEqual([
+      "0m 0s – 5m 0s",
+      "No holding: 240.0 s (225.0 to 255.0 s)",
+      "Holding (Connection protection): 200.0 s (190.0 to 210.0 s)",
+      "Had not left by the run end, of 600 passengers over 4 runs:",
+      "No holding: 27 counted as leaving at the run end",
+      "Holding (Connection protection): 2 counted as leaving at the run end",
+      "With either strategy: 548 not in the averages",
+    ]);
+  });
+
+  it("names only the counts above 0 on hover", async () => {
+    const container = renderChart({
+      holding: [bucket(0, 200, [190, 210])], noHolding: [cutShort(bucket(0, 240, [225, 255]), 1, 0)],
+    }, 300);
+
+    expect((await hoverAt(container, 70)).slice(3)).toStrictEqual([
+      "Had not left by the run end, of 20 passengers over 4 runs:", "No holding: 1 counted as leaving at the run end",
+    ]);
+  });
+
+  it("leaves a striped gap where nobody left, and says why on hover", async () => {
+    const buckets = [bucket(0, 200, [190, 210]), nobodyLeft(300, 57)];
+    const container = renderChart({ holding: buckets, noHolding: buckets }, 600);
+
+    expect(container.querySelectorAll(".recharts-reference-area-rect")).toHaveLength(1);
+    expect(container.querySelectorAll(".recharts-line-dot")).toHaveLength(2);
+    expect(await hoverAt(container, 780)).toStrictEqual([
+      "5m 0s – 10m 0s",
+      "No holding: no average",
+      "Holding (Connection protection): no average",
+      "Had not left by the run end, of 57 passengers over 4 runs:",
+      "With either strategy: 57 not in the averages",
     ]);
   });
 

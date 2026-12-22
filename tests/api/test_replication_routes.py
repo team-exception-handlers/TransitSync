@@ -69,6 +69,27 @@ def test_paired_comparison_means_differ_by_d_bar(paired):
     )
 
 
+def test_bucket_counts_add_up_to_the_passenger_split(paired):
+    """Each passenger cut short is in one bucket, and in the split (#545)."""
+    body = paired.json()
+    splits = [summary["passenger_split"] for summary in body["summaries"]]
+    holding, no_holding = body["holding"]["buckets"], body["no_holding"]["buckets"]
+    left_out = sum(bucket["left_out_passengers"] for bucket in holding)
+
+    # This run has passengers who never left, so the totals are not just zeros
+    assert left_out > 0
+    # Nobody is missing from a run here, so not_compared is only those left out
+    assert left_out == sum(split["not_compared"] for split in splits)
+    assert sum(
+        bucket["capped_passengers"] for bucket in [*holding, *no_holding]
+    ) == sum(split["left_in_one_run"] for split in splits)
+    # Everyone is in one bucket, and in one group of the split
+    groups = ("better_off", "worse_off", "unaffected", "not_compared")
+    assert sum(bucket["passengers"] for bucket in holding) == sum(
+        split[group] for split in splits for group in groups
+    )
+
+
 def test_paired_comparison_is_byte_identical_for_the_same_request(client, paired):
     again = client.post("/simulation/paired-comparison", json=SETTINGS)
 

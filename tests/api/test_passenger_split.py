@@ -1,6 +1,7 @@
 # AI contribution: 50% or more AI-generated
 """Better off, worse off and unaffected passengers with a 30 s threshold (#284),
-and each passenger's time to depart with and without holding (#280)."""
+each passenger's time to depart with and without holding (#280), and the rows
+that keep those who never left (#545)."""
 
 import pytest
 from hypothesis import given
@@ -10,6 +11,7 @@ from api.passenger_outcomes import MatchedPassenger, PassengerOutcome
 from api.passenger_split import (
     classify,
     outcome_difference,
+    passenger_row,
     split_passengers,
     time_to_depart,
     time_to_depart_means,
@@ -133,6 +135,39 @@ def test_time_to_depart_skips_passengers_without_a_difference(passenger):
     """The same passengers as D are left out: missing from a run or never left."""
     assert time_to_depart(passenger, RUN_END_S) is None
     assert outcome_difference(passenger, RUN_END_S) is None
+
+
+# Alights at 115 s with holding and 100 s without, so a row built from the wrong
+# run's alighting fails. The run ends at 1000 s
+@pytest.mark.parametrize(
+    ("held_s", "baseline_s", "expected"),
+    [
+        # Left in both: 180 - 100 = 80 and 400 - 100 = 300
+        (180, 400, (100, (80, 300), True, True)),
+        # Left in one run only: 1000 - 100 = 900 for the other
+        (None, 400, (100, (900, 300), False, True)),
+        (180, None, (100, (80, 900), True, False)),
+        # Left in neither: the row stays, without times
+        (None, None, (100, None, False, False)),
+        # Leaving exactly at the run end is a real departure
+        (1000, 1000, (100, (900, 900), True, True)),
+    ],
+)
+def test_passenger_row_marks_the_runs_they_left_in(held_s, baseline_s, expected):
+    passenger = MatchedPassenger(
+        passenger_id="p",
+        selected_strategy=side(held_s, alighting_s=115),
+        without_holding=side(baseline_s, alighting_s=100),
+    )
+    assert passenger_row(passenger, RUN_END_S) == expected
+
+
+@pytest.mark.parametrize(("held", "baseline"), [(None, side(500)), (side(400), None)])
+def test_passenger_row_skips_passengers_missing_from_a_run(held, baseline):
+    passenger = MatchedPassenger(
+        passenger_id="p", selected_strategy=held, without_holding=baseline
+    )
+    assert passenger_row(passenger, RUN_END_S) is None
 
 
 def test_means_average_each_strategy_over_the_passengers_compared():

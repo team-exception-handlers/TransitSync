@@ -12,6 +12,9 @@ bucket, each with the confidence interval from Mathematical Foundations
 section 10 ("Confidence intervals and replication count"). These intervals
 describe each strategy on its own. Whether holding helps is decided by the
 interval on D_bar, which the paired comparison also reports.
+
+Each bucket also counts the passengers the run end cut short (#545), so a lower
+mean in the last buckets is not read as a real drop.
 """
 
 from collections import defaultdict
@@ -21,6 +24,7 @@ from typing import Final, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.passenger_split import PassengerRow
 from api.simulation_comparison import NO_HOLDING_STRATEGY
 from api.simulation_replication import (
     DEFAULT_CONFIDENCE_LEVEL,
@@ -38,16 +42,32 @@ from api.simulation_run import SimulationRunRequest, SimulationRunService
 BUCKET_S: Final = 300
 
 
+class BucketSummary(NamedTuple):
+    """One replication's passengers who got off in one 5-minute bucket.
+
+    Pairs are (holding, no holding).
+    """
+
+    # Mean time to depart in seconds, or None when nobody left in either run
+    means: tuple[float, float] | None
+    # Left in the other run only, so the run end is their departure in the mean
+    capped: tuple[int, int]
+    # Left in neither run, so they are in no mean
+    left_out: int
+    # Everyone in the bucket, so the counts above can be read as a share
+    passengers: int
+
+
 class ReplicationTimes(NamedTuple):
     """One replication's mean time to depart as (holding, no holding) pairs.
 
-    `overall` is None when no passenger could be compared, and then
-    `buckets` is empty. A bucket appears only if it had passengers.
+    `overall` is None when no passenger could be compared, and then no bucket
+    has means. A bucket appears only if it had passengers.
     """
 
     overall: tuple[float, float] | None
-    # Bucket start (s from run start) -> (holding mean, no-holding mean)
-    buckets: dict[int, tuple[float, float]]
+    # Bucket start (s from run start) -> its means and counts
+    buckets: dict[int, BucketSummary]
 
 
 class TimeBucket(BaseModel):
@@ -58,17 +78,36 @@ class TimeBucket(BaseModel):
     start_s: int = Field(ge=0, description="Seconds from run start")
     end_s: int = Field(gt=0)
     replications_used: int = Field(
-        ge=1, description="Replications with a passenger in this bucket"
+        ge=0,
+        description="Replications where a passenger in this bucket left in "
+        "at least one run",
     )
-    mean_s: float = Field(
+    mean_s: float | None = Field(
         description=(
-            "Passengers still waiting when the run ends count the run end as "
-            "their departure, so the last buckets before the run end are a "
-            "lower bound"
+            "Over the passengers who left in at least one run, and null when "
+            "nobody here did. It can read too low when capped_passengers or "
+            "left_out_passengers is above 0"
         )
     )
     confidence_interval_s: tuple[float, float] | None = Field(
-        description="Null when fewer than two replications have a passenger here"
+        description="Null when fewer than two replications have a mean here"
+    )
+    capped_passengers: int = Field(
+        ge=0,
+        description="Passengers who had not left by the run end with this "
+        "strategy but did with the other, so the run end counts as their "
+        "departure in mean_s. A total over all replications",
+    )
+    left_out_passengers: int = Field(
+        ge=0,
+        description="Passengers who had not left by the run end with either "
+        "strategy, so they are not in mean_s. A total over all replications, "
+        "the same for both strategies",
+    )
+    passengers: int = Field(
+        ge=1,
+        description="Everyone in this bucket, whether or not they left. A total "
+        "over all replications, the same for both strategies",
     )
 
 
@@ -84,9 +123,8 @@ class StrategyResult(BaseModel):
     )
     mean_s: float | None = Field(
         description=(
-            "Null when no replication had a compared passenger. A lower bound "
-            "when some passengers are still waiting at the run end, which "
-            "counts as their departure"
+            "Null when no replication had a compared passenger. It can read too "
+            "low when a bucket has capped_passengers or left_out_passengers"
         )
     )
     confidence_interval_s: tuple[float, float] | None = Field(
@@ -95,22 +133,34 @@ class StrategyResult(BaseModel):
     buckets: list[TimeBucket]
 
 
-def bucket_means(
-    rows: Sequence[tuple[float, float, float]],
-) -> dict[int, tuple[float, float]]:
-    """Mean time to depart per bucket from (alighting, Y_hold, Y_no_hold) rows.
+def _summarize_bucket(rows: Sequence[PassengerRow]) -> BucketSummary:
+    """Average the passengers who left in a run, and count those cut short."""
+    times = [row.times_s for row in rows if row.times_s is not None]
+    means = None
+    if times:
+        means = (fmean(h for h, _ in times), fmean(n for _, n in times))
+    return BucketSummary(
+        means=means,
+        capped=(
+            sum(r.left_without_holding and not r.left_with_holding for r in rows),
+            sum(r.left_with_holding and not r.left_without_holding for r in rows),
+        ),
+        left_out=len(rows) - len(times),
+        passengers=len(rows),
+    )
+
+
+def summarize_buckets(rows: Sequence[PassengerRow]) -> dict[int, BucketSummary]:
+    """One replication's means and counts per 5-minute bucket.
 
     Buckets go by no-holding alighting time, the same for both strategies, so
     each bucket compares the same passengers.
     """
-    buckets: defaultdict[int, list[tuple[float, float]]] = defaultdict(list)
-    for alighting_s, holding_s, no_holding_s in rows:
-        buckets[int(alighting_s // BUCKET_S) * BUCKET_S].append(
-            (holding_s, no_holding_s)
-        )
+    buckets: defaultdict[int, list[PassengerRow]] = defaultdict(list)
+    for row in rows:
+        buckets[int(row.alighting_s // BUCKET_S) * BUCKET_S].append(row)
     return {
-        start: (fmean(h for h, _ in pairs), fmean(n for _, n in pairs))
-        for start, pairs in sorted(buckets.items())
+        start: _summarize_bucket(bucket) for start, bucket in sorted(buckets.items())
     }
 
 
@@ -126,8 +176,9 @@ def _strategy_result(
     starts = sorted({start for r in replications for start in r.buckets})
     buckets = []
     for start in starts:
-        # Only replications with passengers in this bucket have a value for it
-        values = [r.buckets[start][side] for r in replications if start in r.buckets]
+        # Counts cover every replication here, including those without a mean
+        here = [r.buckets[start] for r in replications if start in r.buckets]
+        values = [seen.means[side] for seen in here if seen.means is not None]
         bucket = interval_statistics(values, confidence_level)
         buckets.append(
             TimeBucket(
@@ -136,6 +187,9 @@ def _strategy_result(
                 replications_used=len(values),
                 mean_s=bucket.mean_s,
                 confidence_interval_s=bucket.confidence_interval_s,
+                capped_passengers=sum(seen.capped[side] for seen in here),
+                left_out_passengers=sum(seen.left_out for seen in here),
+                passengers=sum(seen.passengers for seen in here),
             )
         )
     return StrategyResult(
@@ -187,12 +241,12 @@ class PairedComparisonResponse(ReplicationComparisonResponse):
 
 
 def _replication_times(run: ReplicationRun) -> ReplicationTimes:
-    """One replication's overall and bucket means for `strategy_results`."""
+    """One replication's overall means and buckets for `strategy_results`."""
     holding_s, no_holding_s = run.summary.holding_mean_s, run.summary.no_holding_mean_s
     overall = None
     if holding_s is not None and no_holding_s is not None:
         overall = (holding_s, no_holding_s)
-    return ReplicationTimes(overall=overall, buckets=bucket_means(run.times))
+    return ReplicationTimes(overall=overall, buckets=summarize_buckets(run.rows))
 
 
 def run_paired_comparison(

@@ -13,7 +13,7 @@ stands in for that departure and their D is a lower bound on the real change.
 import math
 from collections.abc import Sequence
 from statistics import fmean
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -48,6 +48,21 @@ class PassengerSplit(BaseModel):
     total_time_lost_s: float
     average_time_saved_s: float | None
     average_time_lost_s: float | None
+
+
+class PassengerRow(NamedTuple):
+    """One passenger of a paired run, kept even if they never left (#545).
+
+    Someone who had not left by the run end may be walking, on the platform,
+    or on a train that has not left yet.
+    """
+
+    # When they got off the feeder without holding, in seconds from run start
+    alighting_s: float
+    # (Y_hold, Y_no_hold) in seconds, or None when they left in neither run
+    times_s: tuple[float, float] | None
+    left_with_holding: bool
+    left_without_holding: bool
 
 
 class TimeToDepartMeans(BaseModel):
@@ -105,6 +120,23 @@ def time_to_depart(
     origin_s = passenger.without_holding.alighting_s
     held_s, baseline_s = departures
     return held_s - origin_s, baseline_s - origin_s
+
+
+def passenger_row(passenger: MatchedPassenger, run_end_s: float) -> PassengerRow | None:
+    """Their row, or None when they are missing from a run.
+
+    If they left in one run only, the run end stands in for the other departure
+    in `times_s`. If they left in neither, they have no times.
+    """
+    held, baseline = passenger.selected_strategy, passenger.without_holding
+    if held is None or baseline is None:
+        return None
+    return PassengerRow(
+        alighting_s=baseline.alighting_s,
+        times_s=time_to_depart(passenger, run_end_s),
+        left_with_holding=held.departure_s is not None,
+        left_without_holding=baseline.departure_s is not None,
+    )
 
 
 def time_to_depart_means(

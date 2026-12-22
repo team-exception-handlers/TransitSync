@@ -11,6 +11,8 @@
 .comparison-legend-swatch[data-line-style="dashed"] { border-top-style: dashed; }
 /* A shaded block, like the confidence bands of the averaged chart (#276) */
 .comparison-legend-band { display: inline-block; width: 22px; height: 12px; border-radius: 2px; background: rgb(22 25 29 / 28%); }
+/* Cut-short swatch (#545); the chart sets its stripes */
+.comparison-legend-cut-short { display: inline-block; width: 22px; height: 12px; }
 /* Fixed height: ResponsiveContainer fills its parent, so the parent needs one */
 .comparison-chart-canvas { height: 280px; margin-top: 8px; }
 .comparison-chart-note { margin: 6px 0 0; color: #5b6168; font-size: 12px; }
