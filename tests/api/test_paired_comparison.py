@@ -22,9 +22,9 @@ from api.simulation_replication import MAX_REPLICATIONS
 HOLDING = "connection_protection"
 
 
-def summary(means, *, capped=(0, 0), left_out=0):
-    """One replication's bucket, by default with nobody cut short."""
-    return BucketSummary(means, capped, left_out)
+def summary(means, *, capped=(0, 0), left_out=0, passengers=1):
+    """One replication's bucket, by default one passenger and nobody cut short."""
+    return BucketSummary(means, capped, left_out, passengers)
 
 
 # Four replications, as (holding, no holding) mean times to depart in seconds.
@@ -57,7 +57,7 @@ def test_summarize_buckets_group_by_five_minutes_of_no_holding_alighting():
     ]
 
     assert summarize_buckets(rows) == {
-        0: summary((50.0, 180.0)),
+        0: summary((50.0, 180.0), passengers=2),
         300: summary((10.0, 20.0)),
     }
 
@@ -80,7 +80,7 @@ def test_summarize_buckets_count_passengers_the_run_end_cut_short():
 
     assert summarize_buckets(rows) == {
         3000: summary(None, left_out=1),
-        3300: summary((110.0, 120.0), capped=(1, 2), left_out=1),
+        3300: summary((110.0, 120.0), capped=(1, 2), left_out=1, passengers=5),
     }
 
 
@@ -146,11 +146,11 @@ def test_a_bucket_with_one_replication_has_a_mean_but_no_interval():
 def test_bucket_counts_are_totals_over_every_replication():
     # The second replication has nobody who left, so it adds its 5 left out
     # passengers but no mean. Holding: capped 2 + 0 + 1 = 3, no holding:
-    # 0 + 0 + 4 = 4, left out: 3 + 5 + 0 = 8
+    # 0 + 0 + 4 = 4, left out: 3 + 5 + 0 = 8, passengers: 10 + 5 + 20 = 35
     buckets = [
-        summary((100.0, 200.0), capped=(2, 0), left_out=3),
-        summary(None, left_out=5),
-        summary((120.0, 240.0), capped=(1, 4)),
+        summary((100.0, 200.0), capped=(2, 0), left_out=3, passengers=10),
+        summary(None, left_out=5, passengers=5),
+        summary((120.0, 240.0), capped=(1, 4), passengers=20),
     ]
     replications = [ReplicationTimes((100.0, 200.0), {3300: b}) for b in buckets]
     results = strategy_results(HOLDING, replications)
@@ -158,6 +158,7 @@ def test_bucket_counts_are_totals_over_every_replication():
     (held,), (base,) = (result.buckets for result in results)
     assert (held.capped_passengers, base.capped_passengers) == (3, 4)
     assert held.left_out_passengers == base.left_out_passengers == 8
+    assert held.passengers == base.passengers == 35
     # Means (100 + 120) / 2 and (200 + 240) / 2, over the two with one
     assert held.replications_used == base.replications_used == 2
     assert (held.mean_s, base.mean_s) == (110.0, 220.0)
@@ -178,6 +179,7 @@ def test_a_bucket_where_nobody_left_has_counts_but_no_mean(alighting_s, start_s)
         assert bucket.mean_s is None
         assert bucket.confidence_interval_s is None
         assert (bucket.capped_passengers, bucket.left_out_passengers) == (0, 7)
+        assert bucket.passengers == 7
 
 
 def test_no_compared_passengers_gives_no_mean_and_no_buckets():
@@ -199,10 +201,19 @@ def test_strategy_results_reject_a_level_without_a_table():
 times = st.floats(min_value=0, max_value=7200)
 pairs = st.tuples(times, times)
 counts = st.integers(min_value=0, max_value=200)
+# A bucket exists only if someone is in it
+totals = st.integers(min_value=1, max_value=200)
+
+
+def bucket_with_a_mean(means, capped, left_out, left_in_both):
+    """A bucket whose passengers are the sum of its separate groups."""
+    return BucketSummary(means, capped, left_out, sum(capped) + left_out + left_in_both)
+
+
 # A bucket has a mean, or only passengers who never left
 bucket_summaries = st.one_of(
-    st.builds(BucketSummary, pairs, st.tuples(counts, counts), counts),
-    st.builds(BucketSummary, st.none(), st.just((0, 0)), st.integers(1, 200)),
+    st.builds(bucket_with_a_mean, pairs, st.tuples(counts, counts), counts, totals),
+    totals.map(lambda n: BucketSummary(None, (0, 0), n, n)),
 )
 replication_times = st.builds(
     ReplicationTimes,
@@ -263,6 +274,7 @@ def test_passengers_who_never_left_change_no_mean(left, stayed):
     after = summarize_buckets([*left, *stayed])
 
     assert sum(b.left_out for b in after.values()) == len(stayed)
+    assert sum(b.passengers for b in after.values()) == len(left) + len(stayed)
     for start, seen in after.items():
         expected = before.get(start, summary(None))
         assert seen.means == expected.means

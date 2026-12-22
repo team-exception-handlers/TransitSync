@@ -54,6 +54,8 @@ class BucketSummary(NamedTuple):
     capped: tuple[int, int]
     # Left in neither run, so they are in no mean
     left_out: int
+    # Everyone in the bucket, so the counts above can be read as a share
+    passengers: int
 
 
 class ReplicationTimes(NamedTuple):
@@ -102,6 +104,11 @@ class TimeBucket(BaseModel):
         "strategy, so they are not in mean_s. A total over all replications, "
         "the same for both strategies",
     )
+    passengers: int = Field(
+        ge=1,
+        description="Everyone in this bucket, whether or not they left. A total "
+        "over all replications, the same for both strategies",
+    )
 
 
 class StrategyResult(BaseModel):
@@ -139,6 +146,7 @@ def _summarize_bucket(rows: Sequence[PassengerRow]) -> BucketSummary:
             sum(r.left_with_holding and not r.left_without_holding for r in rows),
         ),
         left_out=len(rows) - len(times),
+        passengers=len(rows),
     )
 
 
@@ -181,6 +189,7 @@ def _strategy_result(
                 confidence_interval_s=bucket.confidence_interval_s,
                 capped_passengers=sum(seen.capped[side] for seen in here),
                 left_out_passengers=sum(seen.left_out for seen in here),
+                passengers=sum(seen.passengers for seen in here),
             )
         )
     return StrategyResult(

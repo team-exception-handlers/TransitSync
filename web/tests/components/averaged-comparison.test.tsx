@@ -24,8 +24,8 @@ const AVERAGED_CHART = "Time to depart: holding vs no holding";
 
 const AVERAGED: PairedComparison = {
   holdingStrategy: "connection_protection", replications: 4, confidenceLevel: 0.9,
-  holding: [{ start_s: 0, runs_used: 4, mean_s: 200, range_s: [190, 210], capped: 0, left_out: 0 }],
-  noHolding: [{ start_s: 0, runs_used: 4, mean_s: 240, range_s: [225, 255], capped: 0, left_out: 0 }],
+  holding: [{ start_s: 0, runs_used: 4, mean_s: 200, range_s: [190, 210], capped: 0, left_out: 0, passengers: 20 }],
+  noHolding: [{ start_s: 0, runs_used: 4, mean_s: 240, range_s: [225, 255], capped: 0, left_out: 0, passengers: 20 }],
   difference: null,
 };
 

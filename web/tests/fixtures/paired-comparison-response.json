@@ -99,7 +99,8 @@
           282.9807643726158
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 234
       },
       {
         "start_s": 300,
@@ -111,7 +112,8 @@
           298.9119186779425
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 194
       },
       {
         "start_s": 600,
@@ -123,7 +125,8 @@
           271.22015418994664
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 368
       },
       {
         "start_s": 900,
@@ -135,7 +138,8 @@
           267.99783869486987
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 225
       },
       {
         "start_s": 1200,
@@ -147,7 +151,8 @@
           215.7082777985638
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 188
       },
       {
         "start_s": 1500,
@@ -159,7 +164,8 @@
           246.1564604108234
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 385
       },
       {
         "start_s": 1800,
@@ -171,7 +177,8 @@
           276.48515728871615
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 191
       },
       {
         "start_s": 2100,
@@ -183,7 +190,8 @@
           232.49098868723433
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 354
       },
       {
         "start_s": 2400,
@@ -195,7 +203,8 @@
           278.9250482732633
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 218
       },
       {
         "start_s": 2700,
@@ -207,7 +216,8 @@
           253.17322381617748
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 3
+        "left_out_passengers": 3,
+        "passengers": 366
       },
       {
         "start_s": 3000,
@@ -219,7 +229,8 @@
           206.5310265650611
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 13
+        "left_out_passengers": 13,
+        "passengers": 178
       },
       {
         "start_s": 3300,
@@ -231,7 +242,8 @@
           41.83783333333333
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 173
+        "left_out_passengers": 173,
+        "passengers": 183
       }
     ]
   },
@@ -254,7 +266,8 @@
           291.50472416646767
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 234
       },
       {
         "start_s": 300,
@@ -266,7 +279,8 @@
           301.2810666666667
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 194
       },
       {
         "start_s": 600,
@@ -278,7 +292,8 @@
           271.22015418994664
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 368
       },
       {
         "start_s": 900,
@@ -290,7 +305,8 @@
           267.99783869486987
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 225
       },
       {
         "start_s": 1200,
@@ -302,7 +318,8 @@
           215.7082777985638
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 188
       },
       {
         "start_s": 1500,
@@ -314,7 +331,8 @@
           246.1564604108234
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 385
       },
       {
         "start_s": 1800,
@@ -326,7 +344,8 @@
           276.5907238082223
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 191
       },
       {
         "start_s": 2100,
@@ -338,7 +357,8 @@
           228.59379622575523
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 354
       },
       {
         "start_s": 2400,
@@ -350,7 +370,8 @@
           301.97715494192744
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 0
+        "left_out_passengers": 0,
+        "passengers": 218
       },
       {
         "start_s": 2700,
@@ -362,7 +383,8 @@
           258.39180867816054
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 3
+        "left_out_passengers": 3,
+        "passengers": 366
       },
       {
         "start_s": 3000,
@@ -374,7 +396,8 @@
           209.75858383601135
         ],
         "capped_passengers": 0,
-        "left_out_passengers": 13
+        "left_out_passengers": 13,
+        "passengers": 178
       },
       {
         "start_s": 3300,
@@ -386,7 +409,8 @@
           165.5675
         ],
         "capped_passengers": 3,
-        "left_out_passengers": 173
+        "left_out_passengers": 173,
+        "passengers": 183
       }
     ]
   }

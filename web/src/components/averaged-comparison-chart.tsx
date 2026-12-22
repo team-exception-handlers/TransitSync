@@ -2,7 +2,7 @@
 /**
  * Time to depart with and without holding, averaged over several runs, with
  * each strategy's confidence range shaded behind its line (US-6.2, #276). Buckets
- * where the run ended before everyone left are striped (#545).
+ * where the run ended before many of the passengers left are striped (#545).
  *
  * A separate chart from `ComparisonChart` because it plots another metric. Both
  * share the series colours, legend, axis look and styles.
@@ -31,6 +31,8 @@ import {
 } from "../lib/delay-series";
 import {
   averagedSeries,
+  CUT_SHORT_PERCENT,
+  cutShortCount,
   holdingChangedNothing,
   isCutShort,
   type AveragedPoint,
@@ -69,11 +71,11 @@ function tooltipLine(point: AveragedPoint, series: ChartSeries): string {
   return `${average} (${range_s[0].toFixed(1)} to ${range_s[1].toFixed(1)} s)`;
 }
 
-// Tooltip lines counting the passengers cut short, if any. "Had not left" covers
-// walking, on the platform and on a train that has not left yet
+// Tooltip lines counting the passengers cut short, if any, even too few for stripes.
+// "Had not left" covers walking, on the platform and on a train that has not left yet
 function cutShortLines(point: AveragedPoint, series: readonly ChartSeries[], replications: number): string[] {
-  if (!isCutShort(point)) return [];
-  const lines = [`Had not left by the run end, over ${replications} runs:`];
+  if (cutShortCount(point) === 0) return [];
+  const lines = [`Had not left by the run end, of ${point.passengers} passengers over ${replications} runs:`];
   for (const { label, cappedKey } of series) {
     if (point[cappedKey] > 0) lines.push(`${label}: ${point[cappedKey]} counted as leaving at the run end`);
   }
@@ -260,8 +262,9 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
       </p>
       {cutShort.length > 0 && (
         <p className="comparison-chart-note">
-          Where the chart is striped, the run ended before some passengers left, so a drop
-          there may not be real. Hover to see how many.
+          Where the chart is striped, at least {CUT_SHORT_PERCENT}% of the passengers had not
+          left by the run end with one or both strategies, so a drop there may not be real.
+          Hover over any part of the chart to see how many.
         </p>
       )}
     </section>

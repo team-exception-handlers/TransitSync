@@ -19,6 +19,10 @@ export const PAIRED_REPLICATIONS = 10;
 // Seconds by which a difference and its two means may disagree
 const ROUNDING_S = 1e-6;
 
+// The chart marks a bucket from this share of its passengers cut short (#545). In
+// one-hour runs at all three connections, buckets had at most 1.6% or at least 7%
+export const CUT_SHORT_PERCENT = 5;
+
 // Lower and upper end, in seconds
 export type ConfidenceRange = readonly [number, number];
 
@@ -37,6 +41,8 @@ export interface StrategyBucket {
   capped: number;
   // Left with neither strategy, so in no mean; the same for both strategies
   left_out: number;
+  // Everyone here over all runs, whether or not they left
+  passengers: number;
 }
 
 // Both strategies over the whole run, and D_bar from Mathematical Foundations
@@ -78,6 +84,7 @@ export interface AveragedPoint {
   holding_capped: number;
   no_holding_capped: number;
   left_out: number;
+  passengers: number;
 }
 
 type Fields = Record<string, unknown>;
@@ -107,25 +114,30 @@ function isRangeOrNull(value: unknown, mean_s: number): value is ConfidenceRange
 function parseBucket(value: unknown, side: string): StrategyBucket {
   const {
     start_s, replications_used: runs_used, mean_s, confidence_interval_s: range_s,
-    capped_passengers: capped, left_out_passengers: left_out,
+    capped_passengers: capped, left_out_passengers: left_out, passengers,
   } = fieldsOf(value);
   const startsOnGrid = isFiniteNumber(start_s) && start_s >= 0 && start_s % COMPARISON_BUCKET_S === 0;
-  if (startsOnGrid && isCount(capped) && isCount(left_out)) {
+  if (startsOnGrid && isCount(capped) && isCount(left_out) && isCount(passengers)) {
     // Nobody left in any run: no mean, and everyone here is left out
-    if (runs_used === 0 && mean_s === null && range_s === null && capped === 0 && left_out > 0) {
-      return { start_s, runs_used, mean_s: null, range_s: null, capped, left_out };
+    if (runs_used === 0 && mean_s === null && range_s === null && capped === 0
+      && left_out > 0 && left_out === passengers) {
+      return { start_s, runs_used, mean_s: null, range_s: null, capped, left_out, passengers };
     }
-    if (isRunCount(runs_used) && isFiniteNumber(mean_s) && isRangeOrNull(range_s, mean_s)) {
-      return { start_s, runs_used, mean_s, range_s, capped, left_out };
+    // A mean needs someone who left, so not everyone can be left out
+    if (isRunCount(runs_used) && isFiniteNumber(mean_s) && isRangeOrNull(range_s, mean_s)
+      && left_out < passengers && capped + left_out <= passengers) {
+      return { start_s, runs_used, mean_s, range_s, capped, left_out, passengers };
     }
   }
   throw new TypeError(`Invalid ${side} bucket`);
 }
 
-// What two strategies' buckets share when they cover the same passengers
+// What two strategies' buckets share when they cover the same passengers. Nobody is
+// capped with both, so all the counts together fit in the bucket
 const coversSamePassengers = (bucket: StrategyBucket, other: StrategyBucket) =>
   bucket.start_s === other.start_s && bucket.runs_used === other.runs_used
-  && bucket.left_out === other.left_out;
+  && bucket.left_out === other.left_out && bucket.passengers === other.passengers
+  && bucket.left_out + bucket.capped + other.capped <= bucket.passengers;
 
 // One strategy's buckets, in time order and without repeats
 function parseBuckets(value: unknown, side: string): StrategyBucket[] {
@@ -197,9 +209,14 @@ export function holdingChangedNothing({ holding, noHolding }: PairedComparison):
   return measured && JSON.stringify(holding) === JSON.stringify(noHolding);
 }
 
-// True when the run ended before some of this bucket's passengers left (#545)
+// Passengers the run end cut short with either strategy; nobody is in two of the counts
+export const cutShortCount = (point: AveragedPoint): number =>
+  point.left_out + point.holding_capped + point.no_holding_capped;
+
+// True when enough of the bucket was cut short to mark it (#545). Whole numbers, so
+// exactly 5% always counts
 export const isCutShort = (point: AveragedPoint): boolean =>
-  point.left_out > 0 || point.holding_capped > 0 || point.no_holding_capped > 0;
+  point.passengers > 0 && cutShortCount(point) * 100 >= CUT_SHORT_PERCENT * point.passengers;
 
 /**
  * One point per 5-minute bucket over `[0, duration_s]` seconds. Buckets the API
@@ -227,6 +244,7 @@ export function averagedSeries(
       holding_capped: held?.capped ?? 0,
       no_holding_capped: base?.capped ?? 0,
       left_out: held?.left_out ?? 0,
+      passengers: held?.passengers ?? 0,
     };
   });
 }

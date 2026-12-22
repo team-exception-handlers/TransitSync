@@ -83,6 +83,11 @@ def test_bucket_counts_add_up_to_the_passenger_split(paired):
     assert sum(
         bucket["capped_passengers"] for bucket in [*holding, *no_holding]
     ) == sum(split["left_in_one_run"] for split in splits)
+    # Everyone is in one bucket, and in one group of the split
+    groups = ("better_off", "worse_off", "unaffected", "not_compared")
+    assert sum(bucket["passengers"] for bucket in holding) == sum(
+        split[group] for split in splits for group in groups
+    )
 
 
 def test_paired_comparison_is_byte_identical_for_the_same_request(client, paired):

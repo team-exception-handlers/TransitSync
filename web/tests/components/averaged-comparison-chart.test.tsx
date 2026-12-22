@@ -10,15 +10,15 @@ import type { ConfidenceRange, PairedComparison, StrategyBucket } from "../../sr
 import { SizedResizeObserver } from "../fixtures/sized-resize-observer";
 
 const bucket = (start_s: number, mean_s: number, range_s: ConfidenceRange | null, runs_used = 4): StrategyBucket =>
-  ({ start_s, runs_used, mean_s, range_s, capped: 0, left_out: 0 });
+  ({ start_s, runs_used, mean_s, range_s, capped: 0, left_out: 0, passengers: 20 });
 
-// The same bucket with passengers the run end cut short
-const cutShort = (base: StrategyBucket, capped: number, left_out: number): StrategyBucket =>
-  ({ ...base, capped, left_out });
+// The same bucket with passengers the run end cut short; 1 of 20 is the 5% that stripes it
+const cutShort = (base: StrategyBucket, capped: number, left_out: number, passengers = 20): StrategyBucket =>
+  ({ ...base, capped, left_out, passengers });
 
 // A bucket where nobody left in any run
 const nobodyLeft = (start_s: number, left_out: number): StrategyBucket =>
-  ({ start_s, runs_used: 0, mean_s: null, range_s: null, capped: 0, left_out });
+  ({ start_s, runs_used: 0, mean_s: null, range_s: null, capped: 0, left_out, passengers: left_out });
 
 // 4 runs at 90%, so a hard-coded 10 or 95% cannot pass. Both strategies average
 // 220 s in the second bucket, with different ranges
@@ -195,7 +195,7 @@ describe("AveragedComparisonChart", () => {
 
     const items = within(screen.getByRole("list", { name: "Strategies" })).getAllByRole("listitem");
     expect(items.at(-1)?.textContent).toBe("Cut short by the run end");
-    expect(screen.getByText(/^Where the chart is striped, the run ended before some passengers left/)).toBeDefined();
+    expect(screen.getByText(/^Where the chart is striped, at least 5% of the passengers had not left by the run end/)).toBeDefined();
     // The swatch matches the stripes' colour, width and gap
     const stripe = container.querySelector("pattern line");
     const pattern = stripe?.parentElement;
@@ -208,6 +208,20 @@ describe("AveragedComparisonChart", () => {
     expect(probe.style.color).not.toBe("");
     const stripes = `${probe.style.color} ${width}px, transparent ${width}px, transparent ${gap}px`;
     expect(swatch?.style.background).toContain(stripes);
+  });
+
+  it("does not stripe a bucket with under 5% cut short, but counts them on hover", async () => {
+    // 1 of 160 passengers is 0.6%
+    const few = [cutShort(bucket(0, 200, [190, 210]), 0, 1, 160)];
+    const container = renderChart({ holding: few, noHolding: few }, 300);
+
+    expect(container.querySelectorAll(".recharts-reference-area-rect")).toHaveLength(0);
+    expect(screen.queryByText("Cut short by the run end")).toBeNull();
+    expect(screen.queryByText(/chart is striped/)).toBeNull();
+    expect((await hoverAt(container, 70)).slice(3)).toStrictEqual([
+      "Had not left by the run end, of 160 passengers over 4 runs:",
+      "With either strategy: 1 not in the averages",
+    ]);
   });
 
   it("neither draws nor explains stripes when everyone left", () => {
@@ -299,15 +313,15 @@ describe("AveragedComparisonChart", () => {
 
   it("counts on hover who had not left, for each strategy and for both", async () => {
     const container = renderChart({
-      holding: [cutShort(bucket(0, 200, [190, 210]), 2, 548)],
-      noHolding: [cutShort(bucket(0, 240, [225, 255]), 27, 548)],
+      holding: [cutShort(bucket(0, 200, [190, 210]), 2, 548, 600)],
+      noHolding: [cutShort(bucket(0, 240, [225, 255]), 27, 548, 600)],
     }, 300);
 
     expect(await hoverAt(container, 70)).toStrictEqual([
       "0m 0s – 5m 0s",
       "No holding: 240.0 s (225.0 to 255.0 s)",
       "Holding (Connection protection): 200.0 s (190.0 to 210.0 s)",
-      "Had not left by the run end, over 4 runs:",
+      "Had not left by the run end, of 600 passengers over 4 runs:",
       "No holding: 27 counted as leaving at the run end",
       "Holding (Connection protection): 2 counted as leaving at the run end",
       "With either strategy: 548 not in the averages",
@@ -320,7 +334,7 @@ describe("AveragedComparisonChart", () => {
     }, 300);
 
     expect((await hoverAt(container, 70)).slice(3)).toStrictEqual([
-      "Had not left by the run end, over 4 runs:", "No holding: 1 counted as leaving at the run end",
+      "Had not left by the run end, of 20 passengers over 4 runs:", "No holding: 1 counted as leaving at the run end",
     ]);
   });
 
@@ -334,7 +348,7 @@ describe("AveragedComparisonChart", () => {
       "5m 0s – 10m 0s",
       "No holding: no average",
       "Holding (Connection protection): no average",
-      "Had not left by the run end, over 4 runs:",
+      "Had not left by the run end, of 57 passengers over 4 runs:",
       "With either strategy: 57 not in the averages",
     ]);
   });
