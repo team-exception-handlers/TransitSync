@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { ConnectionHistogram } from "../components/connection-histogram";
 import { DelayChart } from "../components/delay-chart";
 import { ExportControl } from "../components/export-control";
+import { IllustrativeLimitsNotice } from "../components/illustrative-limits-notice";
 import { PassengerMetricsPanel } from "../components/passenger-metrics-panel";
 import { PlaybackControls } from "../components/playback-controls";
 import { PlaybackTimeline } from "../components/playback-timeline";
@@ -58,6 +59,7 @@ export function ResultsView() {
   return (
     <>
       <h1 className="view-title">Results</h1>
+      <IllustrativeLimitsNotice />
       {run && hasPassengerResults && (
         <>
           <section className="panel playback-region" aria-label="Results playback">

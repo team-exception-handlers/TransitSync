@@ -14,6 +14,7 @@ import { runOperatingRules, runRuleCheck } from "../lib/run-operating-rules";
 import { formatTime } from "../lib/time";
 import { usePlaybackStore } from "../store/use-playback-store";
 import type { ParameterProvenanceMap } from "../types/provenance";
+import { IllustrativeLimitsNotice } from "./illustrative-limits-notice";
 import { ProvenanceBadge } from "./provenance-badge";
 import type { RuleCheck, RuleViolation } from "../types/operating-rules";
 
@@ -76,6 +77,7 @@ export function OperatingRulesPanel({
   return (
     <section className="panel operating-rules-panel" aria-label="Operating rules">
       <span className="clock-heading">Operating rules</span>
+      <IllustrativeLimitsNotice />
 
       <dl className="operating-rules-values">
         <div>
