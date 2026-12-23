@@ -7,8 +7,9 @@ was held, so they connected because of the hold; each saves how much later
 they would have left without holding. Time lost is L x h for each hold
 (Mathematical Foundations section 1): the held train's true onboard load at
 the decision times the applied hold, as the story's unit tests define it.
-Section 1 also measures a hold by its extra delay over the no-hold departure;
-holds are not limited that way yet (#435), so this uses the applied hold.
+Section 1 also measures a hold by its extra delay over the no-hold departure,
+which is what the maximum hold limits (#435); time lost keeps the applied hold
+as the story defines it.
 All times are in passenger-seconds.
 """
 

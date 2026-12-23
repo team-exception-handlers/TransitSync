@@ -53,7 +53,12 @@ def make_event(event_type, time_s, tag="x"):
             **train,
         ),
         EventType.HOLD: lambda: Hold(
-            time_s=time_s, requested_s=0, applied_s=0, reason="none", **train
+            time_s=time_s,
+            requested_s=0,
+            applied_s=0,
+            extra_delay_s=0,
+            reason="none",
+            **train,
         ),
         EventType.HOLD_END: lambda: HoldEnd(time_s=time_s, **train),
         EventType.PASSENGER_ARRIVAL: lambda: PassengerArrival(

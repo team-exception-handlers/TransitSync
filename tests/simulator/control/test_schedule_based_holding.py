@@ -96,7 +96,8 @@ def test_schedule_policy_uses_current_departure_in_pipeline(final_stop):
 
     # Stop at the first decision so later stops cannot affect the assertion.
     scheduler.run_until(120, process)
-    assert decisions == [HoldDecision(10, 10, "schedule_based")]
+    # The pass-through rules project nothing, so the extra delay is the hold
+    assert decisions == [HoldDecision(10, 10, "schedule_based", 10)]
 
 
 @pytest.mark.parametrize("onboard_load", [0, 800])

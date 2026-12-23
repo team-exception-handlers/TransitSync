@@ -278,16 +278,17 @@ def test_run_logs_are_byte_reproducible(tmp_path, clearance_s):
         assert first == second
 
 
-@pytest.mark.parametrize("clearance_s", [None, 160])
-@pytest.mark.parametrize(("rule_action", "applied_s"), [("CLAMP", 20), ("REFUSE", 0)])
+@pytest.mark.parametrize(("clearance_s", "requested_s"), [(None, 60), (160, 90)])
+@pytest.mark.parametrize("rule_action", ["CLAMP", "REFUSE"])
 def test_enforcer_changes_applied_hold_without_changing_proposal(
-    tmp_path, rule_action, applied_s, clearance_s
+    tmp_path, rule_action, clearance_s, requested_s
 ):
-    """The strategy asks for 60s, but the operating limit is 20s.
+    """The strategy asks for 60 s of extra delay, but the operating limit is 20 s.
 
-    CLAMP applies 20s instead of 60s. REFUSE applies no hold (0s).
-    The decision log keeps the original proposal and reason. Events show what
-    was allowed; mandatory waiting may absorb that shorter intervention.
+    Ready at 130 s, the request is 60 s, or 30 + 60 = 90 s when dispatch is
+    suspended until 160 s (#435). CLAMP shortens it by the 40 s overshoot, so
+    the train leaves 20 s after its no-hold departure; REFUSE applies no hold.
+    The decision log keeps the original proposal and reason.
     """
     rules = OperatingRulesConfig(
         max_hold_time=20, rule_action_map={"max_hold_exceeded": rule_action}
@@ -296,43 +297,49 @@ def test_enforcer_changes_applied_hold_without_changing_proposal(
         tmp_path, rate_per_min=120, rules=rules, clearance_s=clearance_s
     )
     [record] = decisions
-    assert record["chosen_hold_s"] == 60
+    assert record["chosen_hold_s"] == requested_s
     assert record["hold_search"]["max_hold_s"] == 60
-    assert record["reason"].startswith("hold 60 s:")
-    chosen = next(c for c in record["candidates"] if c["hold_s"] == 60)
-    # Proposal economics describe departure at 190, even if the cap is absorbed.
+    assert record["reason"].startswith(f"hold {requested_s} s:")
+    chosen = next(c for c in record["candidates"] if c["hold_s"] == requested_s)
     d0 = clearance_s or 130
     assert record["no_hold_departure_s"] == d0
-    assert chosen["departure_s"] == 190
-    assert chosen["incremental_delay_s"] == 190 - d0
-    assert chosen["cost_ps"] == 400 * (190 - d0)
+    assert chosen["departure_s"] == 130 + requested_s
+    assert chosen["incremental_delay_s"] == 60
+    assert chosen["cost_ps"] == 400 * 60
+    clamped = rule_action == "CLAMP"
+    applied_s = requested_s - 40 if clamped else 0
     [hold] = holds(events)
     assert (
         hold["train_id"],
         hold["time_s"],
         hold["requested_s"],
         hold["applied_s"],
-    ) == ("green-1", 130, 60, applied_s)
-    if rule_action == "CLAMP":
+        hold["extra_delay_s"],
+    ) == ("green-1", 130, requested_s, applied_s, 20 if clamped else 0)
+    if clamped:
         assert hold["reason"] == record["reason"] + " (clamped to max_hold_time 20 s)"
     else:
-        assert hold["reason"] == f"refused: over max hold 20 s ({record['reason']})"
+        assert hold["reason"] == (
+            f"refused: extra delay 60 s over max hold 20 s ({record['reason']})"
+        )
     green = [
         e
         for e in events
         if e["event_type"] == "train_departure" and e["train_id"] == "green-1"
     ]
     assert [(e["time_s"], e["hold_s"]) for e in green] == [
-        (max(d0, 130 + applied_s), applied_s)
+        (d0 + 20 if clamped else d0, applied_s)
     ]
     ends = [e for e in events if e["event_type"] == "hold_end"]
     assert [(e["train_id"], e["time_s"]) for e in ends] == (
-        [("green-1", 150)] if applied_s else []
+        [("green-1", 130 + applied_s)] if applied_s else []
     )
 
 
 @pytest.mark.parametrize(
-    ("clearance_s", "requested_s", "departure"), [(150, 60, 190), (200, 0, 200)]
+    ("clearance_s", "requested_s", "departure"),
+    # Requests reach past the suspension; extra delay stays within 60 s (#435)
+    [(150, 80, 210), (200, 110, 240)],
 )
 def test_saved_connection_protection_projects_paired_dispatch_departures(
     tmp_path, clearance_s, requested_s, departure

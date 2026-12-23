@@ -5,19 +5,19 @@ Implements Mathematical Foundations section 8:
 
     h* = argmax over h in X of J(h),  J(h) = Benefit(h) - Cost(h)
 
-X = {0, step, 2 * step, ..., h_max}. ``h = 0`` is always a candidate and has
+X = {0, step, 2 * step, ..., w + h_max}, where w is the mandatory wait before
+the no-hold departure (#435). ``h = 0`` is always a candidate and has
 J(0) = 0, so the search only holds when some candidate nets a strict gain
 (section 1). On a tie the shorter hold wins, since it delays the people on
-board less for the same result.
-
-``h_max`` here is how far the strategy looks, not a safety rule. The rule
-checking layer (US-2.5) still enforces its own maximum hold on whatever the
-strategy proposes.
+board less for the same result. ``h_max`` limits a hold's extra delay
+(departure with the hold minus departure without it), so candidates over it
+are dropped and the strategy never proposes what the rules layer refuses.
 
 The result keeps every candidate and the inputs behind it, so the decision
 audit (#44) can record why each candidate lost without recomputing anything.
 """
 
+import math
 from dataclasses import dataclass, field, replace
 
 from simulator.control.break_even import (
@@ -41,9 +41,9 @@ DEFAULT_MAX_HOLD_S = 60.0
 # Every decision evaluates every candidate, so this bounds the work per
 # decision point; 1,000 already allows 1 s steps up to more than 16 minutes
 MAX_CANDIDATES = 1000
-# Tolerance for "h_max is a whole number of steps", for decimal steps such as
-# 0.1 s that floats cannot store exactly
-_MULTIPLE_TOLERANCE = 1e-9
+# Tolerance for "h_max is a whole number of steps" and "extra delay is within
+# h_max", for decimal steps such as 0.1 s that floats cannot store exactly
+_TOLERANCE = 1e-9
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +64,7 @@ class HoldSearchSettings:
             raise ValueError("HoldSearchSettings.step_s must be > 0")
         max_hold = finite_number("HoldSearchSettings.max_hold_s", self.max_hold_s, 0)
         steps = max_hold / step
-        if abs(steps - round(steps)) > _MULTIPLE_TOLERANCE:
+        if abs(steps - round(steps)) > _TOLERANCE:
             raise ValueError(
                 "HoldSearchSettings.max_hold_s must be a whole number of step_s"
             )
@@ -75,14 +75,21 @@ class HoldSearchSettings:
         object.__setattr__(self, "step_s", step)
         object.__setattr__(self, "max_hold_s", max_hold)
 
-    def candidates(self) -> tuple[float, ...]:
-        """Return 0, step, ..., max_hold_s in ascending order.
+    def candidates(self, wait_s: float = 0.0) -> tuple[float, ...]:
+        """Return 0, step, ... up to ``wait_s + max_hold_s`` in ascending order.
 
+        ``wait_s`` is the mandatory wait before the no-hold departure (#435).
         Each value is ``i * step_s`` rather than a running sum, so rounding
-        error does not build up, and the last one is exactly ``max_hold_s``.
+        error does not build up; with no wait the last is exactly
+        ``max_hold_s``. A long wait keeps 0 and the last ``MAX_CANDIDATES - 1``
+        points, which always include every request that ends after the wait.
         """
-        count = round(self.max_hold_s / self.step_s)
-        return (*(i * self.step_s for i in range(count)), self.max_hold_s)
+        if wait_s <= 0:
+            count = round(self.max_hold_s / self.step_s)
+            return (*(i * self.step_s for i in range(count)), self.max_hold_s)
+        last = math.floor((wait_s + self.max_hold_s) / self.step_s + _TOLERANCE)
+        first = max(1, last + 2 - MAX_CANDIDATES)
+        return (0.0, *(i * self.step_s for i in range(first, last + 1)))
 
     def to_dict(self) -> dict[str, float]:
         """Return the settings as saved in a scenario, manifest and decision log."""
@@ -161,8 +168,9 @@ class HoldSearch:
         The same inputs always give the same result; no state is kept.
         With ``departure_context``, compare departure with and without each
         hold, using the current stop's restrictions (#206; Mathematical
-        Foundations sections 1, 2 and 8). Candidate holds are counted from
-        readiness, so a mandatory wait uses part of ``max_hold_s``.
+        Foundations sections 1, 2 and 8). Requests are counted from
+        readiness, but only extra delay counts against ``max_hold_s`` (#435),
+        so a mandatory wait does not use it up.
         With ``departure_context=None`` (older callers), score holds from
         readiness. A context without ``current_visit`` or platform history
         raises ValueError, because scoring without it would count
@@ -170,23 +178,26 @@ class HoldSearch:
         """
         no_hold_s = inputs.time_s
         transfers = inputs.transfers
+        wait_s = 0.0
         if departure_context is not None:
             if any(
                 getattr(inputs, name) != getattr(departure_context, name)
                 for name in ("time_s", "train_id", "station_id", "platform_id")
             ):
                 raise ValueError("departure context must match the deciding visit")
-            no_hold_s = _project_departure(departure_context, inputs.time_s)
+            no_hold_s = project_departure_s(departure_context, inputs.time_s)
             # Score from no-hold departure; log the original readiness windows.
-            shift_s = no_hold_s - inputs.time_s
+            wait_s = no_hold_s - inputs.time_s
             transfers = tuple(
-                replace(g, conn_window_s=g.conn_window_s + shift_s)
+                replace(g, conn_window_s=g.conn_window_s + wait_s)
                 for g in inputs.transfers
             )
-        candidates = tuple(
+        evaluated = (
             self._evaluate(inputs, hold_s, transfers, no_hold_s, departure_context)
-            for hold_s in self.settings.candidates()
+            for hold_s in self.settings.candidates(wait_s)
         )
+        limit = self.settings.max_hold_s + _TOLERANCE
+        candidates = tuple(c for c in evaluated if _extra_delay_s(c) <= limit)
         # J can have several peaks when groups arrive at different times,
         # so every candidate is checked instead of stopping at the first drop.
         # max keeps the first of equal values and candidates ascend, so a
@@ -211,7 +222,7 @@ class HoldSearch:
             departure_s = (
                 no_hold_s
                 if hold_s == 0
-                else _project_departure(context, inputs.time_s + hold_s)
+                else project_departure_s(context, inputs.time_s + hold_s)
             )
             delay_s = departure_s - no_hold_s
         n_caught = total_expected_caught(transfers, delay_s, self.walking)
@@ -226,8 +237,17 @@ class HoldSearch:
         )
 
 
-def _project_departure(context: ObservationSnapshot, ready_s: float) -> float:
-    """Estimate departure in seconds: apply dispatch restrictions, then the gap."""
+def _extra_delay_s(result: BreakEvenResult) -> float:
+    """Departure delay a candidate adds; without a context it is the hold."""
+    delay = result.incremental_delay_s
+    return result.hold_s if delay is None else delay
+
+
+def project_departure_s(context: ObservationSnapshot, ready_s: float) -> float:
+    """Estimate departure in seconds: apply dispatch restrictions, then the gap.
+
+    Shared with the rules layer (#435), so both measure extra delay the same way.
+    """
     # Name the deciding visit so a failed run shows where the data was missing
     where = f"for {context.train_id} at {context.platform_id}, t={context.time_s:g} s"
     visit = context.current_visit
@@ -277,7 +297,7 @@ class HoldSearchResult:
             return "no hold: no transfer group is walking to this platform"
         holds = self.candidates[1:]
         if not holds:
-            return "no hold: the maximum hold is 0 s"
+            return "no hold: every hold would delay the train over the maximum"
         # Report the closest call, so the log shows how far from holding it was
         closest = max(holds, key=lambda result: result.net_ps)
         return _describe("no hold: best was", closest, "<=")

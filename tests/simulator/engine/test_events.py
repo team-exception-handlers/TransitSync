@@ -56,6 +56,7 @@ SAMPLE_EVENTS = [
         platform_id="green-west",
         requested_s=45.0,
         applied_s=30.0,
+        extra_delay_s=30.0,
         reason="reduced to maximum hold",
     ),
     PassengerArrival(
@@ -279,6 +280,7 @@ def test_hold_applied_longer_than_requested_is_rejected():
             platform_id="p",
             requested_s=30.0,
             applied_s=30.5,
+            extra_delay_s=30.5,
             reason="approved",
         )
 
@@ -291,6 +293,7 @@ def test_hold_applied_equal_to_requested_is_accepted():
         platform_id="p",
         requested_s=30.0,
         applied_s=30.0,
+        extra_delay_s=30.0,
         reason="approved",
     )
     assert hold.applied_s == hold.requested_s == 30.0
@@ -305,6 +308,7 @@ def test_hold_without_reason_is_rejected():
             platform_id="p",
             requested_s=0.0,
             applied_s=0.0,
+            extra_delay_s=0.0,
             reason="",
         )
 
