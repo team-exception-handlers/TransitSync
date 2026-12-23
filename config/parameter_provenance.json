@@ -15,13 +15,18 @@
     "source_link": ""
   },
   "max_hold_time": {
-    "classification": "estimated",
-    "source_name": "TransitSync Operational Thresholds",
+    "classification": "assumed",
+    "source_name": "Assumption (#366): at most half the shortest scheduled gap in the GTFS windows (180 s, Green line at McGill), so up to 90 s, default 60 s; stakeholder feedback that a 300 s metro hold is unrealistic. Not calibrated to STM or REM rules",
     "source_link": ""
   },
   "min_safe_gap": {
     "classification": "estimated",
     "source_name": "TransitSync Operational Thresholds",
+    "source_link": ""
+  },
+  "clearance_buffer_s": {
+    "classification": "assumed",
+    "source_name": "Assumption (#366): 30 s after a departure before the next train may enter the platform, about the time a metro train needs to clear it plus a margin. Not calibrated to STM or REM signalling",
     "source_link": ""
   },
   "error_magnitude": {

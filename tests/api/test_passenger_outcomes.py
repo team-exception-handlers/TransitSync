@@ -113,7 +113,7 @@ def test_comparison_reuses_baseline_across_slider_changes(monkeypatch):
 
     monkeypatch.setattr(SimulationRunService, "_run_uncached", record_run)
     client = TestClient(create_app())
-    for error, hold in [(0, 300), (3, 60)]:
+    for error, hold in [(0, 90), (3, 60)]:
         response = client.post(
             "/simulation/passenger-comparison",
             json={
@@ -125,7 +125,7 @@ def test_comparison_reuses_baseline_across_slider_changes(monkeypatch):
         )
         assert response.status_code == 200
     assert sorted(runs) == [
-        ("connection_protection", 0, 300),
+        ("connection_protection", 0, 90),
         ("connection_protection", 3, 60),
         ("no_control", 1, None),
     ]

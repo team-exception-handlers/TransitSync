@@ -22,6 +22,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+# Maximum hold assumption (#366, stakeholder feedback of November 13): a metro
+# hold of 300 s is unrealistic. The upper limit is half the shortest scheduled
+# gap in our GTFS windows (180 s, Green line at McGill), since a longer hold
+# leaves the held train closer to its follower than to its leader. The default
+# is the 60 s the weekday peak presets use. Both are assumptions to calibrate.
+DEFAULT_MAX_HOLD_TIME_S = 60.0
+MAX_HOLD_TIME_LIMIT_S = 90
+# Full-stop clearance buffer (#366): after a train leaves a platform, the next
+# one may not enter for this long, about the time a metro train needs to clear
+# the platform plus a margin. An assumption until signalling data is known.
+DEFAULT_CLEARANCE_BUFFER_S = 30.0
+
 # The fastest observed walk, in seconds. Fixed, not a user parameter: it is
 # the floor of the walking-time distribution, not a demand assumption.
 WALKING_MIN_S = 30.0
@@ -60,8 +72,8 @@ PARAMETER_RANGES: Mapping[str, ParameterRange] = {
     "onboard_load": ParameterRange(0, 800, 10),
     # The mean must stay above WALKING_MIN_S, so the range starts above it.
     "walking_mean_s": ParameterRange(45, 600, 5),
-    # Same limits as SimulationRunRequest.max_hold_time (US-2.4).
-    "max_hold_time": ParameterRange(5, 300, 5),
+    # Same limits as SimulationRunRequest.max_hold_time (US-2.4, #366).
+    "max_hold_time": ParameterRange(5, MAX_HOLD_TIME_LIMIT_S, 5),
 }
 
 

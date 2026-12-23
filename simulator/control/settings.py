@@ -45,7 +45,11 @@ from simulator.control.strategies.connection_protection import (
     ConnectionProtectionStrategy,
 )
 from simulator.control.strategies.headway_regulation import HeadwayRegulationStrategy
-from simulator.scenario_parameters import PARAMETER_RANGES
+from simulator.scenario_parameters import (
+    DEFAULT_CLEARANCE_BUFFER_S,
+    DEFAULT_MAX_HOLD_TIME_S,
+    PARAMETER_RANGES,
+)
 
 DEFAULT_STRATEGY = "no_control"
 DEFAULT_IRREGULARITY_WINDOW_SIZE = 5
@@ -62,7 +66,9 @@ CONTROL_FIELDS = frozenset(
         "connection_headways_s",
     }
 )
-OPERATING_RULES_FIELDS = frozenset({"max_hold_time", "min_safe_gap", "rule_action_map"})
+OPERATING_RULES_FIELDS = frozenset(
+    {"max_hold_time", "min_safe_gap", "clearance_buffer_s", "rule_action_map"}
+)
 TARGET_HEADWAY_STRATEGIES = frozenset(
     {HeadwayRegulationStrategy.name, AdaptiveStrategy.name}
 )
@@ -268,12 +274,13 @@ def _parse_section[T](control: Mapping[str, object], name: str, build: type[T]) 
 class OperatingRulesConfig:
     """Centralized configuration for transit operating rules and safety limits."""
 
-    max_hold_time: float = (
-        300.0  # Maximum allowable hold time at a station/signal (seconds)
-    )
+    # Longest extra delay a hold may cause, in seconds (#366, #435)
+    max_hold_time: float = DEFAULT_MAX_HOLD_TIME_S
     min_safe_gap: float = (
         60.0  # Minimum safe headway / temporal gap between units (seconds)
     )
+    # Seconds between a departure and the next arrival at a platform (#366)
+    clearance_buffer_s: float = DEFAULT_CLEARANCE_BUFFER_S
     rule_action_map: Mapping[str, str] = field(
         default_factory=lambda: {
             "max_hold_exceeded": "CLAMP",
@@ -287,6 +294,7 @@ class OperatingRulesConfig:
         return {
             "max_hold_time": self.max_hold_time,
             "min_safe_gap": self.min_safe_gap,
+            "clearance_buffer_s": self.clearance_buffer_s,
             "rule_action_map": dict(self.rule_action_map),
         }
 
@@ -312,6 +320,10 @@ def parse_operating_rules(value: object) -> OperatingRulesConfig:
     if "min_safe_gap" in value:
         kwargs["min_safe_gap"] = _rule_seconds(
             value["min_safe_gap"], "min_safe_gap", allow_zero=True
+        )
+    if "clearance_buffer_s" in value:
+        kwargs["clearance_buffer_s"] = _rule_seconds(
+            value["clearance_buffer_s"], "clearance_buffer_s", allow_zero=True
         )
     if "rule_action_map" in value:
         kwargs["rule_action_map"] = _parse_rule_action_map(value["rule_action_map"])

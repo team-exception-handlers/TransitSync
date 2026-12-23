@@ -63,12 +63,12 @@ describe("snapToRange", () => {
   it.each([
     [0, 5],
     [5, 5],
-    [300, 300],
-    [305, 300],
+    [90, 90],
+    [95, 90],
     [47, 45],
     [48, 50],
   ])("brings a maximum hold of %d s to %d s", (requested, expected) => {
-    expect(snapToRange(requested, MAX_HOLD_RANGE, 300)).toBe(expected);
+    expect(snapToRange(requested, MAX_HOLD_RANGE, 90)).toBe(expected);
   });
 
   it.each([
@@ -91,8 +91,8 @@ describe("snapToRange", () => {
   });
 
   it("keeps the current value when the input is not a finite number", () => {
-    expect(snapToRange(Number.NaN, MAX_HOLD_RANGE, 120)).toBe(120);
-    expect(snapToRange(Number.POSITIVE_INFINITY, MAX_HOLD_RANGE, 120)).toBe(120);
+    expect(snapToRange(Number.NaN, MAX_HOLD_RANGE, 60)).toBe(60);
+    expect(snapToRange(Number.POSITIVE_INFINITY, MAX_HOLD_RANGE, 60)).toBe(60);
   });
 });
 
@@ -200,7 +200,7 @@ describe("buildRunRequest", () => {
     expect(body).toStrictEqual({
       connection_id: "mcgill-rem-green",
       strategy: "no_control",
-      max_hold_time: 300,
+      max_hold_time: 60,
       error_magnitude: 1,
       transfer_volume: 60,
       onboard_load: 300,

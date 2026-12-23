@@ -67,13 +67,13 @@ describe("buildRunRequest with scenario parameters", () => {
   it("sends the shown values, so the display and the run always agree", () => {
     const settings = applyRunSettings(DEFAULT_RUN_SETTINGS, {
       preset: "sunday_morning", transfer_volume: 30, train_headway_s: 480, onboard_load: 120,
-      walking_mean_s: 110, max_hold_time: 120,
+      walking_mean_s: 110, max_hold_time: 90,
     });
     const body = buildRunRequest("c", settings);
 
     expect(body).toMatchObject({
       preset: "sunday_morning", transfer_volume: 30, train_headway_s: 480, onboard_load: 120,
-      walking_mean_s: 110, max_hold_time: 120,
+      walking_mean_s: 110, max_hold_time: 90,
     });
   });
 

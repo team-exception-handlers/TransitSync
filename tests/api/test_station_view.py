@@ -195,7 +195,7 @@ LONG_HOLD = {
 
 
 def test_rule_check_uses_the_run_maximum_hold_not_the_default() -> None:
-    """A run limited to 120 s fails on a 150 s hold that 300 s would allow."""
+    """A run limited to 120 s fails on a 150 s hold (the default is 60 s, #366)."""
     check = _rule_check([LONG_HOLD], OperatingRulesConfig(max_hold_time=120.0))
 
     assert check.passed is False
@@ -207,8 +207,8 @@ def test_rule_check_uses_the_run_maximum_hold_not_the_default() -> None:
 
 
 def test_rule_check_passes_a_run_within_its_limits() -> None:
-    """The same hold is within the default 300 s maximum, so nothing is reported."""
-    check = _rule_check([LONG_HOLD], OperatingRulesConfig())
+    """A 45 s hold is within the default 60 s maximum (#366), so nothing is reported."""
+    check = _rule_check([{**LONG_HOLD, "applied_s": 45.0}], OperatingRulesConfig())
 
     assert check.model_dump() == {"passed": True, "violations": []}
 

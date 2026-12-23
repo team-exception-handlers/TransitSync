@@ -85,12 +85,12 @@ describe("run settings controls", () => {
     expect(slider(/Maximum hold/).getAttribute("aria-valuetext")).toBe("45 s");
   });
 
-  it("limits the maximum hold slider to 5-300 s in steps of 5", () => {
+  it("limits the maximum hold slider to 5-90 s in steps of 5 (#366)", () => {
     render(<RunSettingsPanel runner={null} />);
     const input = slider(/Maximum hold/);
 
     expect(input.min).toBe("5");
-    expect(input.max).toBe("300");
+    expect(input.max).toBe("90");
     expect(input.step).toBe("5");
   });
 
@@ -226,14 +226,14 @@ describe("run settings controls", () => {
   it("restores the backend defaults with Reset to defaults", () => {
     render(<RunSettingsPanel runner={null} />);
     fireEvent.click(screen.getByRole("radio", { name: /^Adaptive/ }));
-    fireEvent.change(slider(/Maximum hold/), { target: { value: "60" } });
+    fireEvent.change(slider(/Maximum hold/), { target: { value: "30" } });
     fireEvent.change(slider(/Error magnitude/), { target: { value: "0" } });
     fireEvent.change(slider(/Transfer volume/), { target: { value: "80" } });
     fireEvent.click(screen.getByRole("button", { name: "Platform delay" }));
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
 
     expect(draft()).toStrictEqual(DEFAULT_RUN_SETTINGS);
-    expect(screen.getByText("300 s")).toBeDefined();
+    expect(slider(/Maximum hold/).value).toBe("60");
     expect(slider(/Irregularity threshold/).disabled).toBe(true);
   });
 
@@ -424,6 +424,6 @@ describe("Run scenario through the API client", () => {
       .toBe("Run failed · showing the previous simulation run");
     expect(usePlaybackStore.getState().data?.duration_s).toBe(600);
     // The label still describes the run on screen, not the failed attempt.
-    expect(screen.getByLabelText("Settings used for this run").textContent).toContain("Max hold300 s");
+    expect(screen.getByLabelText("Settings used for this run").textContent).toContain("Max hold60 s");
   });
 });

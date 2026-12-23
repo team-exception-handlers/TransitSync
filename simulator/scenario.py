@@ -82,7 +82,7 @@ PRESET_SETTINGS: dict[str, dict[str, Any]] = {
             "onboard_load": 200,
             "walking_mean_s": 110,
         },
-        "max_hold_time": 120,
+        "max_hold_time": 90,
     },
     "sunday_morning": {
         "label": "Sunday morning",
@@ -94,7 +94,7 @@ PRESET_SETTINGS: dict[str, dict[str, Any]] = {
             "onboard_load": 150,
             "walking_mean_s": 110,
         },
-        "max_hold_time": 120,
+        "max_hold_time": 90,
     },
 }
 INTERCHANGE_IDS = frozenset(

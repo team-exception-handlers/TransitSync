@@ -33,7 +33,7 @@ export type RunLength = "one_hour" | "full_day";
 /** The values the run settings panel edits, in backend units. */
 export interface RunSettings {
   strategy: StrategyName;
-  /** Longest hold any train may get, in seconds (5 to 300, multiple of 5). */
+  /** Longest hold any train may get, in seconds (5 to 90, multiple of 5). */
   max_hold_time: number;
   /**
    * Mean headway deviation above which Adaptive switches mode. Dimensionless

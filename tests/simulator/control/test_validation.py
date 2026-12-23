@@ -129,6 +129,22 @@ def test_find_rule_violations_checks_extra_delay_not_the_hold(extra_delay_s, cou
     assert len(find_rule_violations([hold], 40.0, 60.0)) == count
 
 
+@pytest.mark.parametrize(("arrival_s", "count"), [(120.0, 1), (130.0, 0), (140.0, 0)])
+def test_find_rule_violations_checks_the_clearance_buffer(arrival_s, count):
+    """Departure at 100 s, 30 s buffer: entering at 120 s is too soon (#366)."""
+    arrival = {"event_type": "train_arrival", "time_s": arrival_s, "platform_id": "P"}
+    elsewhere = {**arrival, "time_s": 101.0, "platform_id": "Q"}
+    found = find_rule_violations(
+        [_departure(100.0, "P"), elsewhere, arrival], 60, 60, 30
+    )
+    assert [v.rule for v in found] == ["clearance_violation"] * count
+    if count:
+        assert found[0].message == (
+            "Clearance Violation: Platform P entered 20.0s after a departure "
+            "< buffer 30s."
+        )
+
+
 def test_find_rule_violations_returns_a_short_gap_at_one_platform():
     """Departures at 100 s and 159 s leave a 59 s gap, under the 60 s minimum."""
     found = find_rule_violations(
