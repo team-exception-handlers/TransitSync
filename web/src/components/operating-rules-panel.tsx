@@ -19,8 +19,9 @@ import type { RuleCheck, RuleViolation } from "../types/operating-rules";
 
 /** What each rule means, worded for the violation list. */
 const VIOLATION_TEXT: Record<RuleViolation["rule"], string> = {
-  max_hold_exceeded: "held longer than the max hold time",
+  max_hold_exceeded: "delayed past the max hold time",
   headway_violation: "departures closer than the min safe gap",
+  clearance_violation: "a train entered inside the clearance buffer",
 };
 
 /**
@@ -96,6 +97,18 @@ export function OperatingRulesPanel({
               provenance={provenance?.min_safe_gap}
             />{" "}<small>Not enforced yet</small></dd>
         </div>
+        {/* Runs from before #366 have no buffer, so the row is left out */}
+        {config.clearance_buffer_s !== undefined && (
+          <div>
+            <dt>Clearance buffer</dt>
+            <dd><span>{config.clearance_buffer_s}s</span>{" "}
+              <ProvenanceBadge
+                parameterKey="clearance_buffer_s"
+                label="Clearance buffer"
+                provenance={provenance?.clearance_buffer_s}
+              /></dd>
+          </div>
+        )}
       </dl>
 
       {ruleCheck && <RuleCheckResult check={ruleCheck} startClockS={data?.start_clock_s ?? 0} />}

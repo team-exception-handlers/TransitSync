@@ -247,7 +247,7 @@ def test_unknown_connection_returns_not_found(client: TestClient):
 
 @pytest.mark.parametrize(
     "override",
-    [{"max_hold_time": 301}, {"strategy": "teleport"}, {"error_magnitude": -1}],
+    [{"max_hold_time": 95}, {"strategy": "teleport"}, {"error_magnitude": -1}],
 )
 def test_invalid_settings_return_unprocessable(client: TestClient, override: dict):
     response = client.post("/simulation/comparison", json={**SETTINGS, **override})
@@ -264,14 +264,14 @@ def test_baseline_runs_once_across_slider_changes(monkeypatch):
 
     monkeypatch.setattr(SimulationRunService, "_run_uncached", record_run)
     client = TestClient(create_app())
-    for hold in (300, 60):
+    for hold in (90, 60):
         response = client.post(
             "/simulation/comparison", json={**SETTINGS, "max_hold_time": hold}
         )
         assert response.status_code == 200
     assert sorted(runs) == [
         ("connection_protection", 60),
-        ("connection_protection", 300),
+        ("connection_protection", 90),
         ("no_control", None),
     ]
 

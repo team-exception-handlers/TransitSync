@@ -52,9 +52,9 @@ export interface SettingRange {
   step: number;
 }
 
-// The API requires 0 < max_hold_time <= 300 in multiples of 5, so 5 is the
-// smallest value a user can pick.
-export const MAX_HOLD_RANGE: SettingRange = { min: 5, max: 300, step: 5 };
+// The API requires 0 < max_hold_time <= 90 in multiples of 5, so 5 is the
+// smallest value a user can pick (#366: a 300 s metro hold is unrealistic).
+export const MAX_HOLD_RANGE: SettingRange = { min: 5, max: 90, step: 5 };
 
 // The API only requires threshold >= 0. The upper end is a UI choice: a mean
 // deviation of 1 means gaps are off by a whole headway on average.
@@ -95,7 +95,7 @@ export const DEFAULT_CUSTOM_HEADWAY_S = 180;
 /** Backend defaults, plus the panel's starting threshold for Adaptive. */
 export const DEFAULT_RUN_SETTINGS: RunSettings = {
   strategy: "no_control",
-  max_hold_time: 300,
+  max_hold_time: 60,
   irregularity_threshold: 0.25,
   error_magnitude: 1,
   preset: null,

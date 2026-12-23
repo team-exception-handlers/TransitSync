@@ -168,8 +168,9 @@ def test_defaults_and_saved_settings_round_trip(dataset):
             },
         },
         "operating_rules": {
-            "max_hold_time": 300.0,
+            "max_hold_time": 60.0,
             "min_safe_gap": 60.0,
+            "clearance_buffer_s": 30.0,
             "rule_action_map": {
                 "max_hold_exceeded": "CLAMP",
                 "headway_violation": "REFUSE",

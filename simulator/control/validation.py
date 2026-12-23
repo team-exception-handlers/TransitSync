@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from simulator.scenario_parameters import DEFAULT_MAX_HOLD_TIME_S
+
 
 def finite_number(label: str, value: object, minimum: float | None = None) -> float:
     """Return ``value`` as a float after checking it is a usable number.
@@ -52,7 +54,7 @@ class RuleViolation:
     ``subject_id`` is the held train for a hold, or the platform for a gap.
     """
 
-    rule: Literal["max_hold_exceeded", "headway_violation"]
+    rule: Literal["max_hold_exceeded", "headway_violation", "clearance_violation"]
     time_s: float
     subject_id: str
     message: str
@@ -103,10 +105,35 @@ def _gap_violation(
     )
 
 
+def _clearance_violation(
+    event: Mapping[str, Any], last_departure: dict[str, float], buffer_s: float
+) -> RuleViolation | None:
+    """An arrival sooner than ``buffer_s`` after the platform's last departure.
+
+    The full-stop clearance buffer (#366) must hold even behind a held train.
+    """
+    platform_id = event.get("platform_id")
+    previous_s = last_departure.get(platform_id) if platform_id else None
+    time_s = event.get("time_s", 0.0)
+    # The engine admits an arrival exactly on the buffer, give or take rounding
+    if previous_s is None or time_s - previous_s >= buffer_s - 1e-9:
+        return None
+    return RuleViolation(
+        "clearance_violation",
+        time_s,
+        str(platform_id),
+        f"Clearance Violation: Platform {platform_id} entered "
+        f"{time_s - previous_s:.1f}s after a departure < buffer {buffer_s}s.",
+    )
+
+
 def find_rule_violations(
-    events: Iterable[Mapping[str, Any]], max_hold_s: float, min_safe_gap_s: float
+    events: Iterable[Mapping[str, Any]],
+    max_hold_s: float,
+    min_safe_gap_s: float,
+    clearance_buffer_s: float = 0.0,
 ) -> list[RuleViolation]:
-    """Return every max hold and minimum safe gap violation in time order.
+    """Return every max hold, safe gap and clearance violation in time order.
 
     ``events`` are event-log records in log order. The API returns the result
     with each run, and the post-run check below raises on it.
@@ -118,6 +145,8 @@ def find_rule_violations(
         found = None
         if event_type == "hold":
             found = _hold_violation(event, max_hold_s)
+        elif event_type == "train_arrival":
+            found = _clearance_violation(event, last_departure, clearance_buffer_s)
         elif event_type == "train_departure":
             found = _gap_violation(event, last_departure, min_safe_gap_s)
         if found is not None:
@@ -141,7 +170,7 @@ def _verify_event_log_rules(
 
 def validate_run_results(
     run_output: Any,
-    max_hold_s: float = 300.0,
+    max_hold_s: float = DEFAULT_MAX_HOLD_TIME_S,
     min_safe_gap_s: float = 60.0,
 ) -> None:
     """Read events.jsonl and check operating rules and passenger conservation."""

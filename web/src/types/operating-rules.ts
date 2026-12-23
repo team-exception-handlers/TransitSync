@@ -24,9 +24,9 @@ export interface OperatingRule {
 
 /** One place where a run broke a rule; mirrors api/station_view.py RuleViolationResponse. */
 export interface RuleViolation {
-  rule: "max_hold_exceeded" | "headway_violation";
+  rule: "max_hold_exceeded" | "headway_violation" | "clearance_violation";
   time_s: number;
-  /** The held train, or the platform with the short gap. */
+  /** The held train, or the platform with the short gap or early arrival. */
   subject_id: string;
   message: string;
 }
@@ -41,5 +41,7 @@ export interface RuleCheck {
 export interface OperatingRulesConfig {
   max_hold_time: number;
   min_safe_gap: number;
+  /** Seconds a platform stays empty after a departure (#366); absent in older runs. */
+  clearance_buffer_s?: number;
   rule_action_map: Record<RuleName, RuleAction>;
 }

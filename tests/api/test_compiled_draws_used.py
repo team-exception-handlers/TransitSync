@@ -50,7 +50,7 @@ def test_every_decision_in_a_real_run_uses_the_compiled_draws(short_run, monkeyp
     request = {
         "connection_id": "mcgill-rem-green",
         "strategy": "no_control",
-        "max_hold_time": 300,
+        "max_hold_time": 90,
     }
     # No ``with`` block: the app's startup hook would start the background
     # sensitivity sweep, whose runs would also reach the spy and slow the test

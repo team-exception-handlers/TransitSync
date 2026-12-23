@@ -97,12 +97,12 @@ describe("preset picker", () => {
 
     expect(draft()).toMatchObject({
       preset: "sunday_morning", transfer_volume: 30, train_headway_s: 480,
-      onboard_load: 120, walking_mean_s: 110, max_hold_time: 120,
+      onboard_load: 120, walking_mean_s: 110, max_hold_time: 90,
     });
     expect(slider(/Time between trains/).value).toBe("480");
     const conditions = screen.getByLabelText("Sunday morning conditions");
     expect(conditions.textContent).toContain("Train frequencyevery 480 s");
-    expect(conditions.textContent).toContain("Maximum hold120 s");
+    expect(conditions.textContent).toContain("Maximum hold90 s");
 
     // A different preset replaces the shown conditions (#262)
     fireEvent.click(screen.getByRole("radio", { name: /^Weekday morning peak/ }));
@@ -180,7 +180,7 @@ describe("Scenario setup through the API client", () => {
     const [, settings] = vi.mocked(scenarioRunner).mock.calls[0];
     expect(settings).toMatchObject({
       preset: "sunday_morning", transfer_volume: 30, train_headway_s: 480,
-      onboard_load: 120, walking_mean_s: 110, max_hold_time: 120,
+      onboard_load: 120, walking_mean_s: 110, max_hold_time: 90,
     });
   });
 

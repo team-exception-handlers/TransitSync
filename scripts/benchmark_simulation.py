@@ -189,7 +189,7 @@ def measure(
     settings = {
         "connection_id": "mcgill-rem-green",
         "strategy": strategy,
-        "max_hold_time": 120 if changed else 300,
+        "max_hold_time": 60 if changed else 90,
     }
     if strategy == "adaptive":
         settings["irregularity_threshold"] = 0.2
@@ -204,7 +204,7 @@ def measure(
                     if changed:
                         # Prime this same service with the previous settings;
                         # time only the different, uncached parameter request.
-                        previous = {**settings, "max_hold_time": 300}
+                        previous = {**settings, "max_hold_time": 90}
                         client.post("/simulation/run", json=previous).raise_for_status()
                         timing["simulation_runs_s"] = []
                     started = perf_counter()

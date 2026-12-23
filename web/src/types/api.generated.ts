@@ -485,6 +485,8 @@ export interface components {
             max_hold_time: number;
             /** Min Safe Gap */
             min_safe_gap: number;
+            /** Clearance Buffer S */
+            clearance_buffer_s: number;
             /** Rule Action Map */
             rule_action_map: {
                 [key: string]: "CLAMP" | "REFUSE";
@@ -664,14 +666,15 @@ export interface components {
          * RuleViolationResponse
          * @description One place where the run's event log broke an operating rule.
          *
-         *     ``subject_id`` is the held train or the platform with the short gap.
+         *     ``subject_id`` is the held train, or the platform with the short gap or
+         *     the arrival inside the clearance buffer (#366).
          */
         RuleViolationResponse: {
             /**
              * Rule
              * @enum {string}
              */
-            rule: "max_hold_exceeded" | "headway_violation";
+            rule: "max_hold_exceeded" | "headway_violation" | "clearance_violation";
             /** Time S */
             time_s: number;
             /** Subject Id */

@@ -105,10 +105,21 @@ def test_control_must_be_an_object(value):
 
 def test_operating_rules_defaults():
     config = OperatingRulesConfig()
-    assert config.max_hold_time == 300.0
+    # #366: a 60 s default, not the unrealistic 300 s metro hold
+    assert config.max_hold_time == 60.0
     assert config.min_safe_gap == 60.0
     assert config.rule_action_map["max_hold_exceeded"] == "CLAMP"
     assert config.rule_action_map["headway_violation"] == "REFUSE"
+
+
+def test_operating_rules_read_the_clearance_buffer():
+    """#366: 30 s by default; 0 turns it off; a negative buffer is refused."""
+    assert OperatingRulesConfig().clearance_buffer_s == 30.0
+    rules = parse_operating_rules({"clearance_buffer_s": 0})
+    assert rules.clearance_buffer_s == 0.0
+    assert rules.to_dict()["clearance_buffer_s"] == 0.0
+    with pytest.raises(OperatingRulesError, match="clearance_buffer_s"):
+        parse_operating_rules({"clearance_buffer_s": -5})
 
 
 def test_operating_rules_custom_overrides():
@@ -199,19 +210,20 @@ def test_operating_rules_accept_zero_gap_and_store_seconds_as_float():
             "operating_rules.rule_action_map.headway_violation: "
             "action must be CLAMP or REFUSE",
         ),
-        # #258: the limit must sit in PARAMETER_RANGES (5 to 300 in steps of 5),
+        # #258: the limit must sit in PARAMETER_RANGES (5 to 90 in steps of 5, #366),
         # the range the hold search and the web controls also use.
         (
             {"max_hold_time": 7},
-            "operating_rules.max_hold_time: must be between 5 and 300 in steps of 5",
+            "operating_rules.max_hold_time: must be between 5 and 90 in steps of 5",
         ),
+        # 300 s was the old upper limit; #366 lowered it to 90 s
         (
-            {"max_hold_time": 999},
-            "operating_rules.max_hold_time: must be between 5 and 300 in steps of 5",
+            {"max_hold_time": 300},
+            "operating_rules.max_hold_time: must be between 5 and 90 in steps of 5",
         ),
         (
             {"max_hold_time": 3},
-            "operating_rules.max_hold_time: must be between 5 and 300 in steps of 5",
+            "operating_rules.max_hold_time: must be between 5 and 90 in steps of 5",
         ),
         # Both fields are bad: the hold limit is checked before the gap.
         (
@@ -225,9 +237,9 @@ def test_operating_rules_reject_invalid_values(value, message):
         parse_operating_rules(value)
 
 
-@pytest.mark.parametrize("seconds", [5, 5.0, 300, 300.0])
+@pytest.mark.parametrize("seconds", [5, 5.0, 90, 90.0])
 def test_operating_rules_accept_both_ends_of_the_hold_range(seconds):
-    """#258: 5 s and 300 s are the hand-picked ends of the shared range."""
+    """#258, #366: 5 s and 90 s are the hand-picked ends of the shared range."""
     assert parse_operating_rules({"max_hold_time": seconds}).max_hold_time == seconds
 
 

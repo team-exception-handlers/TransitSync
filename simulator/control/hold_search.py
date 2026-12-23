@@ -33,11 +33,12 @@ from simulator.control.expected_arrivals import (
 from simulator.control.interface import ObservationSnapshot
 from simulator.control.validation import finite_number
 from simulator.control.walking_cdf import WalkingCdf
+from simulator.scenario_parameters import DEFAULT_MAX_HOLD_TIME_S
 from simulator.trains.departure_timing import departure_timing_s
 
-# Assumed until the operating rules (#56) set the maximum hold
 DEFAULT_STEP_S = 5.0
-DEFAULT_MAX_HOLD_S = 60.0
+# The operating rules' default, so the search looks as far as the rules allow
+DEFAULT_MAX_HOLD_S = DEFAULT_MAX_HOLD_TIME_S
 # Every decision evaluates every candidate, so this bounds the work per
 # decision point; 1,000 already allows 1 s steps up to more than 16 minutes
 MAX_CANDIDATES = 1000

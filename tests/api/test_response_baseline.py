@@ -12,6 +12,11 @@ they were recaptured because later PRs changed simulation output on purpose.
 its shown platforms, Edouard-Montpetit headway regulation for 600 seconds, was
 recaptured; removing that key from the new body gives the old hash again.
 
+#366 lowers the maximum hold to a 60 s default and a 90 s limit, adds a 30 s
+clearance buffer between a departure and the next arrival, and rewords the
+maximum hold rule. Every run changes on purpose, so every case was recaptured
+from that branch; the request now asks for the 90 s limit instead of 300 s.
+
 Never regenerate these files from optimized code: that would only compare the
 optimization with itself. A change that alters responses on purpose needs a
 new reference captured from its unoptimized parent and reviewed on its own.
@@ -42,7 +47,7 @@ from api.main import create_app
 FIXTURES = Path(__file__).parent / "fixtures" / "response_baseline"
 
 # The request every reference used. Adaptive also needs its threshold.
-MAX_HOLD_S = 300
+MAX_HOLD_S = 90
 IRREGULARITY_THRESHOLD = 0.2
 
 
