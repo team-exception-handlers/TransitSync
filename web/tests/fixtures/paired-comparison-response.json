@@ -413,5 +413,31 @@
         "passengers": 183
       }
     ]
+  },
+  "summary_ranges": {
+    "connections_gained": {
+      "mean": 32.333333333333336,
+      "confidence_interval": [
+        -26.784226725426798,
+        91.45089339209346
+      ],
+      "replications_used": 3
+    },
+    "time_saved_s": {
+      "mean": 7401.666666666667,
+      "confidence_interval": [
+        0.0,
+        20032.346971058363
+      ],
+      "replications_used": 3
+    },
+    "time_lost_s": {
+      "mean": 16691.666666666668,
+      "confidence_interval": [
+        0.0,
+        41091.403968578314
+      ],
+      "replications_used": 3
+    }
   }
 }
