@@ -41,6 +41,7 @@ from api.run_length import FULL_DAY_DURATION_S
 from api.run_limits import check_simulated_hours
 from api.simulation_comparison import paired_requests
 from api.simulation_run import SimulationRunRequest, SimulationRunService
+from api.simulation_summary import SimulationSummary, summarize_pair
 from api.station_view import SimulationRunResponse
 
 # SeedSequence.generate_state draws unsigned 32-bit words; one word is plenty
@@ -284,6 +285,8 @@ class ReplicationRun(NamedTuple):
     rows: list[PassengerRow]
     # Local clock time the runs start at, so times can be shown as clock times
     start_clock_s: float
+    # The summary board's numbers for this pair, for their ranges (#476)
+    headline: SimulationSummary
 
 
 def _replication_run(
@@ -327,7 +330,8 @@ def _replication_run(
         no_holding_mean_s=means.no_holding_mean_s if means else None,
         passenger_split=split_passengers(matched, duration_s),
     )
-    return ReplicationRun(summary, rows, holding.start_clock_s)
+    headline = summarize_pair(holding, no_holding, matched, duration_s)
+    return ReplicationRun(summary, rows, holding.start_clock_s, headline)
 
 
 @dataclass(frozen=True)

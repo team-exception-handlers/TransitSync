@@ -179,6 +179,10 @@ def test_replication_rows_keep_passengers_who_never_left():
             seed=request.master_seed,
             duration_s=1000,
             start_clock_s=0,
+            # No holds, for the summary board's numbers of the pair (#476)
+            passenger_metrics=SimpleNamespace(successful_connections=1),
+            decisions=[],
+            estimates=[],
             passenger_outcomes=[
                 PassengerOutcome(
                     passenger_id=passenger_id,
@@ -208,6 +212,10 @@ def test_replication_rows_keep_passengers_who_never_left():
     # D_r still covers "a" and "b" only: (0 + 600) / 2 = 300
     assert replication.summary.matched_passengers == 2
     assert replication.summary.mean_difference_s == 300
+    # With no holds the pair's board numbers gain, save and lose nothing (#476)
+    assert replication.headline.connections_gained == 0
+    assert replication.headline.time_saved_s == 0
+    assert replication.headline.time_lost_s == 0
 
 
 def test_replications_do_not_evict_cached_runs(monkeypatch: pytest.MonkeyPatch):

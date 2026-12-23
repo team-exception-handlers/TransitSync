@@ -78,6 +78,9 @@ describe("parsePairedComparison", () => {
       capped: 0, left_out: 0, passengers: 234,
     });
     expect(result.noHolding[0].mean_s).toBe(266.03120193364094);
+    // The summary board's ranges (#476); time ranges stop at 0
+    expect(result.summaryRanges?.connections_gained.mean).toBe(32.333333333333336);
+    expect(result.summaryRanges?.time_saved_s.confidence_interval?.[0]).toBe(0);
     // The last bucket, of 183: 3 passengers left with holding only, and 173 in neither run
     expect(result.holding[11]).toMatchObject({ capped: 0, left_out: 173, passengers: 183 });
     expect(result.noHolding[11]).toMatchObject({ capped: 3, left_out: 173 });

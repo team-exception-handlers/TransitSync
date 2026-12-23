@@ -8,3 +8,6 @@
 .summary-figures dd { margin: 0; font-size: 13px; }
 .summary-figures dd:first-of-type { font-size: 18px; font-weight: 600; color: #16191d; }
 .summary-board .summary-conditions { font-family: "IBM Plex Mono", monospace; }
+/* Ranges and the recommendation are secondary to the pair's own numbers (#476). */
+.summary-board .summary-range, .summary-figures dd.summary-range { color: #5b6168; font-style: italic; }
+.summary-recommendation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }

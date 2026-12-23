@@ -7,11 +7,13 @@
  * and how many passengers the run end cut short (#545).
  * Time to depart runs from leaving the feeder train to leaving on the connecting
  * one, so it is not the delay that `comparison-series.ts` plots.
- * It also reads the paired difference between the strategies (#278).
+ * It also reads the paired difference between the strategies (#278) and the
+ * summary board's ranges (#476).
  */
 import type { RunSettings } from "../types/run-settings";
 import { COMPARISON_BUCKET_S } from "./comparison-series";
 import { requestRun, type RunSimulationOptions } from "./simulation-api";
+import { parseSummaryRanges, type SummaryRanges } from "./simulation-summary";
 
 // Pairs of runs per request; ten one-hour pairs fit the API's time limit
 export const PAIRED_REPLICATIONS = 10;
@@ -68,6 +70,8 @@ export interface PairedComparison {
   noHolding: readonly StrategyBucket[];
   // Null when no run had a passenger to compare
   difference: PairedDifference | null;
+  // The summary board's ranges over the same runs (#476); absent from an older API
+  summaryRanges?: SummaryRanges;
 }
 
 // One bucket of both strategies; nulls leave a gap in the line or band
@@ -199,6 +203,7 @@ export function parsePairedComparison(value: unknown, connectionId: string): Pai
   return {
     holdingStrategy: body.holding_strategy, replications, confidenceLevel: confidence_level,
     holding, noHolding, difference: parseDifference(body),
+    summaryRanges: parseSummaryRanges(body.summary_ranges),
   };
 }
 

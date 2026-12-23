@@ -5,6 +5,8 @@
 D_bar; `/simulation/paired-comparison` (#280) adds each strategy's own time
 to depart. They share one request model and one error mapping, and live here
 rather than in `api.main` to keep that file under the team's 500-line limit.
+`/simulation/max-hold-recommendation` (#476) also runs many runs of one
+request, so it shares the error mapping too.
 """
 
 import logging
@@ -14,6 +16,7 @@ from contextlib import contextmanager
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import ConfigDict, Field, field_validator
 
+from api.max_hold_recommendation import MaxHoldRecommendation, recommend_max_hold
 from api.paired_comparison import PairedComparisonResponse, run_paired_comparison
 from api.run_limits import RunLimits, SimulatedHoursError, client_address
 from api.simulation_replication import (
@@ -65,7 +68,7 @@ class ReplicationRequest(SimulationRunRequest):
 
 
 @contextmanager
-def _replication_errors(settings: ReplicationRequest) -> Iterator[None]:
+def _replication_errors(settings: SimulationRunRequest) -> Iterator[None]:
     """Answer an unknown connection with 404, too many simulated hours with
     422 and a simulator, file or value failure with a logged 500."""
     try:
@@ -87,8 +90,9 @@ def _replication_errors(settings: ReplicationRequest) -> Iterator[None]:
 def add_replication_routes(
     application: FastAPI, simulation_runs: SimulationRunService, limits: RunLimits
 ) -> None:
-    """Register both replication routes. Each enters `limits.guard` once, so it
-    can also return 429, 503 or 504 (see `api.main._add_limit_handlers`)."""
+    """Register the replication and recommendation routes. Each enters
+    `limits.guard` once, so it can also return 429, 503 or 504 (see
+    `api.main._add_limit_handlers`)."""
 
     @application.post(
         "/simulation/replication-comparison", tags=["simulation"], responses=_RESPONSES
@@ -134,3 +138,20 @@ def add_replication_routes(
                 confidence_level=settings.confidence_level,
                 detectable_difference_s=settings.detectable_difference_s,
             )
+
+    @application.post(
+        "/simulation/max-hold-recommendation",
+        tags=["simulation"],
+        responses=_RESPONSES,
+    )
+    def recommend_hold(
+        request: Request, settings: SimulationRunRequest
+    ) -> MaxHoldRecommendation:
+        """Sweep max_hold_time and recommend the best value (US-12.1, #476).
+
+        Runs the holding strategy once per allowed max_hold_time with one seed
+        and returns each value's time saved, time lost and net, in
+        passenger-seconds, and the value with the best net.
+        """
+        with _replication_errors(settings), limits.guard(client_address(request)):
+            return recommend_max_hold(simulation_runs, settings)

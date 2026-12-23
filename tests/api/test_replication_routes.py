@@ -90,6 +90,19 @@ def test_bucket_counts_add_up_to_the_passenger_split(paired):
     )
 
 
+def test_paired_comparison_ranges_the_summary_board_numbers(paired):
+    """Each range covers both replications and holds its own mean (#476)."""
+    ranges = paired.json()["summary_ranges"]
+
+    assert ranges["connections_gained"]["replications_used"] == 2
+    assert ranges["time_saved_s"]["replications_used"] == 2
+    for name in ("connections_gained", "time_saved_s", "time_lost_s"):
+        found = ranges[name]
+        if found["confidence_interval"] is not None:
+            low, high = found["confidence_interval"]
+            assert low <= found["mean"] <= high
+
+
 def test_paired_comparison_is_byte_identical_for_the_same_request(client, paired):
     again = client.post("/simulation/paired-comparison", json=SETTINGS)
 
