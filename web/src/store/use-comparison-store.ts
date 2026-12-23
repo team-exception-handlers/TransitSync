@@ -8,11 +8,12 @@
  * the time from `usePlaybackStore`, so one clock (Observer pattern) drives
  * both and they can never drift apart.
  *
- * It also keeps the average over several runs of the same pair (US-6.2, #276),
- * so a new pair clears it.
+ * It also keeps the average over several runs of the same pair (US-6.2, #276)
+ * and the max hold recommended for it (US-12.1, #476), so a new pair clears both.
  */
 import { create } from "zustand";
 
+import { type MaxHoldRecommendation, requestMaxHoldRecommendation } from "../lib/max-hold-recommendation";
 import { type PairedComparison, runPairedComparison } from "../lib/paired-comparison";
 import { buildRunRequest } from "../lib/run-settings";
 import {
@@ -39,6 +40,12 @@ type AveragedRuns =
   | { status: "ready"; comparison: PairedComparison }
   | { status: "error"; error: string };
 
+/** The max hold recommended for the pair now shown. */
+export type Recommendation =
+  | { status: "idle" | "loading" }
+  | { status: "ready"; result: MaxHoldRecommendation }
+  | { status: "error"; error: string };
+
 interface ComparisonStore {
   // Connection and request body behind the pair now shown; null before the first load.
   connectionId: string | null;
@@ -47,6 +54,7 @@ interface ComparisonStore {
   settings: RunSettings | null;
   chartView: ChartView;
   averaged: AveragedRuns;
+  recommendation: Recommendation;
   holding: StationViewData | null;
   noHolding: StationViewData | null;
   holdingStrategy: string | null;
@@ -77,6 +85,8 @@ interface ComparisonStore {
   showChart: (chartView: ChartView) => void;
   // Average the pair now shown over several seeds; takes about a minute.
   runAveraged: () => Promise<void>;
+  // Try every allowed max hold on the pair now shown; takes about a minute.
+  recommendMaxHold: () => Promise<void>;
 }
 
 /** Empty state, also used by tests to reset the store between cases. */
@@ -86,6 +96,7 @@ export const EMPTY_COMPARISON = {
   settings: null,
   chartView: "single",
   averaged: { status: "idle" },
+  recommendation: { status: "idle" },
   holding: null,
   noHolding: null,
   holdingStrategy: null,
@@ -97,7 +108,7 @@ export const EMPTY_COMPARISON = {
   selectedPassengerId: null,
   distributions: null,
   summary: null,
-} as const satisfies Omit<ComparisonStore, "loadComparison" | "selectPassenger" | "showChart" | "runAveraged">;
+} as const satisfies Omit<ComparisonStore, "loadComparison" | "selectPassenger" | "showChart" | "runAveraged" | "recommendMaxHold">;
 
 // Numbers every load that really starts, so only the newest one may publish.
 let latestLoad = 0;
@@ -144,6 +155,7 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
         settings,
         // The chosen chart stays open, but its average was for the old pair
         averaged: { status: "idle" },
+        recommendation: { status: "idle" },
         holding: pair.holding,
         noHolding: pair.noHolding,
         holdingStrategy: pair.holdingStrategy,
@@ -181,6 +193,23 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
     set({ averaged: loading });
     try {
       publish({ status: "ready", comparison: await runPairedComparison(connectionId, settings, { baseUrl }) });
+    } catch (error) {
+      publish({ status: "error", error: error instanceof Error ? error.message : String(error) });
+    }
+  },
+
+  // Same rules as runAveraged: a new pair or a later request drops a late answer
+  recommendMaxHold: async () => {
+    const { connectionId, settings } = get();
+    const baseUrl = configuredApiUrl();
+    if (connectionId === null || settings === null || baseUrl === null) return;
+    const loading: Recommendation = { status: "loading" };
+    const publish = (recommendation: Recommendation) => {
+      if (get().recommendation === loading) set({ recommendation });
+    };
+    set({ recommendation: loading });
+    try {
+      publish({ status: "ready", result: await requestMaxHoldRecommendation(connectionId, settings, { baseUrl }) });
     } catch (error) {
       publish({ status: "error", error: error instanceof Error ? error.message : String(error) });
     }

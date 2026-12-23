@@ -45,3 +45,39 @@ export function parseSimulationSummary(value: unknown): SimulationSummary {
 /** Passenger-seconds as whole passenger-minutes, the unit the board shows. */
 export const passengerMinutes = (seconds: number) =>
   `${Math.round(seconds / 60).toLocaleString("en-CA")} passenger-minutes`;
+
+/** One headline number over paired replications (#476); the interval is null below two runs. */
+export interface SummaryRange {
+  mean: number | null;
+  confidence_interval: readonly [number, number] | null;
+  replications_used: number;
+}
+
+/** The board's ranges from `/simulation/paired-comparison`; time is in passenger-seconds. */
+export interface SummaryRanges {
+  connections_gained: SummaryRange;
+  time_saved_s: SummaryRange;
+  time_lost_s: SummaryRange;
+}
+
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+// A mean with no runs is null, and an interval needs a mean between its ends
+function isRange(value: unknown): value is SummaryRange {
+  const { mean, confidence_interval: range, replications_used: used } =
+    (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  if (!isCount(used) || (mean === null) !== (used === 0)) return false;
+  if (range === null) return mean === null || isNumber(mean);
+  return isNumber(mean) && Array.isArray(range) && range.length === 2 && range.every(isNumber)
+    && range[0] <= mean && mean <= range[1];
+}
+
+/** Undefined from an API without ranges; throws when a range is malformed. */
+export function parseSummaryRanges(value: unknown): SummaryRanges | undefined {
+  if (value === undefined) return undefined;
+  const body = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  if (![body.connections_gained, body.time_saved_s, body.time_lost_s].every(isRange)) {
+    throw new TypeError("Invalid summary ranges");
+  }
+  return body as unknown as SummaryRanges;
+}

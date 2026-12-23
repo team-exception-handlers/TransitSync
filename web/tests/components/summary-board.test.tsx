@@ -1,15 +1,20 @@
 // AI contribution: 50% or more AI-generated
 // @vitest-environment jsdom
 /** The US-12.1 summary board: headline, saved against lost, holds and conditions. */
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { SummaryBoard } from "../../src/components/summary-board";
 import { stationViewData } from "../../src/data/station-view-data";
 import type { SimulationSummary } from "../../src/lib/simulation-summary";
+import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
+import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/use-comparison-store";
 import { MCGILL_SUMMARY, NO_HOLD_SUMMARY } from "../fixtures/simulation-summary";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useComparisonStore.setState(EMPTY_COMPARISON);
+});
 
 const CONDITIONS = { serviceDate: "2026-10-05", masterSeed: 42, duration_s: 3600 };
 
@@ -41,7 +46,7 @@ it("shows the holds used and the conditions both runs shared", () => {
   expect(screen.getByText("typical 15 s, longest 45 s")).toBeDefined();
   expect(screen.getByText(/Connection protection · 2026-10-05 · seed 42 · 1 h 0 min run · holds up to 1 min 0 s/))
     .toBeDefined();
-  expect(screen.getByText(/no confidence range yet/)).toBeDefined();
+  expect(screen.getByText(/one seed\. Run the average below for a confidence range/)).toBeDefined();
 });
 
 it("says the strategy never held when there were no holds", () => {
@@ -58,4 +63,62 @@ it("shows a loss with a minus sign and an unrecorded time lost as such", () => {
   });
   expect(screen.getByText("−1 connection")).toBeDefined();
   expect(screen.getByText("Not recorded")).toBeDefined();
+});
+
+// Ten runs at 90%, so a hard-coded 10 or 95% cannot pass
+const range = (mean: number, interval: [number, number]) =>
+  ({ mean, confidence_interval: interval, replications_used: 10 });
+const AVERAGED = {
+  holdingStrategy: "connection_protection", replications: 10, confidenceLevel: 0.9,
+  holding: [], noHolding: [], difference: null,
+  summaryRanges: {
+    connections_gained: range(3, [-1.6, 7.4]),
+    time_saved_s: range(9000, [0, 18_000]),
+    time_lost_s: range(27_000, [21_000, 33_000]),
+  },
+};
+
+it("shows each number's range once the averaged runs are in (#476)", () => {
+  useComparisonStore.setState({ averaged: { status: "ready", comparison: AVERAGED } });
+  renderBoard(MCGILL_SUMMARY);
+  expect(screen.getByText("range −2 to +7 connections")).toBeDefined();
+  // 18,000 s = 300 min; 21,000 to 33,000 s = 350 to 550 min
+  expect(screen.getByText("range 0 to 300 passenger-minutes")).toBeDefined();
+  expect(screen.getByText("range 350 to 550 passenger-minutes")).toBeDefined();
+  expect(screen.getByText("Ranges are 90% confidence ranges from 10 paired runs with different seeds."))
+    .toBeDefined();
+});
+
+it("shows no range from an API that sends none", () => {
+  useComparisonStore.setState({ averaged: { status: "ready", comparison: { ...AVERAGED, summaryRanges: undefined } } });
+  renderBoard(MCGILL_SUMMARY);
+  expect(screen.queryByText(/^range /)).toBeNull();
+  expect(screen.getByText(/Run the average below/)).toBeDefined();
+});
+
+it("recommends a max hold on a click and shows the best net (#476)", () => {
+  const recommendMaxHold = vi.fn(async () => undefined);
+  useComparisonStore.setState({ recommendMaxHold });
+  renderBoard(MCGILL_SUMMARY);
+  fireEvent.click(screen.getByRole("button", { name: "Recommend a max hold" }));
+  expect(recommendMaxHold).toHaveBeenCalledOnce();
+
+  cleanup();
+  useComparisonStore.setState({ recommendation: { status: "ready", result: { seed: 42, recommended_s: 30, net_s: -150 } } });
+  renderBoard(MCGILL_SUMMARY);
+  // -150 s rounds to -3 passenger-minutes
+  expect(screen.getByText(/Recommended max hold: 30 s, net −3 passenger-minutes .*from 5 s to 1 min 30 s, seed 42/))
+    .toBeDefined();
+});
+
+it("offers no recommendation for a full day or when no value had a time lost", () => {
+  useComparisonStore.setState({ settings: { ...DEFAULT_RUN_SETTINGS, run_length: "full_day" } });
+  renderBoard(MCGILL_SUMMARY);
+  expect((screen.getByRole("button", { name: "Recommend a max hold" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText("The recommendation is only available for one-hour runs.")).toBeDefined();
+
+  cleanup();
+  useComparisonStore.setState({ recommendation: { status: "ready", result: { seed: 42, recommended_s: null, net_s: null } } });
+  renderBoard(MCGILL_SUMMARY);
+  expect(screen.getByText("No max hold had a recorded time lost, so none can be recommended.")).toBeDefined();
 });
