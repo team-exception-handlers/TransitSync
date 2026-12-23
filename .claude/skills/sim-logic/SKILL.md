@@ -18,7 +18,8 @@ Use this when working on Epic 1 (Simulation Engine) or Epic 2 (Decision Engine) 
   - F = walking time CDF (log-normal or gamma, parameters from `config/`)
   - s = connection window, time between the feeder arrival and the scheduled departure, in either direction (REM to Metro or Metro to REM)
   - Do not use M * F(h + s): that counts people who connect without any hold
-- **Hold search.** h* = argmax over X = {0, 5, ..., h_max}. Always include h = 0
+- **Hold search.** h* = argmax over X = {0, 5, ..., w + h_max}, w = departure(0) - ready (the mandatory wait). Always include h = 0. Drop candidates with extra delay over h_max
+- **Maximum hold.** Limits the extra delay Delta(h) = departure(h) - departure(0), both with mandatory waits (suspensions, minimum gap), predicted at decision time, not the requested h. Clamp: h' = h - (Delta(h) - h_max), predict again, refuse if h' <= 0 or still over
 - **Delay propagation.** arrival_i = max(natural_i, arrival_(i-1) + h_min)
 - **Terminal slack.** carried = max(0, delay - slack), slack = layover
 - **Dwell.** REM: fixed scheduled dwell, boarding limited to min(B_waiting, C_door * d_sched * n_doors). Metro: d = d_min + beta_b * B + beta_a * A, coefficients swept
