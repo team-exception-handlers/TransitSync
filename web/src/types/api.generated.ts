@@ -289,6 +289,8 @@ export interface components {
          * @description The strategy's requested hold and the safety rules' applied hold.
          *
          *     Hold durations and event time are seconds relative to the scenario start.
+         *     ``extra_delay_s`` is how much later the applied hold made the train leave,
+         *     which the maximum hold limits (#435).
          */
         DecisionResponse: {
             /** Time S */
@@ -303,6 +305,8 @@ export interface components {
             requested_s: number;
             /** Applied S */
             applied_s: number;
+            /** Extra Delay S */
+            extra_delay_s: number;
             /** Reason */
             reason: string;
         };

@@ -9,8 +9,10 @@ a simulation.
 import pytest
 
 from api.station_view import (
+    DecisionResponse,
     EstimatesResponse,
     ModeSwitchResponse,
+    _decision_records,
     _estimate_records,
     _mode_switch_records,
     _rule_check,
@@ -161,6 +163,28 @@ def test_no_decisions_means_no_estimates():
     assert _estimate_records([_estimates(120.0, "T1", "green_mcgill_0")], []) == []
 
 
+def test_decisions_carry_the_extra_delay_of_each_hold():
+    """An 80 s hold that only waited out a 40 s gap shows 40 s extra (#435)."""
+    hold = {
+        "schema_version": 5,
+        "event_type": "hold",
+        "time_s": 100.0,
+        "train_id": "T1",
+        "station_id": "32",
+        "platform_id": "green_mcgill_0",
+        "requested_s": 80.0,
+        "applied_s": 80.0,
+        "extra_delay_s": 40.0,
+        "reason": "test",
+    }
+    elsewhere = {**hold, "platform_id": "orange_gare_centrale_bonaventure_0"}
+
+    (decision,) = _decision_records([hold, elsewhere], SHOWN)
+
+    assert DecisionResponse.model_validate(decision).extra_delay_s == 40.0
+    assert "schema_version" not in decision
+
+
 # A 150 s hold at t = 900 s, as a hold event appears in events.jsonl.
 LONG_HOLD = {
     "event_type": "hold",
@@ -179,7 +203,7 @@ def test_rule_check_uses_the_run_maximum_hold_not_the_default() -> None:
     assert violation.rule == "max_hold_exceeded"
     assert violation.subject_id == "T1"
     assert violation.time_s == pytest.approx(900.0)
-    assert "exceeds max 120.0s" in violation.message
+    assert "over max 120.0s" in violation.message
 
 
 def test_rule_check_passes_a_run_within_its_limits() -> None:

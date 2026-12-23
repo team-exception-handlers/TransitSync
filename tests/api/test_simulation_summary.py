@@ -25,6 +25,7 @@ def decision(time_s, train_id, applied_s):
         platform_id="green_mcgill_0",
         requested_s=applied_s,
         applied_s=applied_s,
+        extra_delay_s=applied_s,
         reason="test",
     )
 
