@@ -2,7 +2,7 @@
 # Pin multi-platform manifest digests so rebuilds use the same images.
 # Each tag names the image its digest belongs to, so Dependabot can suggest
 # newer ones; Docker pulls by the digest. Update both together.
-FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS build
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 
 WORKDIR /app
 
