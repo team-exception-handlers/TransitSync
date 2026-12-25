@@ -3,6 +3,7 @@
 /** The active operating-rule set renders with its values and clamp/refuse actions. */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { ILLUSTRATIVE_LIMITS_TEXT } from "../../src/components/illustrative-limits-notice";
 import { OperatingRulesPanel } from "../../src/components/operating-rules-panel";
 import { operatingRulesConfig } from "../../src/data/operating-rules";
 import { stationViewData } from "../../src/data/station-view-data";
@@ -23,6 +24,12 @@ describe("OperatingRulesPanel", () => {
     expect(
       screen.getByText(`${operatingRulesConfig.min_safe_gap}s`)
     ).toBeDefined();
+  });
+
+  it("warns that the limits are illustrative, not safety-calibrated (#367)", () => {
+    render(<OperatingRulesPanel />);
+    expect(screen.getByRole("note").textContent).toBe(ILLUSTRATIVE_LIMITS_TEXT);
+    expect(ILLUSTRATIVE_LIMITS_TEXT).toContain("not calibrated to STM or REM safety regulations");
   });
 
   it("renders every configured rule by name", () => {

@@ -11,6 +11,7 @@ import { strategyLabel } from "../lib/run-settings";
 import type { StartingConditions } from "../lib/simulation-api";
 import { passengerMinutes, type SimulationSummary } from "../lib/simulation-summary";
 import type { StationViewData } from "../types/station-view";
+import { IllustrativeLimitsNotice } from "./illustrative-limits-notice";
 import "./summary-board.css";
 
 interface SummaryBoardProps {
@@ -69,6 +70,7 @@ export function SummaryBoard({ summary, holding, holdingStrategy, conditions }: 
       <p className="summary-note">
         From one paired run with one seed, so there is no confidence range yet.
       </p>
+      <IllustrativeLimitsNotice />
     </section>
   );
 }

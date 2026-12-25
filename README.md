@@ -135,6 +135,8 @@ Open <http://localhost:5173>. Set `VITE_API_URL=http://127.0.0.1:8000` before st
 2. In **Run settings**, pick a time-of-day preset or a prepared example, then choose a strategy, the maximum hold, the prediction error, the transfer volume, the train frequency, the onboard load, the walking time, a disruption and the run length (one hour or a full service day)
 3. Press **Run scenario**. The backend simulates the chosen window and the station view replays trains, transferring passengers and each hold decision, with a summary of the results
 
+> **Hold limits are illustrative.** The hold limits and rule checks are illustrative. They are not calibrated to STM or REM safety regulations and must be checked against the real system before any use. The app shows the same notice next to the operating rules and the results.
+
 Open **Results** to see the time-of-day chart. Use **Statistic** to switch between
 connection counts, transferring passengers, average transfer time, and average
 delay. The chart shows the part of each service period covered by your run. A
