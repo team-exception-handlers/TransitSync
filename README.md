@@ -65,7 +65,19 @@ The first build downloads the base images and installs the pinned dependencies, 
 | Backend health check | <http://localhost:8000/health> |
 | Interactive API documentation (Swagger) | <http://localhost:8000/docs> |
 
-Press `Ctrl+C` to stop. To run in the background, use `docker compose up --build --detach` and stop with `docker compose down`.
+##### How Compose connects the services
+
+An **image** is the built package described by a Dockerfile; a **container** is a running instance of that image. The `backend` image is built from the repository-root `Dockerfile` and runs the API and simulator. The `frontend` image is built from `web/Dockerfile` and serves the compiled React app with nginx.
+
+Compose creates a private bridge network for the project, where containers can find one another by service name. The browser runs outside that network, so it uses the published host ports: `localhost:8000` for the API and `localhost:5173` for the web app (mapped to port 8080 inside the frontend container).
+
+The Compose file declares **no volumes**. Configuration files are copied into the backend image, while run results are held in API memory; recreating a container does not preserve its writable container layer. Backend settings are passed explicitly through Compose, using the shell environment or a local `.env` value when present and a default when it is not.
+
+Both services define health checks. `docker compose up --wait` waits for them to become healthy; if startup fails, `docker compose ps` shows service state and `docker compose logs backend frontend` shows their output. `docker compose down` stops and removes the containers and project network; it leaves built images available for a later start.
+
+If `docker compose up` reports that it cannot connect to the Docker API or that a named pipe is missing, start Docker Desktop and wait until `docker info` reports a server version. The Docker CLI and Compose plugin can be present while the Docker Engine is stopped; `docker compose config --quiet` can still validate the file without a running engine.
+
+Press `Ctrl+C` to stop. To run in the background and wait for health checks, use `docker compose up --build --detach --wait`; stop with `docker compose down`.
 
 The Docker front end is built without an API address, so it only replays the bundled sample runs and the **Run scenario** button is disabled. To run live simulations from the browser, keep the backend running in Docker and start the front end with Option B, step 3.
 
@@ -285,4 +297,4 @@ Schedule data from the Société de transport de Montréal (STM), https://www.st
 
 Released under the [MIT License](LICENSE).
 
-AI acknowledgement: this README was drafted with Claude and reviewed and edited by the team. AI use across the project is recorded in [AI_USAGE.md](AI_USAGE.md).
+AI acknowledgement: existing README content was drafted with Claude and reviewed and edited by the team; the Docker Compose learning section was drafted with Copilot SDK in VS Code and is pending team review. AI use across the project is recorded in [AI_USAGE.md](AI_USAGE.md).
