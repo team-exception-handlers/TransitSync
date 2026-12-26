@@ -33,7 +33,9 @@ class TableCdf:
 
     def cdf(self, t_s):
         """Look up the share who have arrived within ``t_s`` seconds."""
-        return {120.0: 0.75, 135.0: 0.78125, 150.0: self.end_fraction}[t_s]
+        # 165 s: a 45 s REM request after a 15 s wait (#435); nobody new by then
+        end = self.end_fraction
+        return {120.0: 0.75, 135.0: 0.78125, 150.0: end, 165.0: end}[t_s]
 
 
 def configuration():
@@ -263,7 +265,7 @@ def test_both_directions_exclude_their_mandatory_wait(platform, caught, benefit)
     # M=60: green 60*(.875-.78125)=5.625; REM 60*(.81640625-.78125)=2.109375.
     assert action.duration_s == 30
     assert record["no_hold_departure_s"] == 235
-    chosen = record["candidates"][-1]
+    chosen = next(c for c in record["candidates"] if c["hold_s"] == 30)
     assert chosen["n_caught"] == caught
     assert chosen["benefit_ps"] == benefit
     assert chosen["cost_ps"] == 150

@@ -225,7 +225,13 @@ def test_selected_headway_histories_are_platform_local(tmp_path):
             "headway_regulation (clamped to max_hold_time 60 s)",
             [("B", "P", 460)],
         ),
-        ("REFUSE", 0, 400, "refused: over max hold 60 s (headway_regulation)", []),
+        (
+            "REFUSE",
+            0,
+            400,
+            "refused: extra delay 100 s over max hold 60 s (headway_regulation)",
+            [],
+        ),
     ],
 )
 def test_selected_headway_uses_operating_cap(

@@ -19,6 +19,7 @@ export const decisionRecords: HoldDecisionRecord[] = [
     platform_id: "green_mcgill_0",
     requested_s: 45,
     applied_s: 45,
+    extra_delay_s: 45,
     reason: "hold for transfer group G-12",
   },
   {
@@ -28,6 +29,7 @@ export const decisionRecords: HoldDecisionRecord[] = [
     platform_id: "green_mcgill_0",
     requested_s: 420,
     applied_s: 300,
+    extra_delay_s: 300,
     reason: "hold for transfer group G-30 (clamped to max_hold_time 300 s)",
   },
   {
@@ -37,6 +39,7 @@ export const decisionRecords: HoldDecisionRecord[] = [
     platform_id: "green_mcgill_0",
     requested_s: 90,
     applied_s: 0,
+    extra_delay_s: 0,
     reason:
       "refused: one-hop constraint violation (train already system-delayed)",
   },

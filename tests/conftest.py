@@ -148,6 +148,7 @@ class TimetableComponent:
                 time_s=now_s,
                 requested_s=visit.hold_s,
                 applied_s=visit.hold_s,
+                extra_delay_s=visit.hold_s,
                 reason="fixed test hold",
                 **where,
             )

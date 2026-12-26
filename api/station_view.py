@@ -91,6 +91,8 @@ class DecisionResponse(BaseModel):
     """The strategy's requested hold and the safety rules' applied hold.
 
     Hold durations and event time are seconds relative to the scenario start.
+    ``extra_delay_s`` is how much later the applied hold made the train leave,
+    which the maximum hold limits (#435).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -101,6 +103,7 @@ class DecisionResponse(BaseModel):
     platform_id: str = Field(min_length=1)
     requested_s: float = Field(ge=0, allow_inf_nan=False)
     applied_s: float = Field(ge=0, allow_inf_nan=False)
+    extra_delay_s: float = Field(ge=0, allow_inf_nan=False)
     reason: str = Field(min_length=1)
 
 
@@ -448,6 +451,7 @@ def _decision_records(
         "platform_id",
         "requested_s",
         "applied_s",
+        "extra_delay_s",
         "reason",
     )
     return [

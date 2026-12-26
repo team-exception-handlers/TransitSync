@@ -117,9 +117,16 @@ def test_find_rule_violations_returns_a_hold_over_the_maximum():
             500.0,
             "T1",
             "Max Hold Violation: Train T1 at t=500.0s "
-            "applied hold of 310.0s exceeds max 300.0s.",
+            "hold delayed departure by 310.0s, over max 300.0s.",
         )
     ]
+
+
+@pytest.mark.parametrize(("extra_delay_s", "count"), [(40.0, 0), (41.0, 1)])
+def test_find_rule_violations_checks_extra_delay_not_the_hold(extra_delay_s, count):
+    """An 80 s hold that delays departure by 40 s is within a 40 s maximum (#435)."""
+    hold = {**_hold(100.0, 80.0), "extra_delay_s": extra_delay_s}
+    assert len(find_rule_violations([hold], 40.0, 60.0)) == count
 
 
 def test_find_rule_violations_returns_a_short_gap_at_one_platform():

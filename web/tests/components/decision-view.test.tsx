@@ -98,6 +98,15 @@ describe("DecisionView", () => {
     expect(row?.textContent).toContain(`applied ${clamped!.applied_s}s`);
   });
 
+  it("shows how much later each applied hold made the train leave, but not for a refusal", () => {
+    render(<DecisionView />);
+
+    const applied = screen.getByText("T-101").closest("li");
+    const refused = screen.getByText("T-317").closest("li");
+    expect(applied?.textContent).toContain("45s, leaves 45s later");
+    expect(refused?.querySelector(".decision-extra-delay")).toBeNull();
+  });
+
   it("shows what the strategy saw next to the true value, with the gap", () => {
     render(<DecisionView />);
     const row = screen.getByText("T-101").closest("li") as HTMLElement;

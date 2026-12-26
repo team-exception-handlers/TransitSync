@@ -144,7 +144,7 @@ def test_a_decision_can_be_recalculated_from_its_record_alone():
     ).run(inputs, departure_context=context)
     record = json.loads(json.dumps(decision_record(result)))
     assert DECISION_SCHEMA_VERSION == record["schema_version"] == 3
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION == 5
     assert record["time_s"] == 100
     assert record["no_hold_departure_s"] == 150
     assert record["departure_context"] == {

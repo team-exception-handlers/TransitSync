@@ -4,7 +4,8 @@
  * distinctly from fully-applied ones, and showing the requested duration
  * alongside the applied one whenever a rule changed it (US-2.5,
  * Task 2.5.2, #57). Each decision also shows what the strategy saw next to
- * the true value, with the gap (US-2.1 demo steps 1 to 3, #39). Numbers are
+ * the true value, with the gap (US-2.1 demo steps 1 to 3, #39), and how much
+ * later each applied hold made the train leave (#435). Numbers are
  * rounded to whole seconds or passengers.
  *
  * A simulated run supplies its own decisions and estimates (see
@@ -101,7 +102,17 @@ function EstimateTable({ record }: Readonly<{ record: EstimatesRecord }>) {
   );
 }
 
-/** One decision: outcome, hold length, reason, and what the strategy saw. */
+/** "leaves 40s later" for an applied hold whose extra delay was recorded (#435). */
+function ExtraDelay({ decision }: Readonly<{ decision: HoldDecisionRecord }>) {
+  if (decision.applied_s <= 0 || decision.extra_delay_s === undefined) return null;
+  return (
+    <span className="decision-extra-delay">
+      {", leaves "}{Math.round(decision.extra_delay_s)}s later
+    </span>
+  );
+}
+
+/** One decision: outcome, hold length, extra delay, reason, and what the strategy saw. */
 function DecisionRow({
   decision,
   estimates,
@@ -135,6 +146,8 @@ function DecisionRow({
           // Simulated holds can carry float noise such as 269.9999999999999
           <span className="decision-applied">{Math.round(decision.applied_s)}s</span>
         )}
+        {/* A hold that only waits out the gap or a suspension delays nobody */}
+        <ExtraDelay decision={decision} />
       </span>
       {/* Only a clamp is always caused by the max hold rule; a refusal can come
           from the one-hop or minimum gap rule, so it gets no max hold badge. */}
