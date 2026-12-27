@@ -581,6 +581,8 @@ button:disabled { cursor: default; opacity: 0.45; }
   min-width: 0;
 }
 .rule-check { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+/* Liability notice (#367): amber with a left bar, so it reads as a caution without color too */
+.illustrative-limits-notice { margin: 0 0 12px; padding: 8px 10px; border-left: 4px solid #b26a00; border-radius: 4px; background: #fff4e0; color: #5c3a00; font-size: 13px; }
 .rule-check p { margin: 0; font-weight: 600; }
 .rule-check ul { margin: 6px 0 0; padding-left: 18px; }
 .rule-check--passed { background: #e3f4ea; color: #1d6b3f; }

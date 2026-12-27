@@ -4,6 +4,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
+import { ILLUSTRATIVE_LIMITS_TEXT } from "../../src/components/illustrative-limits-notice";
 import { SummaryBoard } from "../../src/components/summary-board";
 import { stationViewData } from "../../src/data/station-view-data";
 import type { SimulationSummary } from "../../src/lib/simulation-summary";
@@ -42,6 +43,11 @@ it("shows the holds used and the conditions both runs shared", () => {
   expect(screen.getByText(/Connection protection · 2026-10-05 · seed 42 · 1 h 0 min run · holds up to 1 min 0 s/))
     .toBeDefined();
   expect(screen.getByText(/no confidence range yet/)).toBeDefined();
+});
+
+it("warns under the results that the hold limits are illustrative (#367)", () => {
+  renderBoard(MCGILL_SUMMARY);
+  expect(screen.getByRole("note").textContent).toBe(ILLUSTRATIVE_LIMITS_TEXT);
 });
 
 it("says the strategy never held when there were no holds", () => {

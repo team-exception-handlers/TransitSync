@@ -7,6 +7,7 @@ import { startPlaybackClock } from "../../src/lib/playback-clock";
 import { useConnectionDistributionStore } from "../../src/store/use-connection-distribution-store";
 import { usePlaybackStore } from "../../src/store/use-playback-store";
 import { useSensitivityStore } from "../../src/store/use-sensitivity-store";
+import { ILLUSTRATIVE_LIMITS_TEXT } from "../../src/components/illustrative-limits-notice";
 import { ResultsView } from "../../src/views/results-view";
 import { JOURNEY_RUN, outcome } from "../fixtures/journey-run";
 import { sensitivityResponse } from "../fixtures/sensitivity-response";
@@ -41,6 +42,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it("shows the illustrative limits notice even before a run exists (#367)", () => {
+  render(<ResultsView />);
+  expect(screen.getByRole("note").textContent).toBe(ILLUSTRATIVE_LIMITS_TEXT);
 });
 
 it("shows only observed outcomes as playback advances and rewinds", () => {
