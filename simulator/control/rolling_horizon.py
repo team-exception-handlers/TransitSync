@@ -27,6 +27,9 @@ from simulator.control.interface import ObservationSnapshot
 from simulator.control.planning import FutureVisit, RollingHorizonSettings
 from simulator.control.walking_cdf import WalkingCdf
 
+# Same float tolerance as hold_search uses for "extra delay is within h_max"
+_TOLERANCE = 1e-9
+
 
 @dataclass(frozen=True, slots=True)
 class PlannedDecision:
@@ -106,7 +109,7 @@ class RollingHorizonPlanner:
         forecast = _forecast_observation(observation, baseline)
         points = self._points(forecast)
         headways = {p.key: self._headway(p, forecast) for p in points}
-        choices = self._choices(points)
+        choices = self._choices(points, project, baseline)
         # Only forecast vehicles participate in candidate movement or costs.
         # Retain every train in the actual observation/error/audit pipeline;
         # this smaller read-only view avoids rebuilding full-day load maps.
@@ -170,15 +173,33 @@ class RollingHorizonPlanner:
             ),
         )
 
-    def _choices(self, points):
-        """Build complete station grids; the bounded search controls work.
+    def _choices(self, points, project, baseline):
+        """Build each station's grid the way connection protection does (#435).
 
         Every station gets the full grid: even a hold with no local transfer
         benefit can shift a later connection window. Pruning it would miss
         coordinated optima when that later station reaches its own hold cap.
+        Each grid runs past that station's mandatory wait (no-hold departure
+        minus readiness), and a hold that alone would delay departure by more
+        than ``max_hold_s`` is dropped, since the rules layer refuses it.
         """
-        grid = self.hold_search.candidates()
-        return (grid,) * len(points)
+        unheld = {p.visit.key: p for p in baseline}
+        limit = self.hold_search.max_hold_s + _TOLERANCE
+        choices = []
+        for point in points:
+            base = unheld[point.key]
+            grid = self.hold_search.candidates(base.departure_s - base.due_s)
+            choices.append(
+                tuple(
+                    h
+                    for h in grid
+                    if h == 0
+                    or _departure_s(project({point.key: h}), point.key)
+                    - base.departure_s
+                    <= limit
+                )
+            )
+        return tuple(choices)
 
     def _evaluate_plan(
         self,
@@ -318,6 +339,11 @@ class RollingHorizonPlanner:
                 )
             covered[group.group_id] = max(start, end)
         return sum(estimates)
+
+
+def _departure_s(projected, key):
+    """Projected departure of one visit, in seconds."""
+    return next(p.departure_s for p in projected if p.visit.key == key)
 
 
 def _forecast_observation(observation, baseline):

@@ -1233,6 +1233,7 @@ Design-pattern documentation is on the [Design Patterns wiki page](https://githu
 - **Files and PR:** See the corresponding feature-table row, or the PR [#561](https://github.com/team-exception-handlers/TransitSync/pull/561)
 - **Change:** The rules and the hold search both project the departure with and without the hold at decision time, mandatory waits included. CLAMP shortens a hold by the overshoot, and the hold search drops candidates over the limit. Each hold records its extra delay, the post-run check uses it, and the decision view shows it
 - **Verification:** Hand-calculated tests for each example in the issue, a Hypothesis test on the limit, and an end-to-end run where an allowed hold leaves at its projected departure
+- **Review fixes:** The Coordinated planner now builds each station's candidates past its mandatory wait and drops any over the limit, like the hold search (`simulator/control/rolling_horizon.py`, `tests/simulator/control/test_rolling_horizon.py`). Time lost now charges the load times each hold's extra delay instead of the whole hold, so a hold inside a mandatory wait costs nothing (`api/simulation_summary.py`, `tests/api/test_simulation_summary.py`)
 - **AI mistake found and corrected:** The first version used `incremental_delay_s or hold_s`, which treated a real 0 s extra delay as missing and fell back to the hold length. A test caught it, and it is now an explicit None check
 
 ## Realistic maximum hold and a full-stop clearance buffer (#366)
