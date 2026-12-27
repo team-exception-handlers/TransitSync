@@ -140,6 +140,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/simulation/max-hold-recommendation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recommend Hold
+         * @description Sweep max_hold_time and recommend the best value (US-12.1, #476).
+         *
+         *     Runs the holding strategy once per allowed max_hold_time with one seed
+         *     and returns each value's time saved, time lost and net, in
+         *     passenger-seconds, and the value with the best net above 0, if any.
+         *     Coordinated (rolling horizon) is refused with 422.
+         */
+        post: operations["recommend_hold_simulation_max_hold_recommendation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/simulation/run": {
         parameters: {
             query?: never;
@@ -554,6 +579,42 @@ export interface components {
             passenger_id: string;
             selected_strategy: components["schemas"]["PassengerOutcome"] | null;
             without_holding: components["schemas"]["PassengerOutcome"] | null;
+        };
+        /**
+         * MaxHoldPoint
+         * @description One max_hold_time of the sweep, in seconds and passenger-seconds.
+         */
+        MaxHoldPoint: {
+            /** Max Hold Time S */
+            max_hold_time_s: number;
+            /** Time Saved S */
+            time_saved_s: number;
+            /** Time Lost S */
+            time_lost_s: number | null;
+            /**
+             * Net S
+             * @description Time saved minus time lost; null when time lost is unknown
+             */
+            net_s: number | null;
+        };
+        /**
+         * MaxHoldRecommendation
+         * @description Every swept value and the one with the best net passenger-seconds.
+         */
+        MaxHoldRecommendation: {
+            /** Connection Id */
+            connection_id: string;
+            /** Holding Strategy */
+            holding_strategy: string;
+            /** Seed */
+            seed: number;
+            /** Points */
+            points: components["schemas"]["MaxHoldPoint"][];
+            /**
+             * Recommended S
+             * @description Null when no value nets more than not holding (0)
+             */
+            recommended_s: number | null;
         };
         /**
          * ModeSwitchResponse
@@ -1722,6 +1783,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PairedComparisonResponse"];
+                };
+            };
+            /** @description Unknown connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid settings, or more simulated hours than allowed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Simulation replication failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recommend_hold_simulation_max_hold_recommendation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaxHoldRecommendation"];
                 };
             };
             /** @description Unknown connection */
