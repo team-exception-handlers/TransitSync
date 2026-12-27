@@ -99,6 +99,7 @@ class ObservationBuilder:
             future_visits=visits,
             headway_visits=headways,
             minimum_gap_s=getattr(trains, "minimum_gap_s", 90.0),
+            clearance_buffer_s=getattr(trains, "clearance_buffer_s", 0.0),
             suspensions=getattr(trains, "suspensions", ()),
             service_irregularity=(
                 irregularity(decision.train_id, decision.platform_id)

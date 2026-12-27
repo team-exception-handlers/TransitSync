@@ -7,7 +7,7 @@ buffer. Times are seconds. The leader is due out at 30 s and the follower
 arrives at 70 s; the minimum gap is 60 s.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 
 import pytest
@@ -15,6 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from simulator.control.decision import DecisionPipeline
+from simulator.control.downstream import project_visits
 from simulator.control.interface import (
     DecisionController,
     HoldAction,
@@ -26,6 +27,7 @@ from simulator.engine.event_queue import Scheduler
 from simulator.engine.events import Event, TrainArrival, TrainDeparture
 from simulator.trains.train import ScheduledStop, Train
 from simulator.trains.train_component import TrainComponent
+from tests.simulator.control.rolling_helpers import snapshot, visit
 
 
 @dataclass(frozen=True)
@@ -40,14 +42,14 @@ class HoldLeader(DecisionController):
         return as_actions(HoldAction("lead", self.hold_s, self.name) if held else None)
 
 
-def run(hold_s, buffer_s, follower_s=70):
+def run(hold_s, buffer_s, follower_s=70, dwell_s=30):
     """Return the event records and each train's arrival and departure times."""
     trains = [
         Train("lead", 100, (ScheduledStop("S", "P", 0, 30),), line_id="green"),
         Train(
             "follow",
             100,
-            (ScheduledStop("S", "P", follower_s, follower_s + 30),),
+            (ScheduledStop("S", "P", follower_s, follower_s + dwell_s),),
             line_id="green",
         ),
     ]
@@ -111,3 +113,24 @@ def test_holds_never_break_the_clearance_buffer(hold_s, buffer_s, follower_s):
     gap = times[("TrainArrival", "follow")] - times[("TrainDeparture", "lead")]
     assert gap >= buffer_s
     assert find_rule_violations(records, 90, 60, buffer_s) == []
+
+
+@pytest.mark.parametrize(("dwell_s", "follow_leaves"), [(30, 150), (45, 165)])
+def test_planner_projection_matches_the_engine_behind_a_held_leader(
+    dwell_s, follow_leaves
+):
+    # Leader held to 90 s: the follower enters at 90 + 30 = 120 s and leaves
+    # after its dwell, or 60 s after the leader (150 s), whichever is later
+    _, times = run(60, 30, dwell_s=dwell_s)
+    lead = replace(visit("A", "P", 30), arrival_s=0, scheduled_arrival_s=0)
+    follow = replace(
+        visit("B", "P", 70 + dwell_s), arrival_s=70, scheduled_arrival_s=70
+    )
+    seen = replace(
+        snapshot((lead, follow), (), time=30),
+        minimum_gap_s=60,
+        clearance_buffer_s=30,
+    )
+    projected = project_visits(seen, {lead.key: 60}, 1000)
+    assert projected[1].departure_s == times[("TrainDeparture", "follow")]
+    assert projected[1].departure_s == follow_leaves
