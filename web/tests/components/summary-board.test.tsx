@@ -1,13 +1,12 @@
 // AI contribution: 50% or more AI-generated
 // @vitest-environment jsdom
 /** The US-12.1 summary board: headline, saved against lost, holds and conditions. */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
 
 import { SummaryBoard } from "../../src/components/summary-board";
 import { stationViewData } from "../../src/data/station-view-data";
 import type { SimulationSummary } from "../../src/lib/simulation-summary";
-import { DEFAULT_RUN_SETTINGS } from "../../src/lib/run-settings";
 import { EMPTY_COMPARISON, useComparisonStore } from "../../src/store/use-comparison-store";
 import { MCGILL_SUMMARY, NO_HOLD_SUMMARY } from "../fixtures/simulation-summary";
 
@@ -96,29 +95,3 @@ it("shows no range from an API that sends none", () => {
   expect(screen.getByText(/Run the average below/)).toBeDefined();
 });
 
-it("recommends a max hold on a click and shows the best net (#476)", () => {
-  const recommendMaxHold = vi.fn(async () => undefined);
-  useComparisonStore.setState({ recommendMaxHold });
-  renderBoard(MCGILL_SUMMARY);
-  fireEvent.click(screen.getByRole("button", { name: "Recommend a max hold" }));
-  expect(recommendMaxHold).toHaveBeenCalledOnce();
-
-  cleanup();
-  useComparisonStore.setState({ recommendation: { status: "ready", result: { seed: 42, recommended_s: 30, net_s: -150 } } });
-  renderBoard(MCGILL_SUMMARY);
-  // -150 s rounds to -3 passenger-minutes
-  expect(screen.getByText(/Recommended max hold: 30 s, net −3 passenger-minutes .*from 5 s to 1 min 30 s, seed 42/))
-    .toBeDefined();
-});
-
-it("offers no recommendation for a full day or when no value had a time lost", () => {
-  useComparisonStore.setState({ settings: { ...DEFAULT_RUN_SETTINGS, run_length: "full_day" } });
-  renderBoard(MCGILL_SUMMARY);
-  expect((screen.getByRole("button", { name: "Recommend a max hold" }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByText("The recommendation is only available for one-hour runs.")).toBeDefined();
-
-  cleanup();
-  useComparisonStore.setState({ recommendation: { status: "ready", result: { seed: 42, recommended_s: null, net_s: null } } });
-  renderBoard(MCGILL_SUMMARY);
-  expect(screen.getByText("No max hold had a recorded time lost, so none can be recommended.")).toBeDefined();
-});

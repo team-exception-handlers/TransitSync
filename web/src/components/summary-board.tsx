@@ -4,8 +4,7 @@
  * headline number (connections gained by holding), then time saved against
  * time lost, the holds used and the conditions both runs shared, so someone
  * can tell in a few seconds whether holding was worth it. Once the averaged
- * runs are in, each number also shows its confidence range, and a button
- * recommends a max hold (#476).
+ * runs are in, each number also shows its confidence range (#476).
  */
 import { formatDuration } from "../lib/comparison-stats";
 import { runOperatingRules } from "../lib/run-operating-rules";
@@ -14,7 +13,6 @@ import type { StartingConditions } from "../lib/simulation-api";
 import { passengerMinutes, type SimulationSummary, type SummaryRange } from "../lib/simulation-summary";
 import { useComparisonStore } from "../store/use-comparison-store";
 import type { StationViewData } from "../types/station-view";
-import { MaxHoldRecommendationPanel } from "./max-hold-recommendation";
 import "./summary-board.css";
 
 interface SummaryBoardProps {
@@ -102,7 +100,6 @@ export function SummaryBoard({ summary, holding, holdingStrategy, conditions }: 
             + `${averages.replications} paired runs with different seeds.`
           : "From one paired run with one seed. Run the average below for a confidence range."}
       </p>
-      <MaxHoldRecommendationPanel />
     </section>
   );
 }
