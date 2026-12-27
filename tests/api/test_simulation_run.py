@@ -30,7 +30,7 @@ from simulator.scenario_parameters import ScenarioParameters
 RUN_SETTINGS = {
     "connection_id": "mcgill-rem-green",
     "strategy": "schedule_based",
-    "max_hold_time": 120,
+    "max_hold_time": 90,
     "error_magnitude": 1,
     "transfer_volume": 42,
     "disruption_enabled": False,
@@ -183,8 +183,9 @@ def test_run_service_shares_duplicate_work_without_serializing_other_settings(
         decisions=[],
         rules=[],
         operating_rules={
-            "max_hold_time": 300,
+            "max_hold_time": 90,
             "min_safe_gap": 60,
+            "clearance_buffer_s": 30,
             "rule_action_map": {
                 "max_hold_exceeded": "CLAMP",
                 "headway_violation": "REFUSE",
@@ -297,8 +298,8 @@ def test_run_settings_change_demand_and_apply_selected_feeder_disruption() -> No
     [
         {"strategy": "not-registered"},
         {"transfer_volume": 201},
-        {"max_hold_time": 301},
-        {"max_hold_time": 121},
+        {"max_hold_time": 300},
+        {"max_hold_time": 91},
         {"error_magnitude": -1},
         {"error_magnitude": 1000},
         {"strategy": "adaptive"},
@@ -465,7 +466,7 @@ def test_non_adaptive_run_returns_no_mode_switches() -> None:
 
 
 def test_run_returns_a_passed_rule_check_for_a_normal_run() -> None:
-    """The enforcer clamps holds to the run's 120 s maximum, so the check passes."""
+    """The enforcer clamps holds to the run's 90 s maximum, so the check passes."""
     response = TestClient(create_app()).post("/simulation/run", json=RUN_SETTINGS)
 
     assert response.status_code == 200

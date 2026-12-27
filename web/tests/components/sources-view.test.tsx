@@ -67,10 +67,10 @@ describe("Opening the Sources screen", () => {
 describe("SourcesView", () => {
   it("shows the values the selected connection's run used beside their sources", () => {
     usePlaybackStore.setState({ selectedConnectionId: "mcgill", simulatedConnectionIds: ["mcgill"] });
-    useRunSettingsStore.setState({ applied: { mcgill: { ...DEFAULT_RUN_SETTINGS, max_hold_time: 120 } } });
+    useRunSettingsStore.setState({ applied: { mcgill: { ...DEFAULT_RUN_SETTINGS, max_hold_time: 90 } } });
     render(<SourcesView provenance={PROVENANCE} />);
 
-    expect(rowOf("Maximum hold").getByText("120 s")).toBeDefined();
+    expect(rowOf("Maximum hold").getByText("90 s")).toBeDefined();
     expect(rowOf("Maximum hold").getByText("Operational thresholds")).toBeDefined();
     expect(rowOf("Strategy").getByText("No control")).toBeDefined();
     // A run value with no backend entry still gets a row, marked as unsourced
@@ -94,7 +94,7 @@ describe("SourcesView", () => {
     usePlaybackStore.setState({ selectedConnectionId: "mcgill", simulatedConnectionIds: ["mcgill"] });
     render(<SourcesView provenance={PROVENANCE} />);
 
-    expect(rowOf("Maximum hold").getByText("300 s")).toBeDefined();
+    expect(rowOf("Maximum hold").getByText("60 s")).toBeDefined();
   });
 
   it("shows no values for mock playback", () => {

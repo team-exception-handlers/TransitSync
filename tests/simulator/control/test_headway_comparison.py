@@ -102,19 +102,20 @@ def assert_baseline_events(
 ) -> None:
     """Check exact baseline events before comparing output files.
 
-    B is ready at 250 + 30 = 280; its gap is 280 - 100 = 180.
-    Holding 120 seconds reaches its timetable and the 300-second target.
+    B is ready at 280 + 30 = 310; its gap is 310 - 100 = 210.
+    Holding 90 seconds, the most the 90 s limit allows (#366), reaches its
+    timetable and the 300-second target.
     B's earliness absorbs the hold, so it adds no lateness.
     Exact lists catch extra, missing and zero-length holds.
     """
     assert event_tuples(records, "train_arrival", MOVEMENT) == [
         ("A", "P", 70),
-        ("B", "P", 250),
+        ("B", "P", 280),
         ("C", "P", 670),
     ]
     assert event_tuples(records, "departure_due", MOVEMENT) == [
         ("A", "P", 100),
-        ("B", "P", 280),
+        ("B", "P", 310),
         ("C", "P", 700),
     ]
     assert departures(records) == [
@@ -122,7 +123,7 @@ def assert_baseline_events(
         ("B", "P", departure, applied, 0, 0, 0),
         ("C", "P", 700, 0, 0, 0, 0),
     ]
-    expected_holds = [("B", "P", 280, 120, 120, strategy)] if applied else []
+    expected_holds = [("B", "P", 310, 90, 90, strategy)] if applied else []
     assert holds(records) == expected_holds
     expected_ends = [("B", "P", 400)] if applied else []
     assert event_tuples(records, "hold_end", MOVEMENT) == expected_ends
@@ -135,9 +136,9 @@ def assert_baseline_events(
 @pytest.mark.parametrize(
     ("strategy", "departure", "applied", "gaps"),
     [
-        ("no_control", 280, 0, [180, 420]),
-        ("schedule_based", 400, 120, [300, 300]),
-        ("headway_regulation", 400, 120, [300, 300]),
+        ("no_control", 310, 0, [210, 390]),
+        ("schedule_based", 400, 90, [300, 300]),
+        ("headway_regulation", 400, 90, [300, 300]),
     ],
 )
 def test_three_baselines_match_calculated_comparison_and_repeat(
@@ -156,7 +157,7 @@ def test_three_baselines_match_calculated_comparison_and_repeat(
     for name in ("first", "second"):
         trains = [
             train("A", 70, 100),
-            train("B", 370, 400, delay=-120),
+            train("B", 370, 400, delay=-90),
             train("C", 670, 700),
         ]
         result = run_selected(tmp_path / name, values, trains=trains)
@@ -177,15 +178,16 @@ def test_selected_headway_histories_are_platform_local(tmp_path):
     """Keep each platform's departure history separate.
 
     Q's first departure has no history; its next gap is exactly 200 seconds.
-    On P, B is ready at 280 and needs 120 seconds after A leaves at 100.
-    Using Q's departure at 250 for B, or P's at 400 for Q2, changes the holds.
+    On P, B is ready at 340 and needs 60 seconds after A leaves at 100.
+    Using Q's departure at 250 for B, or P's at 400 for Q2, changes the holds,
+    even after the 90 s limit (#366) clamps them.
     Q sorts after P, so always reading the first platform also fails.
     """
     values = comparison_input()
     values["control"]["target_headways_s"]["Q"] = 200
     trains = [
         train("A", 70, 100),
-        train("B", 250, 280),
+        train("B", 310, 340),
         train("Q1", 220, 250, platform="Q"),
         train("Q2", 420, 450, platform="Q"),
     ]
@@ -195,22 +197,22 @@ def test_selected_headway_histories_are_platform_local(tmp_path):
     assert event_tuples(records, "train_arrival", MOVEMENT) == [
         ("A", "P", 70),
         ("Q1", "Q", 220),
-        ("B", "P", 250),
+        ("B", "P", 310),
         ("Q2", "Q", 420),
     ]
     assert event_tuples(records, "departure_due", MOVEMENT) == [
         ("A", "P", 100),
         ("Q1", "Q", 250),
-        ("B", "P", 280),
+        ("B", "P", 340),
         ("Q2", "Q", 450),
     ]
     assert departures(records) == [
         ("A", "P", 100, 0, 0, 0, 0),
         ("Q1", "Q", 250, 0, 0, 0, 0),
-        ("B", "P", 400, 120, 120, 0, 0),
+        ("B", "P", 400, 60, 60, 0, 0),
         ("Q2", "Q", 450, 0, 0, 0, 0),
     ]
-    assert holds(records) == [("B", "P", 280, 120, 120, "headway_regulation")]
+    assert holds(records) == [("B", "P", 340, 60, 60, "headway_regulation")]
     assert event_tuples(records, "hold_end", MOVEMENT) == [("B", "P", 400)]
     assert event_tuples(records, "departure_clearance", MOVEMENT) == []
 
@@ -270,13 +272,14 @@ def test_selected_headway_uses_operating_cap(
 def test_selected_headway_uses_departure_after_clearance_as_history(tmp_path):
     """Use B's actual departure at 550, not its hold end at 500.
 
-    Dispatch stays blocked until 550, covering B's whole 100-second hold.
+    Dispatch stays blocked until 550, covering B's whole 100-second hold, so
+    it adds no extra delay and the 90 s limit allows it (#435).
     B records hold_s=100 and disruption_delay_s=150.
-    C is ready at 650: gap=100, hold=200, disruption=0.
-    Using B's hold end would give hold=150; its timetable would give 50.
+    C is ready at 760: gap=210, hold=90, disruption=0.
+    Using B's hold end would give hold=40; its timetable would give none.
     """
     values = comparison_input()
-    trains = [train("A", 170, 200), train("B", 370, 400), train("C", 620, 650)]
+    trains = [train("A", 170, 200), train("B", 370, 400), train("C", 730, 760)]
     result = run_selected(
         tmp_path, values, trains=trains, suspensions=[LineSuspension("green", 390, 550)]
     )
@@ -284,16 +287,16 @@ def test_selected_headway_uses_departure_after_clearance_as_history(tmp_path):
     assert event_tuples(records, "train_arrival", MOVEMENT) == [
         ("A", "P", 170),
         ("B", "P", 370),
-        ("C", "P", 620),
+        ("C", "P", 730),
     ]
     assert event_tuples(records, "departure_due", MOVEMENT) == [
         ("A", "P", 200),
         ("B", "P", 400),
-        ("C", "P", 650),
+        ("C", "P", 760),
     ]
     assert holds(records) == [
         ("B", "P", 400, 100, 100, "headway_regulation"),
-        ("C", "P", 650, 200, 200, "headway_regulation"),
+        ("C", "P", 760, 90, 90, "headway_regulation"),
     ]
     assert event_tuples(records, "hold_end", MOVEMENT) == [
         ("B", "P", 500),
@@ -303,7 +306,7 @@ def test_selected_headway_uses_departure_after_clearance_as_history(tmp_path):
     assert departures(records) == [
         ("A", "P", 200, 0, 0, 0, 0),
         ("B", "P", 550, 100, 150, 150, 0),
-        ("C", "P", 850, 200, 200, 0, 0),
+        ("C", "P", 850, 90, 90, 0, 0),
     ]
     assert [record["event_type"] for record in records if record["time_s"] == 550] == [
         "departure_clearance",

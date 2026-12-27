@@ -56,7 +56,7 @@ def scenario_input(
         "master_seed": 7,
         "interchanges": ["mcgill"],
         "control": control,
-        "operating_rules": {"min_safe_gap": scenario_gap, "max_hold_time": 300},
+        "operating_rules": {"min_safe_gap": scenario_gap, "max_hold_time": 90},
     }
 
 

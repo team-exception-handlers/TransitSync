@@ -28,7 +28,7 @@ from tests.simulator.control.headway_run_helpers import (
 @pytest.mark.parametrize(
     ("strategy", "target", "departure", "hold"),
     [
-        ("headway_regulation", 300, 500, 100),
+        ("headway_regulation", 280, 480, 80),
         ("headway_regulation", 250, 450, 50),
         ("schedule_based", None, 400, 0),
     ],

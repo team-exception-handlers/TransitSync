@@ -34,7 +34,8 @@ from simulator.scenario import Scenario
 RULE_ORDER = ("max_hold_exceeded", "headway_violation", "one_hop_violation")
 RULE_DESCRIPTIONS = {
     "max_hold_exceeded": (
-        "Requested hold exceeds maximum hold time of {max_hold_time:g}s"
+        "Hold would delay departure by more than the maximum hold time of "
+        "{max_hold_time:g}s"
     ),
     "headway_violation": (
         "Hold would leave less than minimum safe gap of "
@@ -201,18 +202,20 @@ class OperatingRulesResponse(BaseModel):
 
     max_hold_time: float = Field(gt=0, allow_inf_nan=False)
     min_safe_gap: float = Field(ge=0, allow_inf_nan=False)
+    clearance_buffer_s: float = Field(ge=0, allow_inf_nan=False)
     rule_action_map: dict[str, Literal["CLAMP", "REFUSE"]]
 
 
 class RuleViolationResponse(BaseModel):
     """One place where the run's event log broke an operating rule.
 
-    ``subject_id`` is the held train or the platform with the short gap.
+    ``subject_id`` is the held train, or the platform with the short gap or
+    the arrival inside the clearance buffer (#366).
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    rule: Literal["max_hold_exceeded", "headway_violation"]
+    rule: Literal["max_hold_exceeded", "headway_violation", "clearance_violation"]
     time_s: float = Field(ge=0, allow_inf_nan=False)
     subject_id: str = Field(min_length=1)
     message: str = Field(min_length=1)
@@ -402,10 +405,12 @@ def _rule_check(
 ) -> RuleCheckResponse:
     """Check every event in the run, not only the shown connection's platforms.
 
-    Uses the run's own limits, so a chosen maximum hold below 300 s is the one
+    Uses the run's own limits, so a chosen maximum hold below the default is the one
     each hold is checked against.
     """
-    found = find_rule_violations(records, rules.max_hold_time, rules.min_safe_gap)
+    found = find_rule_violations(
+        records, rules.max_hold_time, rules.min_safe_gap, rules.clearance_buffer_s
+    )
     return RuleCheckResponse(
         passed=not found,
         violations=[RuleViolationResponse(**asdict(item)) for item in found],

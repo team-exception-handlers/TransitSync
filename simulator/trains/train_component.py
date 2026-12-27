@@ -67,6 +67,20 @@ def _trip_start(
     return 0, recovery, max(0.0, delay - train.layover_slack)
 
 
+def _seconds(value: object, name: str, *, zero_ok: bool) -> float:
+    """Return a finite duration, rejecting bools, negatives and zero if needed."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not math.isfinite(value)
+        or value < 0
+        or (value == 0 and not zero_ok)
+    ):
+        bound = "non-negative" if zero_ok else "positive"
+        raise ValueError(f"{name} must be finite and {bound}")
+    return float(value)
+
+
 class TrainComponent:
     """Own train movement, platform separation and optional passenger queues."""
 
@@ -75,6 +89,7 @@ class TrainComponent:
         trains: Sequence[Train],
         minimum_gap_s: float = 90.0,
         *,
+        clearance_buffer_s: float = 0.0,
         suspensions: Sequence[LineSuspension] = (),
         delay_injections: Sequence[DelayInjection] = (),
         passenger_queue: PlatformQueue | None = None,
@@ -91,17 +106,15 @@ class TrainComponent:
         rem_door_throughput explicitly identifies REM train IDs and their door
         rates. Unlisted vehicles retain capacity-only boarding; no line inference.
         Pass scenario control settings to configure the departure measurement.
+        ``clearance_buffer_s`` keeps a platform empty for that many seconds
+        after each departure before the next train may enter (#366).
         Raises ValueError for invalid configuration, duplicate train identities
         or inconsistent passenger manifests before any event is scheduled.
         """
-        if (
-            isinstance(minimum_gap_s, bool)
-            or not isinstance(minimum_gap_s, int | float)
-            or not math.isfinite(minimum_gap_s)
-            or minimum_gap_s <= 0
-        ):
-            raise ValueError("Minimum gap must be finite and positive")
-        self.minimum_gap_s = float(minimum_gap_s)
+        self.minimum_gap_s = _seconds(minimum_gap_s, "Minimum gap", zero_ok=False)
+        self.clearance_buffer_s = _seconds(
+            clearance_buffer_s, "Clearance buffer", zero_ok=True
+        )
         self.trains: dict[str, Train] = {}
         # Frozen snapshots with identical fields can be shared safely between
         # observations. Scope this bounded value cache to this run, so a new
@@ -288,8 +301,12 @@ class TrainComponent:
         if platform in self._last_departure:
             # Arrivals sort before departures; use the next representable time
             # so a newly vacant platform can accept a train after it departs.
+            # A held leader leaves later, so the buffer also delays its follower
+            left_s = self._last_departure[platform]
             safe_s = max(
-                safe_s, math.nextafter(self._last_departure[platform], math.inf)
+                safe_s,
+                math.nextafter(left_s, math.inf),
+                left_s + self.clearance_buffer_s,
             )
         self._arrival_wait[visit] = safe_s - requested_s
         injected_s = 0.0

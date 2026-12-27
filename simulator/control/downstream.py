@@ -201,7 +201,14 @@ def _arrival(visit, prior_train, prior_platform, observation):
     if prior_platform is not None:
         arrival = max(arrival, prior_platform.arrival_s + observation.minimum_gap_s)
         if not prior_platform.visit.skips_departure:
-            arrival = max(arrival, math.nextafter(prior_platform.departure_s, math.inf))
+            # Same entry rule as the engine: after the leader leaves, plus the
+            # full-stop clearance buffer (#366)
+            left = prior_platform.departure_s
+            arrival = max(
+                arrival,
+                math.nextafter(left, math.inf),
+                left + observation.clearance_buffer_s,
+            )
     return arrival
 
 

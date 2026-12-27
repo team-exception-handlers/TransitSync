@@ -136,7 +136,7 @@ The same run can be started without the front end from the Swagger page with `PO
 {
   "connection_id": "mcgill-rem-green",
   "strategy": "connection_protection",
-  "max_hold_time": 120,
+  "max_hold_time": 90,
   "error_magnitude": 1,
   "preset": "weekday_morning",
   "transfer_volume": 40,

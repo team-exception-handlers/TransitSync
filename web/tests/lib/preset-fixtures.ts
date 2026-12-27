@@ -31,6 +31,6 @@ export const SUNDAY: ScenarioPreset = {
   duration_s: 3600,
   conditions: {
     transfer_volume: 30, train_headway_s: 480, onboard_load: 120,
-    walking_mean_s: 110, max_hold_time: 120,
+    walking_mean_s: 110, max_hold_time: 90,
   },
 };

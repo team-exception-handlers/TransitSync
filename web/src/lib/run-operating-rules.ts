@@ -5,7 +5,7 @@
  *
  * The run endpoint returns the active limits in `operating_rules` and the
  * described rules in `rules` (api/station_view.py), so the panel shows the
- * maximum hold the user picked instead of the 300 s default. Mock runs have
+ * maximum hold the user picked instead of the 60 s default. Mock runs have
  * neither key; they get null so the panel can fall back to its fixture. A
  * malformed rule entry is skipped; malformed limits give null, because a
  * panel showing half the run's rules and half the fixture's would mislead.
@@ -49,16 +49,19 @@ function isRuleName(value: unknown): value is RuleName {
 /** The run's limits, or null unless every limit and rule action is usable. */
 function toConfig(value: unknown): OperatingRulesConfig | null {
   if (typeof value !== "object" || value === null) return null;
-  const { max_hold_time, min_safe_gap, rule_action_map } = value as Record<string, unknown>;
+  const { max_hold_time, min_safe_gap, clearance_buffer_s, rule_action_map } =
+    value as Record<string, unknown>;
   if (!isFiniteNumber(max_hold_time) || !isFiniteNumber(min_safe_gap)) return null;
   if (typeof rule_action_map !== "object" || rule_action_map === null) return null;
   const actions = rule_action_map as Record<string, unknown>;
   if (!RULE_NAMES.every((name) => isAction(actions[name]))) return null;
-  return {
+  const config = {
     max_hold_time,
     min_safe_gap,
     rule_action_map: actions as Record<RuleName, RuleAction>,
   };
+  // Optional: runs from before #366 have no buffer, which hides only that row
+  return isFiniteNumber(clearance_buffer_s) ? { ...config, clearance_buffer_s } : config;
 }
 
 /** One described rule, or null when its name, action or text is unusable. */
@@ -89,7 +92,9 @@ export function runOperatingRules(run: unknown): RunOperatingRules | null {
 function toViolation(entry: unknown): RuleViolation | null {
   if (typeof entry !== "object" || entry === null) return null;
   const { rule, time_s, subject_id, message } = entry as Record<string, unknown>;
-  if (rule !== "max_hold_exceeded" && rule !== "headway_violation") return null;
+  if (rule !== "max_hold_exceeded" && rule !== "headway_violation" && rule !== "clearance_violation") {
+    return null;
+  }
   if (!isFiniteNumber(time_s) || typeof subject_id !== "string") return null;
   if (typeof message !== "string") return null;
   return { rule, time_s, subject_id, message };

@@ -64,7 +64,7 @@ def observed_components(monkeypatch, request):
         ("edouard_montpetit-rem-blue", "blue_edouard_montpetit_0", 270),
     ],
 )
-@pytest.mark.parametrize("max_hold_s", [5, 120])
+@pytest.mark.parametrize("max_hold_s", [5, 90])
 def test_connection_protection_runs_with_destination_settings(
     observed_components, connection_id, platform_id, headway_s, max_hold_s
 ):
@@ -73,9 +73,10 @@ def test_connection_protection_runs_with_destination_settings(
     The strategy must use only its destination's service headway and the walking
     parameters used to generate passengers. Audit records prove decisions ran,
     even if the best choice was no hold. Safety limits still cap applied holds.
-    The 5 s bound leaves one positive candidate on the default grid; 120 s
-    exercises a larger search. The three gaps differ and none is 300 s, so a
-    hard-coded or whole-day headway fails for every destination.
+    The 5 s bound leaves one positive candidate on the default grid; 90 s,
+    the upper limit (#366), exercises a larger search. The three gaps differ
+    and none is 300 s, so a hard-coded or whole-day headway fails for every
+    destination.
     """
     client = TestClient(create_app())
     response = client.post(
@@ -118,7 +119,7 @@ def test_connection_protection_is_reproducible_across_api_instances():
     settings = {
         "connection_id": "mcgill-rem-green",
         "strategy": "connection_protection",
-        "max_hold_time": 120,
+        "max_hold_time": 90,
         "error_magnitude": 1,
         "transfer_volume": 42,
     }

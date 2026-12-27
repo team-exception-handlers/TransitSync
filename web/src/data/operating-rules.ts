@@ -11,8 +11,9 @@ import type {
 } from "../types/operating-rules";
 
 export const operatingRulesConfig: OperatingRulesConfig = {
-  max_hold_time: 300,
+  max_hold_time: 60,
   min_safe_gap: 60,
+  clearance_buffer_s: 30,
   rule_action_map: {
     max_hold_exceeded: "CLAMP",
     headway_violation: "REFUSE",
@@ -22,7 +23,7 @@ export const operatingRulesConfig: OperatingRulesConfig = {
 
 const RULE_DESCRIPTIONS: Record<RuleName, string> = {
   max_hold_exceeded:
-    `Requested hold exceeds the maximum hold time of ${operatingRulesConfig.max_hold_time}s`,
+    `Hold would delay departure by more than the maximum hold time of ${operatingRulesConfig.max_hold_time}s`,
   headway_violation:
     `Hold would leave less than the minimum safe gap of ${operatingRulesConfig.min_safe_gap}s between trains`,
   one_hop_violation:

@@ -80,8 +80,9 @@ def test_omitted_parameters_run_with_the_scenario_defaults(built):
     assert _run().status_code == 200
     scenario = built["scenario"]
     assert scenario.parameters == ScenarioParameters()
-    assert scenario.operating_rules.max_hold_time == 300.0
-    assert scenario.control.hold_search.max_hold_s == 300.0
+    # #366: the default maximum hold is 60 s in both the rules and the search
+    assert scenario.operating_rules.max_hold_time == 60.0
+    assert scenario.control.hold_search.max_hold_s == 60.0
 
 
 def test_each_requested_value_reaches_the_engine(built):

@@ -26,6 +26,13 @@ describe("runOperatingRules", () => {
     expect(result?.rules).toEqual([rule]);
   });
 
+  it("reads the clearance buffer when present and drops only it when unusable (#366)", () => {
+    const withBuffer = { ...limits, clearance_buffer_s: 30 };
+    expect(runOperatingRules({ operating_rules: withBuffer })?.config).toEqual(withBuffer);
+    const broken = { ...limits, clearance_buffer_s: "30" };
+    expect(runOperatingRules({ operating_rules: broken })?.config).toEqual(limits);
+  });
+
   it("returns null for mock playback and for limits missing a rule action", () => {
     expect(runOperatingRules({ duration_s: 3600 })).toBeNull();
     const partial = { max_hold_exceeded: "CLAMP", headway_violation: "REFUSE" };
@@ -63,6 +70,12 @@ describe("runRuleCheck", () => {
     expect(runRuleCheck({ duration_s: 3600 })).toBeNull();
     expect(runRuleCheck({ rule_check: null })).toBeNull();
     expect(runRuleCheck({ rule_check: { passed: "yes", violations: [] } })).toBeNull();
+  });
+
+  it("keeps a clearance buffer violation (#366)", () => {
+    const early = { ...violation, rule: "clearance_violation", subject_id: "P1" };
+    expect(runRuleCheck({ rule_check: { passed: false, violations: [early] } })?.violations)
+      .toEqual([early]);
   });
 
   it("skips malformed violations but keeps the failed result", () => {

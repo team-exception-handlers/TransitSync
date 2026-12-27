@@ -140,7 +140,7 @@ def _parameter_field(name: str, number_type: type) -> object:
 class SimulationRunRequest(BaseModel):
     """Validated options for one fixed-duration demo run.
 
-    ``max_hold_time`` is in seconds, in five-second increments up to 300.
+    ``max_hold_time`` is in seconds, in five-second increments up to 90 (#366).
     ``error_magnitude`` is the prediction-error kappa shared by all estimates,
     bounded from 0 to 3.
     ``preset`` picks a time-of-day preset instead of the committed weekday
@@ -477,10 +477,10 @@ class SimulationRunService:
         parameter values then replace the scenario's (#259).
         The file and the "weekday_morning" preset share a time window but not
         their conditions, on purpose: the file has no "parameters" object, so
-        it runs with the neutral ``ScenarioParameters`` defaults and a 300 s
-        maximum hold, the baseline earlier results and the response baselines
-        were made with. The preset adds the assumed peak demand (80 transfers,
-        450 on board, 130 s walk) and a 60 s maximum hold.
+        it runs with the neutral ``ScenarioParameters`` defaults, the baseline
+        the response baselines were made with. Both use the default 60 s
+        maximum hold (#366). The preset adds the assumed peak demand (80
+        transfers, 450 on board, 130 s walk).
         Headway regulation uses platform targets, and connection protection uses
         the selected destination's median service gap. Adaptive mode uses both.
         A chosen train frequency replaces the connecting platform's gap.
@@ -724,6 +724,7 @@ def _build_train_component(
     return TrainComponent(
         trains,
         minimum_gap_s=scenario.operating_rules.min_safe_gap,
+        clearance_buffer_s=scenario.operating_rules.clearance_buffer_s,
         delay_injections=_delay_injections(connection, request),
         suspensions=_line_suspensions(request, network, connection),
         passenger_queue=PlatformQueue(

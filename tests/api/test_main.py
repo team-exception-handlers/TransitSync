@@ -469,6 +469,7 @@ EXPECTED_PARAMETER_KEYS = {
     "strategy",
     "max_hold_time",
     "min_safe_gap",
+    "clearance_buffer_s",
     "error_magnitude",
     "disruption_enabled",
     "irregularity_threshold",
@@ -508,7 +509,16 @@ def test_parameters_returns_exactly_the_expected_keys(client: TestClient) -> Non
 @pytest.mark.parametrize(
     ("key", "classification", "source_name"),
     [
-        ("max_hold_time", "estimated", "TransitSync Operational Thresholds"),
+        (
+            "max_hold_time",
+            "assumed",
+            "Assumption (#366): up to 90 s, half the shortest weekday 07:00 gap "
+            "(180 s, Green line at McGill); default 60 s, half the shortest 16:00 "
+            "gap (120 s at McGill Green and Gare Centrale Orange), where the "
+            "minimum gap and clearance buffer keep a longer hold from closing on "
+            "the follower. Stakeholder feedback: a 300 s metro hold is "
+            "unrealistic. Not calibrated to STM or REM rules",
+        ),
         ("kappa", "published", "Caltrans GTFS-RT Reliable Accuracy Band"),
         ("strategy", "assumed", "TransitSync Control Strategy Registry"),
         (

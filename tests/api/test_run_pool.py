@@ -68,7 +68,7 @@ def test_identical_comparisons_at_once_run_each_side_once(monkeypatch):
         return count_and_run
 
     monkeypatch.setattr(RunPool, "runner", counting_runner)
-    settings = {**SETTINGS, "max_hold_time": 120}
+    settings = {**SETTINGS, "max_hold_time": 90}
     with pooled_client(Settings(run_workers=2)) as client:
         with ThreadPoolExecutor(max_workers=2) as senders:
             sent = [

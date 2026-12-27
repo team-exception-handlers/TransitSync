@@ -14,7 +14,7 @@ describe("useRunSettingsStore", () => {
   it("starts on the backend defaults", () => {
     expect(store().draft).toStrictEqual({
       strategy: "no_control",
-      max_hold_time: 300,
+      max_hold_time: 60,
       irregularity_threshold: 0.25,
       error_magnitude: 1,
       preset: null,
@@ -45,8 +45,8 @@ describe("useRunSettingsStore", () => {
   it.each([
     [0, 5],
     [5, 5],
-    [300, 300],
-    [305, 300],
+    [90, 90],
+    [95, 90],
     [47, 45],
   ])("stores a requested maximum hold of %d s as %d s", (requested, stored) => {
     store().update({ max_hold_time: requested });
@@ -76,7 +76,7 @@ describe("useRunSettingsStore", () => {
   it("records applied settings per connection without following later edits", () => {
     store().update({ strategy: "connection_protection", max_hold_time: 45 });
     store().markApplied("mcgill-rem-green", store().draft);
-    store().update({ max_hold_time: 120 });
+    store().update({ max_hold_time: 90 });
 
     expect(store().applied["mcgill-rem-green"].max_hold_time).toBe(45);
     expect(store().applied["edouard_montpetit-rem-blue"]).toBeUndefined();
