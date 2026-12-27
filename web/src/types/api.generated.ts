@@ -661,6 +661,8 @@ export interface components {
             start_clock_s: number;
             holding: components["schemas"]["StrategyResult"];
             no_holding: components["schemas"]["StrategyResult"];
+            /** @description Connections gained, time saved and time lost over the same replications, for the summary board (US-12.1) */
+            summary_ranges: components["schemas"]["SummaryRanges"];
         };
         /**
          * PassengerComparison
@@ -1380,6 +1382,38 @@ export interface components {
             ] | null;
             /** Buckets */
             buckets: components["schemas"]["TimeBucket"][];
+        };
+        /**
+         * SummaryRange
+         * @description Mean and confidence interval of one headline number over replications.
+         */
+        SummaryRange: {
+            /**
+             * Mean
+             * @description Null when no replication has a value
+             */
+            mean: number | null;
+            /**
+             * Confidence Interval
+             * @description Null with fewer than two replications
+             */
+            confidence_interval: [
+                number,
+                number
+            ] | null;
+            /** Replications Used */
+            replications_used: number;
+        };
+        /**
+         * SummaryRanges
+         * @description The ranges of the board's headline, time saved and time lost.
+         */
+        SummaryRanges: {
+            connections_gained: components["schemas"]["SummaryRange"];
+            /** @description In passenger-seconds */
+            time_saved_s: components["schemas"]["SummaryRange"];
+            /** @description In passenger-seconds */
+            time_lost_s: components["schemas"]["SummaryRange"];
         };
         /**
          * TimeBucket

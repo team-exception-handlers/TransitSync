@@ -14,7 +14,8 @@ describe each strategy on its own. Whether holding helps is decided by the
 interval on D_bar, which the paired comparison also reports.
 
 Each bucket also counts the passengers the run end cut short (#545), so a lower
-mean in the last buckets is not read as a real drop.
+mean in the last buckets is not read as a real drop. The response also carries
+the summary board's ranges from the same replications (#476).
 """
 
 from collections import defaultdict
@@ -36,6 +37,7 @@ from api.simulation_replication import (
     run_replication_pairs,
 )
 from api.simulation_run import SimulationRunRequest, SimulationRunService
+from api.summary_ranges import SummaryRanges, summary_ranges
 
 # Width of the buckets passengers are grouped into by when they got off the
 # feeder in the no-holding run: 5 minutes, the same as the Compare chart (#275)
@@ -238,6 +240,10 @@ class PairedComparisonResponse(ReplicationComparisonResponse):
     )
     holding: StrategyResult
     no_holding: StrategyResult
+    summary_ranges: SummaryRanges = Field(
+        description="Connections gained, time saved and time lost over the "
+        "same replications, for the summary board (US-12.1)"
+    )
 
 
 def _replication_times(run: ReplicationRun) -> ReplicationTimes:
@@ -281,4 +287,5 @@ def run_paired_comparison(
         start_clock_s=runs[0].start_clock_s,
         holding=holding,
         no_holding=no_holding,
+        summary_ranges=summary_ranges([run.headline for run in runs], confidence_level),
     )
