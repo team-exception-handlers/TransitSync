@@ -130,6 +130,9 @@ class ObservationSnapshot:
     headway deviation, or ``None`` until a valid gap has been measured.
     ``current_visit`` gives the current stop's line and origin flag, or ``None``
     for older sources and planning observations of other visits.
+    ``clearance_buffer_s`` is how long a platform stays empty after a train
+    leaves before the next may enter (#366), so planners project entries the
+    way the engine allows them.
     Raises ``ValueError`` if a collection is not a tuple.
     """
 
@@ -147,6 +150,7 @@ class ObservationSnapshot:
     suspensions: tuple[LineSuspension, ...] = ()
     headway_visits: tuple[FutureVisit, ...] = ()
     current_visit: CurrentVisitState | None = None
+    clearance_buffer_s: float = 0.0
 
     def __post_init__(self) -> None:
         # Frozen only stops reassignment; a list or deque could still be changed
@@ -164,6 +168,9 @@ class ObservationSnapshot:
         gap = finite_number("ObservationSnapshot.minimum_gap_s", self.minimum_gap_s)
         if gap <= 0:
             raise ValueError("ObservationSnapshot.minimum_gap_s must be > 0")
+        finite_number(
+            "ObservationSnapshot.clearance_buffer_s", self.clearance_buffer_s, 0.0
+        )
 
 
 class DecisionController(ABC):
