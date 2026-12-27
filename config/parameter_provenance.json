@@ -16,7 +16,7 @@
   },
   "max_hold_time": {
     "classification": "assumed",
-    "source_name": "Assumption (#366): at most half the shortest scheduled gap in the GTFS windows (180 s, Green line at McGill), so up to 90 s, default 60 s; stakeholder feedback that a 300 s metro hold is unrealistic. Not calibrated to STM or REM rules",
+    "source_name": "Assumption (#366): up to 90 s, half the shortest weekday 07:00 gap (180 s, Green line at McGill); default 60 s, half the shortest 16:00 gap (120 s at McGill Green and Gare Centrale Orange), where the minimum gap and clearance buffer keep a longer hold from closing on the follower. Stakeholder feedback: a 300 s metro hold is unrealistic. Not calibrated to STM or REM rules",
     "source_link": ""
   },
   "min_safe_gap": {

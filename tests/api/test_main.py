@@ -512,10 +512,12 @@ def test_parameters_returns_exactly_the_expected_keys(client: TestClient) -> Non
         (
             "max_hold_time",
             "assumed",
-            "Assumption (#366): at most half the shortest scheduled gap in the "
-            "GTFS windows (180 s, Green line at McGill), so up to 90 s, default "
-            "60 s; stakeholder feedback that a 300 s metro hold is unrealistic. "
-            "Not calibrated to STM or REM rules",
+            "Assumption (#366): up to 90 s, half the shortest weekday 07:00 gap "
+            "(180 s, Green line at McGill); default 60 s, half the shortest 16:00 "
+            "gap (120 s at McGill Green and Gare Centrale Orange), where the "
+            "minimum gap and clearance buffer keep a longer hold from closing on "
+            "the follower. Stakeholder feedback: a 300 s metro hold is "
+            "unrealistic. Not calibrated to STM or REM rules",
         ),
         ("kappa", "published", "Caltrans GTFS-RT Reliable Accuracy Band"),
         ("strategy", "assumed", "TransitSync Control Strategy Registry"),

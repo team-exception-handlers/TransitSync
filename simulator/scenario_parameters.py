@@ -23,10 +23,13 @@ from dataclasses import dataclass
 from typing import Any
 
 # Maximum hold assumption (#366, stakeholder feedback of November 13): a metro
-# hold of 300 s is unrealistic. The upper limit is half the shortest scheduled
-# gap in our GTFS windows (180 s, Green line at McGill), since a longer hold
-# leaves the held train closer to its follower than to its leader. The default
-# is the 60 s the weekday peak presets use. Both are assumptions to calibrate.
+# hold of 300 s is unrealistic. A hold over half the gap leaves the held train
+# closer to its follower than to its leader. The upper limit is half the
+# shortest weekday 07:00 gap (180 s, Green line at McGill). The 60 s default,
+# which the weekday presets use, is half the shortest 16:00 gap (120 s at
+# McGill Green and Gare Centrale Orange); a longer hold there is still kept
+# apart from its follower by the minimum gap and the clearance buffer. Both
+# values are assumptions to calibrate.
 DEFAULT_MAX_HOLD_TIME_S = 60.0
 MAX_HOLD_TIME_LIMIT_S = 90
 # Full-stop clearance buffer (#366): after a train leaves a platform, the next
