@@ -317,11 +317,19 @@ class SensitivityAnalysisService:
 
         # Only the named field is overridden; all other settings stay at the
         # default request values, and both cases receive the baseline's seed.
-        low_run = self._run_case(
-            baseline_request, parameter.name, parameter.low, baseline.seed
+        low_run = run_with_override(
+            self._simulation_runs,
+            baseline_request,
+            parameter.name,
+            parameter.low,
+            baseline.seed,
         )
-        high_run = self._run_case(
-            baseline_request, parameter.name, parameter.high, baseline.seed
+        high_run = run_with_override(
+            self._simulation_runs,
+            baseline_request,
+            parameter.name,
+            parameter.high,
+            baseline.seed,
         )
         # Keep counts alongside the rate so US-7.3 can calculate ranges and
         # explain the underlying sample sizes without rerunning the simulator.
@@ -344,21 +352,26 @@ class SensitivityAnalysisService:
             effect=effect,
         )
 
-    def _run_case(
-        self,
-        baseline_request: SimulationRunRequest,
-        parameter_name: str,
-        parameter_value: int | float,
-        seed: int,
-    ) -> SimulationRunResponse:
-        """Build a validated request with exactly one parameter override."""
-        # Excluding unset defaults avoids marking optional None fields as
-        # explicitly supplied (the request validator rejects some such fields).
-        values = baseline_request.model_dump(exclude_unset=True)
-        values[parameter_name] = parameter_value
-        values["master_seed"] = seed
-        request = SimulationRunRequest.model_validate(values)
-        return self._simulation_runs.run_without_cache(request)
+
+def run_with_override(
+    simulation_runs: SimulationRunService,
+    baseline_request: SimulationRunRequest,
+    parameter_name: str,
+    parameter_value: int | float,
+    seed: int,
+) -> SimulationRunResponse:
+    """Run a validated request with exactly one parameter override.
+
+    Shared with the maximum hold recommendation (#476), which sweeps one
+    parameter the same way.
+    """
+    # Excluding unset defaults avoids marking optional None fields as
+    # explicitly supplied (the request validator rejects some such fields).
+    values = baseline_request.model_dump(exclude_unset=True)
+    values[parameter_name] = parameter_value
+    values["master_seed"] = seed
+    request = SimulationRunRequest.model_validate(values)
+    return simulation_runs.run_without_cache(request)
 
 
 def _absolute_change(low: float | None, high: float | None) -> float | None:
