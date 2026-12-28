@@ -8,6 +8,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from simulator.control.hold_search import HoldInputs, HoldSearch, HoldSearchSettings
+from simulator.control.interface import LineSuspension, PlatformState
 from simulator.control.planning import RollingHorizonSettings
 from simulator.control.rolling_horizon import RollingHorizonPlanner
 from tests.simulator.control.rolling_helpers import UniformWalk, group, snapshot, visit
@@ -70,6 +71,32 @@ def test_conflicting_departures_are_projected_before_valuing_connections():
     assert [d.hold_s for d in result.decisions] == [10, 10]
     # CDF subtraction incurs round-off well below a millionth of a pax-s.
     assert result.net_ps == pytest.approx(1800, abs=1e-6)
+
+
+def limited_planner():
+    return RollingHorizonPlanner(
+        {"P1": UniformWalk()},
+        RollingHorizonSettings(200, 100000),
+        HoldSearchSettings(10, 60),
+    )
+
+
+def test_grid_runs_past_the_mandatory_wait():
+    # Last departure at 50 s and a 90 s gap: ready at 100 s, leaves at 140 s.
+    # A 100 s request leaves at 200 s, exactly 60 s after 140 s (#435)
+    seen = replace(snapshot(), platforms=(PlatformState("P1", 0, 50.0),))
+    result = limited_planner().plan(seen)
+    assert [a.hold_s for a in result.alternatives] == [10.0 * i for i in range(11)]
+    assert result.hold_s == 100
+
+
+def test_hold_that_lands_in_a_suspension_is_not_a_candidate():
+    # Dispatch is suspended from 125 s to 300 s: a 30 s hold would leave at
+    # 300 s, 200 s later than without it, so only 0, 10 and 20 s remain
+    seen = replace(snapshot(), suspensions=(LineSuspension("line", 125, 300),))
+    result = limited_planner().plan(seen)
+    assert [a.hold_s for a in result.alternatives] == [0, 10, 20]
+    assert result.hold_s == 20
 
 
 def test_missing_forecast_fails_clearly():

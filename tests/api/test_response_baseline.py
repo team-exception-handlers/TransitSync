@@ -8,6 +8,10 @@ repeats exactly. That ``main`` includes #420 and #421, the first #412 changes,
 which were checked to keep every response byte for byte before they merged;
 they were recaptured because later PRs changed simulation output on purpose.
 
+#435 adds ``extra_delay_s`` to each decision. The only case with decisions on
+its shown platforms, Edouard-Montpetit headway regulation for 600 seconds, was
+recaptured; removing that key from the new body gives the old hash again.
+
 Never regenerate these files from optimized code: that would only compare the
 optimization with itself. A change that alters responses on purpose needs a
 new reference captured from its unoptimized parent and reviewed on its own.

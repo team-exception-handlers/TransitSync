@@ -63,7 +63,7 @@ from dataclasses import dataclass, field, fields
 from enum import StrEnum
 from typing import Any, ClassVar
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # Field kinds, stored in dataclass field metadata and checked in __post_init__
 _KIND = "kind"
@@ -296,6 +296,8 @@ class Hold(Event):
         requested_s: hold proposed by the strategy, in seconds.
         applied_s: hold actually applied after the safety rules, in seconds.
             Never more than ``requested_s``.
+        extra_delay_s: how much later the applied hold makes the train leave,
+            projected at decision time; the maximum hold limits this (#435).
         reason: why the hold was approved, reduced or refused.
     """
 
@@ -305,6 +307,7 @@ class Hold(Event):
     platform_id: str = _id_field()
     requested_s: float = _seconds_field()
     applied_s: float = _seconds_field()
+    extra_delay_s: float = _seconds_field()
     reason: str = _text_field()
 
     def _check_relations(self) -> None:

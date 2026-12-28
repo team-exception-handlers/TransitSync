@@ -34,11 +34,16 @@ from simulator.engine.events import DepartureDue
 
 @dataclass(frozen=True, slots=True)
 class HoldDecision:
-    """What the strategy asked for and what the rules allowed, in seconds."""
+    """What the strategy asked for and what the rules allowed, in seconds.
+
+    ``extra_delay_s`` is how much later the applied hold makes the train
+    leave, projected at decision time (#435); 0 for a refusal.
+    """
 
     requested_s: float
     applied_s: float
     reason: str
+    extra_delay_s: float = 0.0
 
 
 class ConstraintEnforcer(Protocol):
@@ -55,7 +60,8 @@ class PassThroughEnforcer:
     def validate(
         self, action: HoldAction, observation: ObservationSnapshot
     ) -> HoldDecision:
-        return HoldDecision(action.duration_s, action.duration_s, action.reason)
+        duration = action.duration_s
+        return HoldDecision(duration, duration, action.reason, duration)
 
 
 class DecisionPipeline:

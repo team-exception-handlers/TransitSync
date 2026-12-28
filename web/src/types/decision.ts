@@ -20,6 +20,9 @@ export interface HoldDecisionRecord {
   /** Hold actually applied after the safety rules, in seconds; never more
    * than requested_s (HoldDecision.applied_s). */
   applied_s: number;
+  /** How much later the applied hold made the train leave, which the maximum
+   * hold limits (#435); absent in runs from before it was recorded. */
+  extra_delay_s?: number;
   reason: string;
 }
 

@@ -45,6 +45,18 @@ describe("runDecisions", () => {
 
     expect(decisions?.map((decision) => decision.time_s)).toEqual([120]);
   });
+
+  it("keeps the extra delay when recorded and drops only that field when unusable", () => {
+    const decisions = runDecisions({
+      decisions: [
+        { ...hold(120), extra_delay_s: 40 },
+        { ...hold(240), extra_delay_s: "40" },
+      ],
+    });
+
+    expect(decisions?.[0].extra_delay_s).toBe(40);
+    expect(decisions?.[1]).toEqual(hold(240));
+  });
 });
 
 /** An estimates record in the run endpoint's shape, cut to the held train. */

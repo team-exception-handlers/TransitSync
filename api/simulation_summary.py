@@ -4,11 +4,11 @@
 The headline is connections gained: connections made with holding minus
 without. Time saved counts only passengers who boarded a held train while it
 was held, so they connected because of the hold; each saves how much later
-they would have left without holding. Time lost is L x h for each hold
+they would have left without holding. Time lost is L x delta for each hold
 (Mathematical Foundations section 1): the held train's true onboard load at
-the decision times the applied hold, as the story's unit tests define it.
-Section 1 also measures a hold by its extra delay over the no-hold departure;
-holds are not limited that way yet (#435), so this uses the applied hold.
+the decision times the hold's extra delay over the no-hold departure (#435).
+A hold that ends inside a mandatory wait (a suspension or the minimum gap)
+makes the train leave no later, so it costs the people on board nothing.
 All times are in passenger-seconds.
 """
 
@@ -56,7 +56,7 @@ def summarize_holds(decisions: Sequence[DecisionResponse]) -> HoldLengths:
 
 
 def _time_lost(run: SimulationRunResponse) -> float | None:
-    """Sum L x h over applied holds, or None if one hold has no recorded load."""
+    """Sum L x extra delay over holds, or None if one has no recorded load."""
     # Each shown decision has one estimates record with the held train's load
     loads = {
         (e.time_s, e.train_id): train.onboard_load.true
@@ -66,12 +66,13 @@ def _time_lost(run: SimulationRunResponse) -> float | None:
     }
     costs = []
     for decision in run.decisions:
-        if decision.applied_s <= 0:
+        # A refused hold, or one inside a mandatory wait, adds no delay
+        if decision.extra_delay_s <= 0:
             continue
         load = loads.get((decision.time_s, decision.train_id))
         if load is None:
             return None
-        costs.append(load * decision.applied_s)
+        costs.append(load * decision.extra_delay_s)
     return math.fsum(costs)
 
 

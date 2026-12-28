@@ -97,12 +97,15 @@ function toDecision(record: unknown): HoldDecisionRecord | null {
   if (typeof record !== "object" || record === null) return null;
   const { time_s, train_id, station_id, platform_id, requested_s, applied_s, reason } =
     record as Record<string, unknown>;
+  const { extra_delay_s } = record as Record<string, unknown>;
   if (!isFiniteNumber(time_s) || !isFiniteNumber(requested_s) || !isFiniteNumber(applied_s)) {
     return null;
   }
   if (typeof train_id !== "string" || typeof station_id !== "string") return null;
   if (typeof platform_id !== "string" || typeof reason !== "string") return null;
-  return { time_s, train_id, station_id, platform_id, requested_s, applied_s, reason };
+  const decision = { time_s, train_id, station_id, platform_id, requested_s, applied_s, reason };
+  // Optional: an unusable extra delay hides only that number, not the decision
+  return isFiniteNumber(extra_delay_s) ? { ...decision, extra_delay_s } : decision;
 }
 
 /**

@@ -62,6 +62,7 @@ def run_departure(
     ready_s=0,
     previous_s=None,
     controller=None,
+    enforcer=None,
     transfer_sources=(),
     load=1,
     walker_count=1,
@@ -78,6 +79,7 @@ def run_departure(
         decision=DecisionPipeline(
             controller or FixedHold(hold_s),
             builder=ObservationBuilder(transfer_sources),
+            enforcer=enforcer,
         ),
         passenger_queue=PlatformQueue(("P",)),
         suspensions=suspensions,
@@ -252,7 +254,8 @@ class PulseSource:
 
 
 def test_connection_strategy_selects_shortest_hold_entering_later_suspension():
-    """A real strategy chooses 20 s, whose departure delay is 170 s (#206)."""
+    """20 s would catch everyone but leaves at 450, 170 s late, over the 120 s
+    limit, so the strategy now drops it and does not hold (#206, #435)."""
     strategy = ConnectionProtectionStrategy(
         {
             "P": HoldSearch(
@@ -264,7 +267,7 @@ def test_connection_strategy_selects_shortest_hold_entering_later_suspension():
     closure = (LineSuspension("green", 300, 450),)
     baseline = run_departure(0, 400, closure, ready_s=280, load=100, walker_count=100)
     held = run_departure(
-        20,
+        0,
         400,
         closure,
         ready_s=280,
@@ -273,18 +276,11 @@ def test_connection_strategy_selects_shortest_hold_entering_later_suspension():
         controller=strategy,
         transfer_sources=(PulseSource(),),
     )
-    assert baseline == (280, False)
-    assert held == (450, True)
+    assert baseline == held == (280, False)
     [record] = strategy.decision_records()
-    assert record["chosen_hold_s"] == 20
+    assert record["chosen_hold_s"] == 0
     assert record["no_hold_departure_s"] == 280
-    assert [c["hold_s"] for c in record["candidates"]] == list(range(0, 121, 5))
-    for candidate in record["candidates"][4:]:
-        # All requests 20..120 enter [300,450): 100*300 - 100*(450-280).
-        assert candidate["departure_s"] == 450
-        assert candidate["incremental_delay_s"] == 170
-        assert candidate["n_caught"] == 100
-        assert candidate["benefit_ps"] == 30000
-        assert candidate["cost_ps"] == 17000
-        assert candidate["net_ps"] == 13000
-    assert [c["n_caught"] for c in record["candidates"][:4]] == [0, 0, 0, 0]
+    # Only requests ending before the suspension stay: 280 + 15 < 300
+    assert [c["hold_s"] for c in record["candidates"]] == [0, 5, 10, 15]
+    assert [c["incremental_delay_s"] for c in record["candidates"]] == [0, 5, 10, 15]
+    assert [c["n_caught"] for c in record["candidates"]] == [0, 0, 0, 0]

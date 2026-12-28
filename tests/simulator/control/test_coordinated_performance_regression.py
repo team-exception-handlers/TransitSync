@@ -30,10 +30,15 @@ The saved hashes use decision-log format version 2. #206 changes it to 3.
 These rolling-horizon records have no other changes. Check that every record
 uses version 3, then change only that version number in a copy for the hash
 comparison. Changes to any other fields or their formatting must still fail.
+
+#435 adds ``extra_delay_s`` to hold events and raises the event format to 5.
+The saved event hashes use version 4, so the comparison removes only that
+field and version number from a copy, as for the decision logs.
 """
 
 import hashlib
 import json
+import re
 import sys
 
 import pytest
@@ -42,6 +47,7 @@ from simulator.control.decision_audit import DECISION_SCHEMA_VERSION
 from simulator.control.planning import RollingHorizonSettings
 from simulator.control.rolling_horizon import RollingHorizonPlanner
 from simulator.control.strategies.rolling_horizon import RollingHorizonStrategy
+from simulator.engine.events import SCHEMA_VERSION
 from tests.simulator.control.test_coordinated_run import run_harmful
 from tests.simulator.control.test_rolling_horizon_review import independent_stations
 from tests.simulator.control.test_rolling_horizon_run import run
@@ -85,6 +91,23 @@ def _schema_2_bytes(raw: bytes) -> bytes:
     return raw.replace(header, b'{"schema_version":2,')
 
 
+def _schema_4_event_bytes(raw: bytes) -> bytes:
+    """Return a copy of the event log without the #435 field, as version 4.
+
+    Check first that every record uses version 5 and every hold has the
+    field, so only those bytes can differ from the saved hashes.
+    """
+    assert SCHEMA_VERSION == 5
+    records = [json.loads(line) for line in raw.splitlines()]
+    assert all(record["schema_version"] == 5 for record in records)
+    holds = [r for r in records if r["event_type"] == "hold"]
+    assert all("extra_delay_s" in hold for hold in holds)
+    stripped = re.sub(rb',"extra_delay_s":[^,]+(?=,"reason")', b"", raw)
+    header = b'{"schema_version":5,'
+    assert raw.count(header) == len(records)
+    return stripped.replace(header, b'{"schema_version":4,')
+
+
 def _for_this_platform(hashes: dict[str, str]) -> str:
     """Pick the baseline hash for ``sys.platform``, or skip where none exists.
 
@@ -126,7 +149,8 @@ def test_coordinated_logs_match_unoptimized_baseline(
     is checked before a platform without a decision baseline skips.
     """
     result, _, _ = run(tmp_path, **options)
-    assert hashlib.sha256(result.events_path.read_bytes()).hexdigest() == events
+    raw_events = _schema_4_event_bytes(result.events_path.read_bytes())
+    assert hashlib.sha256(raw_events).hexdigest() == events
     audit = _schema_2_bytes(result.decisions_path.read_bytes())
     expected_decisions = _for_this_platform(decisions)
     assert hashlib.sha256(audit).hexdigest() == expected_decisions
@@ -135,7 +159,8 @@ def test_coordinated_logs_match_unoptimized_baseline(
 def test_downstream_refusal_matches_unoptimized_baseline(tmp_path):
     """A locally useful hold must retain its downstream refusal and full audit."""
     _, result = run_harmful(tmp_path, 600)
-    assert hashlib.sha256(result.events_path.read_bytes()).hexdigest() == (
+    raw_events = _schema_4_event_bytes(result.events_path.read_bytes())
+    assert hashlib.sha256(raw_events).hexdigest() == (
         "a6e7c0b76170e27dff0e9f7399bb4c3b6e11fbcf98688943df85bd14a8db8419"
     )
     audit = _schema_2_bytes(result.decisions_path.read_bytes())

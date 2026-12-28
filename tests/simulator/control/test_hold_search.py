@@ -112,7 +112,7 @@ def test_maximum_hold_of_zero_never_holds():
     settings = HoldSearchSettings(step_s=10.0, max_hold_s=0.0)
     result = search(settings=settings).run(inputs(load=0))
     assert result.hold_s == 0.0
-    assert result.reason == "no hold: the maximum hold is 0 s"
+    assert result.reason == "no hold: every hold would delay the train over the maximum"
 
 
 @pytest.mark.parametrize(
@@ -128,6 +128,29 @@ def test_candidates_run_from_zero_to_the_maximum(step_s, max_hold_s, expected):
     candidates = HoldSearchSettings(step_s, max_hold_s).candidates()
     assert candidates == pytest.approx(expected)
     assert candidates[-1] == max_hold_s
+
+
+@pytest.mark.parametrize(
+    ("wait_s", "expected"),
+    [
+        # 40 s wait + 20 s limit: requests up to 60 s, on the same 5 s grid
+        (40, (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60)),
+        # 42.5 + 20 = 62.5 s: the grid stops at the last point under it
+        (42.5, (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60)),
+    ],
+)
+def test_candidates_extend_past_a_mandatory_wait(wait_s, expected):
+    """The search reaches (no-hold departure - ready) + h_max (#435)."""
+    assert HoldSearchSettings(5, 20).candidates(wait_s) == pytest.approx(expected)
+
+
+def test_a_long_wait_keeps_zero_and_the_last_candidates():
+    """A 10,000 s wait would need 2,013 points; 0 and the last 999 are kept."""
+    candidates = HoldSearchSettings(5, 60).candidates(10_000)
+    assert len(candidates) == MAX_CANDIDATES
+    assert candidates[0] == 0
+    assert candidates[1] == 5 * 1014
+    assert candidates[-1] == 10_060
 
 
 def test_settings_store_seconds_as_floats():
@@ -173,9 +196,15 @@ def test_chosen_hold_is_never_beaten_and_stays_in_range(
         built, departure_context=context
     )
     decision = next(c for c in result.candidates if c.hold_s == result.hold_s)
-    assert [c.hold_s for c in result.candidates] == list(range(0, 61, 5))
+    assert result.candidates[0].hold_s == 0
+    # No candidate adds more than h_max = 60 s of departure delay (#435)
+    delays = [
+        c.hold_s if c.incremental_delay_s is None else c.incremental_delay_s
+        for c in result.candidates
+    ]
+    assert max(delays) <= 60
     assert all(decision.net_ps >= c.net_ps for c in result.candidates)
-    assert result.hold_s in HoldSearchSettings().candidates()
+    assert result.hold_s % 5 == 0
     # Holding only when it nets a strict gain
     assert (result.chosen is not None) == (decision.net_ps > 0)
 
@@ -315,13 +344,12 @@ def test_clearance_economics_use_projected_departure_endpoints(
     ready, previous, closures, hold, end, d0, departure, caught, benefit, cost, net
 ):
     built, context = clearance_inputs(ready, previous, closures)
-    result = HoldSearch(UniformCdf(end), EQUAL, HoldSearchSettings(5, hold)).run(
+    # A 300 s limit keeps every request below; only its economics are checked
+    result = HoldSearch(UniformCdf(end), EQUAL, HoldSearchSettings(5, 300)).run(
         built, departure_context=context
     )
-    assert [c.hold_s for c in result.candidates] == list(range(0, hold + 1, 5))
-    candidate = result.candidates[-1]
+    candidate = next(c for c in result.candidates if c.hold_s == hold)
     assert result.no_hold_departure_s == d0
-    assert candidate.hold_s == hold
     assert candidate.departure_s == departure
     assert candidate.incremental_delay_s == departure - d0
     # Group size 100, headway 300 s, onboard load 100, both weights 1.
@@ -350,7 +378,8 @@ def test_nonlinear_burst_excludes_connections_during_mandatory_wait(
     # At D0=142.5, cost = 100*7.5 = 750; request 60 costs 100*17.5 = 1750.
     # At D0=140, the same requests cost 1000 and 2000 respectively.
     assert result.no_hold_departure_s == no_hold_s
-    assert [c.hold_s for c in result.candidates] == list(range(0, 61, 5))
+    # Requests now reach the wait plus h_max = 60 s, so up to 100 s (#435)
+    assert [c.hold_s for c in result.candidates] == list(range(0, 101, 5))
     assert result.hold_s == 50
     assert result.chosen.departure_s == 150
     assert result.chosen.incremental_delay_s == 150 - no_hold_s
@@ -358,8 +387,7 @@ def test_nonlinear_burst_excludes_connections_during_mandatory_wait(
     assert result.chosen.benefit_ps == 15000
     assert result.chosen.cost_ps == cost
     assert result.chosen.net_ps == net
-    longer = result.candidates[-1]
-    assert longer.hold_s == 60
+    longer = next(c for c in result.candidates if c.hold_s == 60)
     assert longer.n_caught == 50
     assert longer.cost_ps == longer_cost
     assert longer.net_ps == longer_net
@@ -390,7 +418,19 @@ def test_clearance_search_declines_at_exact_break_even():
     )
     # F(140)=0.875 and F(160)=1 are exact in binary: no rounding hides a tie.
     # 12.5 passengers * 300 = 187.5 onboard * 20 = 3750 pax-s.
-    assert result.candidates[-1].benefit_ps == 3750
-    assert result.candidates[-1].cost_ps == 3750
+    at_160 = next(c for c in result.candidates if c.hold_s == 60)
+    assert at_160.benefit_ps == 3750
+    assert at_160.cost_ps == 3750
     assert result.candidates[0].hold_s == 0
     assert result.hold_s == 0
+
+
+def test_candidates_over_the_limit_are_dropped():
+    """Requests 5 to 15 s end before a 300-450 s suspension; 20 s and up land
+    in it and leave at 450, 170 s after the no-hold 280, over the 120 s limit."""
+    built, context = clearance_inputs(280, None, (LineSuspension("green", 300, 450),))
+    result = HoldSearch(UniformCdf(500), EQUAL, HoldSearchSettings(5, 120)).run(
+        built, departure_context=context
+    )
+    assert [c.hold_s for c in result.candidates] == [0, 5, 10, 15]
+    assert [c.departure_s for c in result.candidates] == [280, 285, 290, 295]

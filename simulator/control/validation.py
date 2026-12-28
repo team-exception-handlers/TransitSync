@@ -61,9 +61,13 @@ class RuleViolation:
 def _hold_violation(
     event: Mapping[str, Any], max_hold_s: float
 ) -> RuleViolation | None:
-    """A hold whose applied length is over the maximum, else None."""
-    applied_s = event.get("applied_s", 0.0)
-    if applied_s <= max_hold_s:
+    """A hold whose extra delay is over the maximum (#435), else None.
+
+    Records without ``extra_delay_s`` fall back to the applied hold.
+    """
+    delay_s = event.get("extra_delay_s", event.get("applied_s", 0.0))
+    # The rules layer allows floating-point slack of 1e-9 s at the limit
+    if delay_s <= max_hold_s + 1e-9:
         return None
     train_id, time_s = str(event.get("train_id")), event.get("time_s", 0.0)
     return RuleViolation(
@@ -71,7 +75,7 @@ def _hold_violation(
         time_s,
         train_id,
         f"Max Hold Violation: Train {train_id} at t={time_s}s "
-        f"applied hold of {applied_s}s exceeds max {max_hold_s}s.",
+        f"hold delayed departure by {delay_s}s, over max {max_hold_s}s.",
     )
 
 

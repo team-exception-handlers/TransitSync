@@ -779,6 +779,7 @@ class TrainComponent:
                     time_s=event.time_s,
                     requested_s=hold.requested_s,
                     applied_s=hold.applied_s,
+                    extra_delay_s=hold.extra_delay_s,
                     reason=hold.reason,
                     **where,
                 )

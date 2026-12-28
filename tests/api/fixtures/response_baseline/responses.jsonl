@@ -12,7 +12,7 @@
 {"connection_id": "gare_centrale_bonaventure-rem-orange", "strategy": "rolling_horizon", "duration_s": 600, "sha256": "70b832dec55655b46654985baedac465b6c602dd7983996985c175925e92f0a6", "body": null}
 {"connection_id": "edouard_montpetit-rem-blue", "strategy": "no_control", "duration_s": 600, "sha256": "77c61c1f67983461c550f9d9ad768670dec6a7075b27022230ed20834a49d32b", "body": null}
 {"connection_id": "edouard_montpetit-rem-blue", "strategy": "schedule_based", "duration_s": 600, "sha256": "4f57524a6991ebbc05a44ee11f9c7b978e12f8ce359cfa2fd3bfcd2a2d8eddfd", "body": null}
-{"connection_id": "edouard_montpetit-rem-blue", "strategy": "headway_regulation", "duration_s": 600, "sha256": "e6fbce129e731de1b97201bd6556a0ad2124dad2419a34b3c55163eeb2470be4", "body": null}
+{"connection_id": "edouard_montpetit-rem-blue", "strategy": "headway_regulation", "duration_s": 600, "sha256": "677c8fb371526d4683818400f808541ae15b91e1dfb4d18a6e2007f9aeb2fd75", "body": null}
 {"connection_id": "edouard_montpetit-rem-blue", "strategy": "connection_protection", "duration_s": 600, "sha256": "3d6db16b8f8881aeb368aff38887eb9c5db2a12a101212ecc8e3fe0af022cbd3", "body": null}
 {"connection_id": "edouard_montpetit-rem-blue", "strategy": "adaptive", "duration_s": 600, "sha256": "e386baadc7ca7db946d20225f7518da76f7cfdbae9910f02b005adc9d3f06817", "body": null}
 {"connection_id": "edouard_montpetit-rem-blue", "strategy": "rolling_horizon", "duration_s": 600, "sha256": "91c9cd107cc01f995304f8b69d47586746a183c6ba42d20f926c470911c1b7cd", "body": null}

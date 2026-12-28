@@ -17,7 +17,7 @@ from api.station_view import (
 RUN_END_S = 3600.0
 
 
-def decision(time_s, train_id, applied_s):
+def decision(time_s, train_id, applied_s, extra_delay_s=None):
     return DecisionResponse(
         time_s=time_s,
         train_id=train_id,
@@ -25,6 +25,7 @@ def decision(time_s, train_id, applied_s):
         platform_id="green_mcgill_0",
         requested_s=applied_s,
         applied_s=applied_s,
+        extra_delay_s=applied_s if extra_delay_s is None else extra_delay_s,
         reason="test",
     )
 
@@ -111,9 +112,20 @@ def test_counts_connections_made_in_each_run():
     assert result.connections_gained == 0
 
 
-def test_time_lost_is_load_times_hold_summed_over_holds():
-    # 150 x 40 + 90 x 20 = 6000 + 1800; the refused 0 s hold adds nothing
+def test_time_lost_is_load_times_extra_delay_summed_over_holds():
+    # No mandatory waits, so extra delay = hold: 150 x 40 + 90 x 20 = 6000 + 1800
     assert summary().time_lost_s == 7800
+
+
+def test_time_lost_charges_only_the_extra_delay_of_each_hold():
+    # g1's 40 s hold ends 10 s after its minimum gap would have let it go, so
+    # it costs 150 x 10; g2's 20 s hold ends inside a suspension and costs 0
+    decisions = [decision(100, "g1", 40, 10), decision(500, "g2", 20, 0)]
+    holding = run(HOLDING, decisions, ESTIMATES[:1])
+    result = summarize_pair(
+        holding, run(NO_HOLDING), matched(HOLDING, NO_HOLDING), RUN_END_S
+    )
+    assert result.time_lost_s == 1500
 
 
 def test_time_saved_counts_only_passengers_connected_by_a_hold():
