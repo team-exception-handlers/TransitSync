@@ -111,9 +111,12 @@ class RollingHorizonPlanner:
         # Retain every train in the actual observation/error/audit pipeline;
         # this smaller read-only view avoids rebuilding full-day load maps.
         train_ids = {p.visit.train_id for p in baseline}
-        scoring = replace(
-            observation,
-            trains=tuple(t for t in observation.trains if t.train_id in train_ids),
+        scoring = cast(
+            ObservationSnapshot,
+            replace(
+                observation,
+                trains=tuple(t for t in observation.trains if t.train_id in train_ids),
+            ),
         )
         downstream_cost = prepare_downstream(
             baseline, scoring, self.weights, end_s, ordered=True
@@ -141,8 +144,6 @@ class RollingHorizonPlanner:
                 decisions,
                 scoring,
                 headways,
-                baseline,
-                end_s,
                 0,
                 project,
                 value_hold,
@@ -185,8 +186,6 @@ class RollingHorizonPlanner:
         decisions,
         observation,
         headways,
-        baseline,
-        end_s,
         count,
         project,
         value_hold,
