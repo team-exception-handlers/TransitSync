@@ -568,91 +568,22 @@ def _time_series_records(
     bucket_count = max(1, math.ceil(duration_s / bucket_s))
     totals = [0.0] * bucket_count
     counts = [0] * bucket_count
-    events_by_passenger: dict[str, list[dict[str, object]]] = {}
-    for record in event_records:
-        passenger_id = record.get("passenger_id")
-        if isinstance(passenger_id, str):
-            events_by_passenger.setdefault(passenger_id, []).append(record)
-
-    for passenger_events in events_by_passenger.values():
-        arrival = next(
-            (
-                record
-                for record in passenger_events
-                if record.get("event_type") == EventType.PASSENGER_ARRIVAL.value
-                and record.get("platform_id") in platform_ids
-            ),
-            None,
-        )
-        terminal = next(
-            (
-                record
-                for record in passenger_events
-                if record.get("event_type")
-                in {EventType.BOARDING.value, EventType.MISSED_CONNECTION.value}
-                and record.get("platform_id") in platform_ids
-            ),
-            None,
-        )
-        if arrival is None or terminal is None:
-            continue
-        arrival_s = float(arrival["time_s"])
-        terminal_s = float(terminal["time_s"])
+    for arrival_s, terminal_s in _platform_waits(event_records, platform_ids):
         if not arrival_s <= terminal_s <= duration_s:
             continue
         bucket = min(int(terminal_s // bucket_s), bucket_count - 1)
         totals[bucket] += max(0.0, terminal_s - arrival_s)
         counts[bucket] += 1
 
-    buckets = []
-    for index in range(bucket_count):
-        start_s = index * bucket_s
-        end_s = min((index + 1) * bucket_s, duration_s)
-        average = totals[index] / counts[index] if counts[index] else 0.0
-        buckets.append(
-            {
-                "start_s": start_s,
-                "end_s": end_s,
-                "average_passenger_delay_s": average,
-                "passenger_count": counts[index],
-            }
-        )
-
-    hold_events = sorted(
-        (
-            {
-                "time_s": record["time_s"],
-                "train_id": record["train_id"],
-                "station_id": record["station_id"],
-                "platform_id": record["platform_id"],
-                "applied_s": record["applied_s"],
-            }
-            for record in decision_records
-            if record.get("kind") == "hold"
-            and record.get("platform_id") in platform_ids
-            and float(record.get("applied_s", 0)) > 0
-        ),
-        key=lambda event: cast(float, event["time_s"]),
-    )
+    buckets = [
+        _bucket_record(index, bucket_s, duration_s, totals[index], counts[index])
+        for index in range(bucket_count)
+    ]
     # Decision audit records use hold events too, but mode-switch records remain
     # separate; this fallback accepts raw hold-event records from the engine log.
-    if not hold_events:
-        hold_events = sorted(
-            (
-                {
-                    "time_s": record["time_s"],
-                    "train_id": record["train_id"],
-                    "station_id": record["station_id"],
-                    "platform_id": record["platform_id"],
-                    "applied_s": record["applied_s"],
-                }
-                for record in event_records
-                if record.get("event_type") == EventType.HOLD.value
-                and record.get("platform_id") in platform_ids
-                and float(record.get("applied_s", 0)) > 0
-            ),
-            key=lambda event: cast(float, event["time_s"]),
-        )
+    hold_events = _applied_holds(
+        decision_records, "kind", "hold", platform_ids
+    ) or _applied_holds(event_records, "event_type", EventType.HOLD.value, platform_ids)
 
     return {
         "start_s": 0.0,
@@ -661,3 +592,91 @@ def _time_series_records(
         "buckets": buckets,
         "hold_events": hold_events,
     }
+
+
+def _platform_waits(
+    event_records: Sequence[dict[str, object]], platform_ids: set[str]
+) -> list[tuple[float, float]]:
+    """Pair each passenger's arrival in a shown queue with the end of that wait.
+
+    Times are in seconds. A wait ends at the first boarding or missed
+    connection; a passenger lacking either event is left out.
+    """
+    events_by_passenger: dict[str, list[dict[str, object]]] = {}
+    for record in event_records:
+        passenger_id = record.get("passenger_id")
+        if isinstance(passenger_id, str):
+            events_by_passenger.setdefault(passenger_id, []).append(record)
+
+    waits = []
+    for passenger_events in events_by_passenger.values():
+        arrival = _first_platform_event(
+            passenger_events, {EventType.PASSENGER_ARRIVAL.value}, platform_ids
+        )
+        terminal = _first_platform_event(
+            passenger_events,
+            {EventType.BOARDING.value, EventType.MISSED_CONNECTION.value},
+            platform_ids,
+        )
+        if arrival is None or terminal is None:
+            continue
+        waits.append((float(arrival["time_s"]), float(terminal["time_s"])))
+    return waits
+
+
+def _first_platform_event(
+    records: Sequence[dict[str, object]],
+    event_types: set[str],
+    platform_ids: set[str],
+) -> dict[str, object] | None:
+    """Return the first record of one of ``event_types`` on a shown platform."""
+    return next(
+        (
+            record
+            for record in records
+            if record.get("event_type") in event_types
+            and record.get("platform_id") in platform_ids
+        ),
+        None,
+    )
+
+
+def _bucket_record(
+    index: int, bucket_s: float, duration_s: float, total: float, count: int
+) -> dict[str, object]:
+    """Describe one delay bucket; the last one stops at the end of the run."""
+    return {
+        "start_s": index * bucket_s,
+        "end_s": min((index + 1) * bucket_s, duration_s),
+        "average_passenger_delay_s": total / count if count else 0.0,
+        "passenger_count": count,
+    }
+
+
+def _applied_holds(
+    records: Sequence[dict[str, object]],
+    kind_key: str,
+    kind_value: str,
+    platform_ids: set[str],
+) -> list[dict[str, object]]:
+    """Return the holds applied on shown platforms, in time order.
+
+    ``kind_key`` and ``kind_value`` select hold records in either the decision
+    audit or the engine's event log.
+    """
+    return sorted(
+        (
+            {
+                "time_s": record["time_s"],
+                "train_id": record["train_id"],
+                "station_id": record["station_id"],
+                "platform_id": record["platform_id"],
+                "applied_s": record["applied_s"],
+            }
+            for record in records
+            if record.get(kind_key) == kind_value
+            and record.get("platform_id") in platform_ids
+            and float(record.get("applied_s", 0)) > 0
+        ),
+        key=lambda event: cast(float, event["time_s"]),
+    )
