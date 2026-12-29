@@ -285,20 +285,60 @@ def prepare_downstream(
     candidate, observation, weights, end_s)``. With ``ordered=True`` every
     candidate must list the baseline's visits in the same order.
 
-    Cache each train's marginal contributions independently: its carried delay
-    depends only on its own projected departures, holds and fixed recovery.
-    Summation still follows the original visit order, without regrouping sums
-    that could change floating-point scores or tie-breaking. The planner's
-    ordered projection permits fixed tuple positions; external candidates
-    retain key lookup and support incomplete or reordered lists.
+    Each train's marginal contributions are cached independently: carried delay
+    depends only on its own departures, holds and fixed recovery. Sums keep the
+    original order, so floating-point scores and ties cannot change.
     """
+    loads = {t.train_id: t.onboard_load for t in observation.trains}
+    waiting = {p.platform_id: p.waiting_count for p in observation.platforms}
+    positions, by_train, train_positions = _train_slots(baseline)
+
+    @lru_cache(maxsize=MEMO_LIMIT)
+    def train_costs(
+        train_id: str, timings: tuple[tuple[float, float], ...]
+    ) -> tuple[float, ...]:
+        return _train_costs(
+            by_train[train_id], timings, loads.get(train_id, 0), weights, end_s
+        )
+
+    service_positions = tuple(
+        (b, positions[b.visit.key]) for b in _first_services(baseline, observation)
+    )
+
+    def evaluate(candidate: Sequence[ProjectedVisit]) -> DownstreamCost:
+        if not ordered:
+            reordered = _in_baseline_order(baseline, candidate)
+            if reordered is None:
+                # Public callers may omit visits or supply a different order.
+                return evaluate_downstream(
+                    baseline, candidate, observation, weights, end_s
+                )
+            candidate = reordered
+        onboard_ps = _onboard_total(train_positions, candidate, train_costs)
+        waiting_ps = _waiting_total(
+            service_positions, candidate, waiting, weights, end_s
+        )
+        return DownstreamCost(onboard_ps, waiting_ps)
+
+    return evaluate
+
+
+def _train_slots(baseline):
+    """Locate every visit, and group each train's visits in route order."""
     by_train = defaultdict(list)
     positions = {p.visit.key: i for i, p in enumerate(baseline)}
     for base in sorted(baseline, key=lambda p: p.visit.key):
         by_train[base.visit.train_id].append(base)
-    loads = {t.train_id: t.onboard_load for t in observation.trains}
+    train_positions = tuple(
+        (train_id, tuple(positions[p.visit.key] for p in visits))
+        for train_id, visits in by_train.items()
+    )
+    return positions, by_train, train_positions
+
+
+def _first_services(baseline, observation) -> list[ProjectedVisit]:
+    """Pick the first departure per platform that can still take its queue."""
     full = {t.train_id for t in observation.trains if t.onboard_load >= t.capacity}
-    waiting = {p.platform_id: p.waiting_count for p in observation.platforms}
     served = set()
     services = []
     for base in sorted(baseline, key=lambda p: (p.departure_s, p.visit.key)):
@@ -312,47 +352,37 @@ def prepare_downstream(
             continue
         services.append(base)
         served.add(visit.platform_id)
+    return services
 
-    @lru_cache(maxsize=MEMO_LIMIT)
-    def train_costs(
-        train_id: str, timings: tuple[tuple[float, float], ...]
-    ) -> tuple[float, ...]:
-        return _train_costs(
-            by_train[train_id], timings, loads.get(train_id, 0), weights, end_s
+
+def _in_baseline_order(baseline, candidate):
+    """Reorder a candidate to match the baseline, or None if a visit is missing."""
+    proposed = {p.visit.key: p for p in candidate}
+    if any(base.visit.key not in proposed for base in baseline):
+        return None
+    return tuple(proposed[base.visit.key] for base in baseline)
+
+
+def _onboard_total(train_positions, candidate, train_costs):
+    """Add cached onboard costs train by train, keeping the summation order."""
+    onboard_ps = 0.0
+    for train_id, indices in train_positions:
+        timings = tuple(
+            (candidate[i].departure_s, candidate[i].hold_s) for i in indices
         )
+        for contribution in train_costs(train_id, timings):
+            onboard_ps += contribution
+    return onboard_ps
 
-    train_positions = tuple(
-        (train_id, tuple(positions[p.visit.key] for p in visits))
-        for train_id, visits in by_train.items()
-    )
-    service_positions = tuple((base, positions[base.visit.key]) for base in services)
 
-    def evaluate(candidate: Sequence[ProjectedVisit]) -> DownstreamCost:
-        if not ordered:
-            proposed = {p.visit.key: p for p in candidate}
-            if any(base.visit.key not in proposed for base in baseline):
-                # Public callers may omit visits or supply a different order.
-                return evaluate_downstream(
-                    baseline, candidate, observation, weights, end_s
-                )
-            candidate = tuple(proposed[base.visit.key] for base in baseline)
-        onboard_ps = 0.0
-        for train_id, indices in train_positions:
-            timings = tuple(
-                (candidate[i].departure_s, candidate[i].hold_s) for i in indices
-            )
-            for contribution in train_costs(train_id, timings):
-                onboard_ps += contribution
-        waiting_ps = 0.0
-        for base, index in service_positions:
-            projected = candidate[index]
-            delay = _added_delay(base, projected, end_s)
-            waiting_ps += (
-                waiting.get(base.visit.platform_id, 0) * delay * weights.w_wait
-            )
-        return DownstreamCost(onboard_ps, waiting_ps)
-
-    return evaluate
+def _waiting_total(service_positions, candidate, waiting, weights, end_s):
+    """Charge each platform queue the added delay of its first service."""
+    waiting_ps = 0.0
+    for base, index in service_positions:
+        projected = candidate[index]
+        delay = _added_delay(base, projected, end_s)
+        waiting_ps += waiting.get(base.visit.platform_id, 0) * delay * weights.w_wait
+    return waiting_ps
 
 
 def _train_costs(visits, timings, load, weights, end_s):
