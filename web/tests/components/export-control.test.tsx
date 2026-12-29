@@ -276,6 +276,21 @@ describe("Results view export control (#304, #305)", () => {
     ]);
   });
 
+  it.each([["(Passenger) delay!", "passenger-delay"], ["!!!", "chart"]])(
+    "names the file for a chart called %s as %s", async (name, stem) => {
+      const { createObjectURL, names } = stubDownload();
+      render(
+        <>
+          <FakeChart name={name} rows={DELAY_ROWS} />
+          <ExportControl />
+        </>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Export data (CSV)" }));
+
+      await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+      expect(names).toStrictEqual([`${stem}-export.csv`]);
+    });
+
   it("exports a mock run's CSV without asking the API for metadata", async () => {
     const { createObjectURL } = stubDownload();
     vi.stubEnv("VITE_API_URL", "http://api.test");
