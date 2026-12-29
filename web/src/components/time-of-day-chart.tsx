@@ -66,7 +66,7 @@ export function TimeOfDayChart({ data }: Readonly<{ data: TimeOfDayResults }>) {
         </div>
         <div className="time-of-day-controls">
           <label className="time-of-day-statistic">
-            Time band
+            {"Time band"}
             <select
               value={selected?.band ?? ""}
               onChange={(event) => setBandFilter(event.target.value as typeof bandFilter)}
@@ -78,7 +78,7 @@ export function TimeOfDayChart({ data }: Readonly<{ data: TimeOfDayResults }>) {
             </select>
           </label>
           <label className="time-of-day-statistic">
-            Statistic
+            {"Statistic"}
             <select value={statistic} onChange={(event) => setStatistic(event.target.value as Statistic)}>
               {STATISTIC_KEYS.map((key) => <option value={key} key={key}>{STATISTICS[key].label}</option>)}
             </select>

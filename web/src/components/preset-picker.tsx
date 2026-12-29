@@ -45,7 +45,7 @@ export function PresetPicker({ presets }: Readonly<PresetPickerProps>) {
         <input type="radio" name={groupName} checked={selected === null}
           onChange={() => update({ preset: null })} />
         <span className="strategy-text">
-          Custom
+          {"Custom"}
           <small>Weekday 07:00 with the values set below.</small>
         </span>
       </label>
