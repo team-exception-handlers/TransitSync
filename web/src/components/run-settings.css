@@ -13,6 +13,8 @@
 .run-settings-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 .run-settings-actions .playback-button { padding: 0 14px; font: 500 14px "IBM Plex Sans", Arial, sans-serif; cursor: pointer; }
 .run-settings-note { margin: 10px 0 0; color: #5b6168; font-size: 13px; }
+/* output is inline by default; keep the block layout the <p> had */
+output.run-settings-note { display: block; }
 .run-settings-error { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: #fbe1e1; color: #a21b1b; font-size: 13px; font-weight: 500; }
 .run-settings-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 16px 24px; margin-top: 12px; }
 .strategy-list { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }

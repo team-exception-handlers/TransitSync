@@ -56,7 +56,8 @@ export function SavedScenarioList({
           ))}
         </ul>
       )}
-      {status !== null && <p className="run-settings-note" role="status">{status}</p>}
+      {/* <output> is natively a status region, so no ARIA role is needed (Sonar S6819) */}
+      {status !== null && <output className="run-settings-note">{status}</output>}
     </section>
   );
 }
