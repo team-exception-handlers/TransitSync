@@ -9,19 +9,22 @@ from api.passenger_outcomes import build_passenger_outcomes
 from api.simulation_run import SimulationRunService
 from api.station_layout import Connection
 
+# One transfer from the "rem" feeder platform to the "metro" platform
+CONNECTION = Connection(
+    id="link",
+    label="Transfer",
+    from_platform_id="rem",
+    to_platform_id="metro",
+    corridor_id="corridor",
+)
+
+
+def event(kind, time, platform="metro", **fields):
+    """Return one event log record, on the connecting platform by default."""
+    return dict(event_type=kind, time_s=time, platform_id=platform, **fields)
+
 
 def test_outcomes_use_event_order_and_keep_unfinished_transfers():
-    connection = Connection(
-        id="link",
-        label="Transfer",
-        from_platform_id="rem",
-        to_platform_id="metro",
-        corridor_id="corridor",
-    )
-
-    def event(kind, time, platform="metro", **fields):
-        return dict(event_type=kind, time_s=time, platform_id=platform, **fields)
-
     events = [
         event("alighting", 0, "rem", passenger_id="late"),
         event("train_departure", 3, "other", train_id="unrelated"),
@@ -38,7 +41,7 @@ def test_outcomes_use_event_order_and_keep_unfinished_transfers():
         event("passenger_arrival", 18, passenger_id="held"),
         event("boarding", 19, passenger_id="held", train_id="fourth"),
     ]
-    held, late, ontime, walking = build_passenger_outcomes(events, connection)
+    held, late, ontime, walking = build_passenger_outcomes(events, CONNECTION)
     assert held.status == "made"
     assert held.boarding_s == 19
     assert held.departure_s is None
@@ -55,6 +58,36 @@ def test_outcomes_use_event_order_and_keep_unfinished_transfers():
     assert walking.status == "pending"
     assert walking.missed_train_ids == []
     assert walking.platform_arrival_s is walking.departure_s is walking.delay_s is None
+
+
+def test_outcomes_keep_missed_trains_without_a_departure_and_skip_unknown_passengers():
+    events = [
+        event("alighting", 0, "rem", passenger_id="stranded"),
+        event("passenger_arrival", 4, passenger_id="stranded"),
+        # Never alighted from the feeder, so this passenger has no outcome
+        event("boarding", 4, passenger_id="ghost", train_id="first"),
+        event("train_departure", 5, train_id="first"),
+        event("alighting", 6, "rem", passenger_id="last"),
+        event("passenger_arrival", 7, passenger_id="last"),
+        event("train_departure", 8, train_id="second"),
+        # The log ends before the boarded train departs
+        event("boarding", 9, passenger_id="last", train_id="third"),
+    ]
+    outcomes = build_passenger_outcomes(events, CONNECTION)
+    assert [outcome.passenger_id for outcome in outcomes] == ["last", "stranded"]
+    last, stranded = outcomes
+    assert last.status == "missed"
+    assert last.missed_train_ids == ["second"]
+    assert last.boarded_train_id == "third"
+    assert last.transfer_time_s == 3
+    assert last.departure_s is None
+    assert last.delay_s is None
+    assert stranded.status == "missed"
+    assert stranded.missed_train_ids == ["first", "second"]
+    assert stranded.boarded_train_id is None
+    assert stranded.boarding_s is None
+    assert stranded.departure_s is None
+    assert stranded.delay_s is None
 
 
 def test_comparison_matches_each_cached_run():
