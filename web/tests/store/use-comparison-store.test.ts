@@ -98,6 +98,32 @@ describe("useComparisonStore", () => {
     expect(useComparisonStore.getState().status).toBe("idle");
   });
 
+  it("drops a failure whose request was aborted", async () => {
+    const { runner, pending } = deferredRunner();
+    const controller = new AbortController();
+    const result = load(runner, DEFAULT_RUN_SETTINGS, controller.signal);
+
+    controller.abort();
+    pending[0].reject(new Error("Server down"));
+
+    expect(await result).toBe(false);
+    expect(useComparisonStore.getState()).toMatchObject({ status: "idle", error: null });
+  });
+
+  it("drops a failure overtaken by a newer request", async () => {
+    const { runner, pending } = deferredRunner();
+    const first = load(runner);
+    const second = load(runner, { ...DEFAULT_RUN_SETTINGS, transfer_volume: 80 });
+
+    pending[0].reject(new Error("Server down"));
+    expect(await first).toBe(false);
+    expect(useComparisonStore.getState()).toMatchObject({ status: "loading", error: null });
+
+    pending[1].resolve(pairFor("newer"));
+    expect(await second).toBe(true);
+    expect(useComparisonStore.getState().status).toBe("ready");
+  });
+
   it("is ready again when an aborted load is followed by a request for the pair shown", async () => {
     await load(vi.fn<ComparisonRunner>(async () => pairFor("connection_protection")));
     const shown = useComparisonStore.getState().holding;

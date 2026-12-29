@@ -128,16 +128,18 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
     // for this connection; a pair for another connection is hidden on screen,
     // so "ready" would describe runs the user cannot see.
     const dropLoad = () => {
-      if (load !== latestLoad) return false;
+      if (load !== latestLoad) return;
       const shown = get();
       const pairIsForThisConnection = shown.holding !== null && shown.connectionId === connectionId;
       set({ status: pairIsForThisConnection ? "ready" : "idle" });
-      return false;
     };
     set({ status: "loading", error: null });
     try {
       const pair = await runner(connectionId, settings, signal);
-      if (!isCurrent()) return dropLoad();
+      if (!isCurrent()) {
+        dropLoad();
+        return false;
+      }
       set({
         connectionId,
         settingsKey,
@@ -158,7 +160,10 @@ export const useComparisonStore = create<ComparisonStore>((set, get) => ({
       });
       return true;
     } catch (error) {
-      if (!isCurrent()) return dropLoad();
+      if (!isCurrent()) {
+        dropLoad();
+        return false;
+      }
       // The previous pair stays on screen; only the failure is reported.
       const reason = error instanceof Error ? error.message : String(error);
       set({ status: "error", error: reason });

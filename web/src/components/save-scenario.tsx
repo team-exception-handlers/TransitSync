@@ -44,7 +44,8 @@ export function SaveScenario({ confirmReplace = defaultConfirm }: Readonly<SaveS
         value={name} maxLength={60}
         onChange={(event) => { setName(event.target.value); setStatus(null); }} />
       <button type="submit" className="playback-button" disabled={key === ""}>Save</button>
-      {status !== null && <p className="run-settings-note" role="status">{status}</p>}
+      {/* <output> is natively a status region, so no ARIA role is needed (Sonar S6819) */}
+      {status !== null && <output className="run-settings-note">{status}</output>}
     </form>
   );
 }

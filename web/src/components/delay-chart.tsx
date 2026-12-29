@@ -46,8 +46,9 @@ function DelayTooltip({
   const point = payload[0].payload;
   if (!point) return null;
   const holds = holdsForDelayBucket(holdEvents, point.time_s, point.time_s + bucket_s);
+  // <output> is natively a status region, so no ARIA role is needed (Sonar S6819)
   return (
-    <div className="delay-tooltip" role="status">
+    <output className="delay-tooltip">
       <strong>{formatElapsedTime(point.time_s)}</strong>
       <span>{point.average_passenger_delay_s.toFixed(1)} s / passenger</span>
       <span>{point.passenger_count} passengers</span>
@@ -58,7 +59,7 @@ function DelayTooltip({
         </span>
       ))}
       {holds.length > 3 && <span>{holds.length - 3} more holds in this bucket</span>}
-    </div>
+    </output>
   );
 }
 

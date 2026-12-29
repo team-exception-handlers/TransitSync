@@ -151,7 +151,7 @@ export function AveragedComparisonChart({ comparison, duration_s }: Readonly<Ave
           {cutShort.length > 0 && (
             <li>
               <span className="comparison-legend-cut-short" style={CUT_SHORT_SWATCH} aria-hidden="true" />
-              Cut short by the run end
+              {"Cut short by the run end"}
             </li>
           )}
         </ComparisonLegend>

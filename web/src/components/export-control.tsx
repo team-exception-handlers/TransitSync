@@ -61,7 +61,9 @@ function discoverCharts(root: ParentNode): ChartEntry[] {
 
 /** A chart's safe file-name stem, shared by every export format for this control. */
 function safeFileName(name: string): string {
-  return name.replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-+|-+$/g, "") || "chart";
+  // The first replace already turns every run of other characters into one hyphen,
+  // so each end has at most one.
+  return name.replace(/[^a-z0-9]+/gi, "-").toLowerCase().replace(/^-|-$/g, "") || "chart";
 }
 
 function triggerDownload(blob: Blob, fileName: string): void {
@@ -303,7 +305,8 @@ export function ExportControl() {
       {entry?.rows && (
         <button type="button" onClick={handleExportCsv}>Export data (CSV)</button>
       )}
-      <span role="status" className="export-control-status">{status}</span>
+      {/* <output> is natively a status region, so no ARIA role is needed (Sonar S6819) */}
+      <output className="export-control-status">{status}</output>
     </div>
   );
 }
