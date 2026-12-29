@@ -121,7 +121,7 @@ MIN_STOP_DWELL_S = 30.0
 FALLBACK_HEADWAY_S = 300.0
 
 
-def _parameter_field(name: str, number_type: type) -> object:
+def _parameter_field(name: str, number_type: type) -> Any:
     """Optional request field bounded by the shared ``PARAMETER_RANGES`` row.
 
     ``None`` (the default) keeps the scenario's or preset's value, so the
@@ -534,7 +534,7 @@ class SimulationRunService:
                 load_kappa=request.error_magnitude,
             ),
         )
-        return replace(
+        return _updated(
             scenario,
             control=control,
             operating_rules=replace(scenario.operating_rules, max_hold_time=max_hold_s),
@@ -545,6 +545,15 @@ class SimulationRunService:
                 else request.master_seed
             ),
         )
+
+
+def _updated[Record](record: Record, **changes: object) -> Record:
+    """Copy a frozen dataclass with ``changes``, keeping its own type.
+
+    ``dataclasses.replace`` is typed as returning a generic dataclass, so
+    returning it from ``-> Scenario`` loses the concrete type (Sonar S5886).
+    """
+    return replace(record, **changes)
 
 
 def _requested_parameters(
@@ -559,7 +568,7 @@ def _requested_parameters(
         for name in sorted(PARAMETER_FIELDS)
         if getattr(request, name) is not None
     }
-    return replace(base, **changes)
+    return _updated(base, **changes)
 
 
 def _headway_targets(network: NetworkConfig, scenario: Scenario) -> dict[str, float]:

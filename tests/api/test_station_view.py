@@ -221,3 +221,56 @@ def test_time_series_assigns_wait_delay_and_holds_to_full_horizon() -> None:
     assert series["buckets"][1]["passenger_count"] == 1
     assert series["buckets"][2]["average_passenger_delay_s"] == 0.0
     assert [hold["time_s"] for hold in series["hold_events"]] == [300.0]
+
+
+def _passenger(
+    kind: str, passenger_id: str, time_s: float, platform_id: str = "green_mcgill_0"
+) -> dict[str, object]:
+    """Return one passenger event, on a shown platform by default."""
+    return {
+        "event_type": kind,
+        "passenger_id": passenger_id,
+        "platform_id": platform_id,
+        "time_s": time_s,
+    }
+
+
+def _hold(time_s: float, platform_id: str, applied_s: float) -> dict[str, object]:
+    """Return the fields a hold has in both the audit and the event log."""
+    return {
+        "time_s": time_s,
+        "train_id": "T1",
+        "station_id": "32",
+        "platform_id": platform_id,
+        "applied_s": applied_s,
+    }
+
+
+def test_time_series_prefers_audit_holds_and_drops_unfinished_waits() -> None:
+    """Waits past the run end, without a terminal or elsewhere are not counted.
+
+    Audit holds that were applied replace the event log's, in time order.
+    """
+    event_records = [
+        _passenger("passenger_arrival", "P1", 100.0),
+        _passenger("missed_connection", "P1", 250.0),
+        _passenger("passenger_arrival", "P2", 500.0),
+        _passenger("boarding", "P2", 700.0),
+        _passenger("passenger_arrival", "P3", 50.0),
+        _passenger("passenger_arrival", "P4", 10.0, "blue_x"),
+        _passenger("boarding", "P4", 20.0, "blue_x"),
+        {"event_type": "hold", **_hold(30.0, "rem_mcgill_0", 20.0)},
+    ]
+    decision_records = [
+        {"kind": "hold", **_hold(400.0, "rem_mcgill_0", 15.0)},
+        {"kind": "hold", **_hold(200.0, "green_mcgill_0", 10.0)},
+        {"kind": "hold", **_hold(300.0, "rem_mcgill_0", 0.0)},
+        {"kind": "hold", **_hold(350.0, "blue_x", 5.0)},
+    ]
+
+    series = _time_series_records(event_records, decision_records, 601.0, SHOWN)
+
+    assert [bucket["passenger_count"] for bucket in series["buckets"]] == [1, 0, 0]
+    assert series["buckets"][0]["average_passenger_delay_s"] == 150.0
+    assert series["buckets"][2]["end_s"] == 601.0
+    assert [hold["time_s"] for hold in series["hold_events"]] == [200.0, 400.0]
