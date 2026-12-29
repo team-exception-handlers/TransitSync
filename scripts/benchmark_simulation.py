@@ -104,60 +104,72 @@ def _client_without_background_work():
             app.state.run_pool.shutdown()
 
 
-def measure(
-    strategy,
-    *,
-    full_day=False,
-    capture=None,
-    changed=False,
-    profiler=None,
-    compare=False,
-):
-    """Return seconds and response fingerprint for one fresh, uncached request.
-
-    A full service day starts at midnight and includes the feed's final service
-    timestamp, including GTFS times beyond 24:00. Override duration_s directly,
-    leaving the API's one-hour default and request schema intact.
-    Optional capture preserves exact logs and response bytes for regression QA.
-    ``compare`` measures the fresh baseline-plus-selected comparison request;
-    results_s covers preparation after its final simulation completes.
-    """
+def _checked_capture(capture, *, compare, changed):
+    """Reject unsupported options and return the capture folder, or None."""
     if compare and changed:
         raise ValueError(
             "comparison measurements require fresh settings, without changed"
         )
-    if capture is not None:
-        # Python callers must obey the same artifact boundary as the CLI.
-        capture = capture.resolve()
-        if not capture.is_relative_to(Path.cwd().resolve()):
-            raise ValueError("capture must be inside the repository")
+    if capture is None:
+        return None
+    # Python callers must obey the same artifact boundary as the CLI.
+    capture = capture.resolve()
+    if not capture.is_relative_to(Path.cwd().resolve()):
+        raise ValueError("capture must be inside the repository")
+    return capture
+
+
+def _request_settings(strategy, *, changed):
+    """Build the request body; a changed run uses a different maximum hold."""
+    settings = {
+        "connection_id": "mcgill-rem-green",
+        "strategy": strategy,
+        "max_hold_time": 120 if changed else 300,
+    }
+    if strategy == "adaptive":
+        settings["irregularity_threshold"] = 0.2
+    return settings
+
+
+def _full_service_day(scenario, dataset):
+    """Override only this experiment's immutable scenario after validation.
+
+    The feed boundary includes after-midnight GTFS departures. Keep the
+    original date and timezone so the selected service remains unchanged.
+    """
+    end_s = dataset.service_day_end_s_by_interchange[scenario.interchanges[0]]
+    return replace(
+        scenario,
+        duration_s=end_s,
+        start_time=time(),
+        resolved_start=scenario.resolved_start.replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ),
+    )
+
+
+def _copy_run_logs(result, capture):
+    """Keep the exact event and decision logs for regression QA."""
+    capture.mkdir(parents=True, exist_ok=True)
+    for source in (result.events_path, result.decisions_path):
+        shutil.copyfile(source, capture / source.name)
+
+
+@contextmanager
+def _instrumented_service(timing, *, full_day, capture, profiler):
+    """Patch the service and runner to record one request's inputs and timings."""
+    service_class = simulation_run.SimulationRunService
     original_load, original_run = (
-        simulation_run.SimulationRunService._load_scenario,
+        service_class._load_scenario,
         simulation_run.run_scenario,
     )
-    original_service_run = simulation_run.SimulationRunService.run
-    timing = {}
-    endpoint = "/simulation/passenger-comparison" if compare else "/simulation/run"
+    original_service_run = service_class.run
 
     def load(service, *args, **kwargs):
-        """Override only this experiment's immutable scenario after validation.
-
-        The feed boundary includes after-midnight GTFS departures. Keep the
-        original date and timezone so the selected service remains unchanged.
-        """
+        """Record the scenario used, widened to the full day when asked."""
         scenario = original_load(service, *args, **kwargs)
         if full_day:
-            end_s = service._dataset.service_day_end_s_by_interchange[
-                scenario.interchanges[0]
-            ]
-            scenario = replace(
-                scenario,
-                duration_s=end_s,
-                start_time=time(),
-                resolved_start=scenario.resolved_start.replace(
-                    hour=0, minute=0, second=0, microsecond=0
-                ),
-            )
+            scenario = _full_service_day(scenario, service._dataset)
         timing["duration_s"] = scenario.duration_s
         timing["scenario"] = scenario.to_dict()
         return scenario
@@ -172,9 +184,7 @@ def measure(
         result = original_run(*args, **kwargs)
         timing.setdefault("simulation_runs_s", []).append(perf_counter() - started)
         if capture is not None:
-            capture.mkdir(parents=True, exist_ok=True)
-            for source in (result.events_path, result.decisions_path):
-                shutil.copyfile(source, capture / source.name)
+            _copy_run_logs(result, capture)
         timing["completed_at"] = perf_counter()
         return result
 
@@ -186,30 +196,60 @@ def measure(
             return profiler.runcall(original_service_run, service, request)
         return original_service_run(service, request)
 
-    settings = {
-        "connection_id": "mcgill-rem-green",
-        "strategy": strategy,
-        "max_hold_time": 120 if changed else 300,
-    }
-    if strategy == "adaptive":
-        settings["irregularity_threshold"] = 0.2
+    with (
+        patch.object(service_class, "_load_scenario", load),
+        patch.object(simulation_run, "run_scenario", run),
+        patch.object(service_class, "run", service_run),
+    ):
+        yield
+
+
+def _timed_post(client, endpoint, settings, timing, *, changed):
+    """Send the measured request and return it with its start and finish times."""
+    if changed:
+        # Prime this same service with the previous settings;
+        # time only the different, uncached parameter request.
+        previous = {**settings, "max_hold_time": 300}
+        client.post("/simulation/run", json=previous).raise_for_status()
+        timing["simulation_runs_s"] = []
+    started = perf_counter()
+    response = client.post(endpoint, json=settings)
+    finished = perf_counter()
+    return response, started, finished
+
+
+def measure(
+    strategy,
+    *,
+    full_day=False,
+    capture=None,
+    changed=False,
+    profiler=None,
+    compare=False,
+):
+    """Return seconds and response fingerprint for one fresh, uncached request.
+
+    A full service day starts at midnight and runs to the feed's last service
+    time, even past 24:00, without changing the API's one-hour default.
+    Optional capture preserves exact logs and response bytes for regression QA.
+    ``compare`` measures the fresh baseline-plus-selected comparison request;
+    results_s covers preparation after its final simulation completes.
+    """
+    capture = _checked_capture(capture, compare=compare, changed=changed)
+    timing = {}
+    endpoint = "/simulation/passenger-comparison" if compare else "/simulation/run"
+    settings = _request_settings(strategy, changed=changed)
     # Construct static configuration before timing a user's request; a new app
     # prevents result-cache hits from masquerading as faster simulation work.
-    with patch.object(simulation_run.SimulationRunService, "_load_scenario", load):
-        with patch.object(simulation_run, "run_scenario", run):
-            with patch.object(simulation_run.SimulationRunService, "run", service_run):
-                setup_started = perf_counter()
-                with _client_without_background_work() as client:
-                    timing["application_setup_s"] = perf_counter() - setup_started
-                    if changed:
-                        # Prime this same service with the previous settings;
-                        # time only the different, uncached parameter request.
-                        previous = {**settings, "max_hold_time": 300}
-                        client.post("/simulation/run", json=previous).raise_for_status()
-                        timing["simulation_runs_s"] = []
-                    started = perf_counter()
-                    response = client.post(endpoint, json=settings)
-                    finished = perf_counter()
+    with _instrumented_service(
+        timing, full_day=full_day, capture=capture, profiler=profiler
+    ):
+        setup_started = perf_counter()
+        with _client_without_background_work() as client:
+            timing["application_setup_s"] = perf_counter() - setup_started
+            response, started, finished = _timed_post(
+                client, endpoint, settings, timing, changed=changed
+            )
     response.raise_for_status()
     if capture is not None:
         (capture / "response.json").write_bytes(response.content)

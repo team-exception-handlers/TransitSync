@@ -5,6 +5,7 @@ The CLI checks its output root, and direct Python callers must retain that
 boundary too. These tests exercise failures and record inputs with a fake runner.
 """
 
+import hashlib
 import json
 from dataclasses import replace
 from datetime import time
@@ -80,6 +81,44 @@ def test_benchmark_clock_and_duration_override(recorded_scenario, full_day):
     assert result["duration_s"] == expected_duration
     assert source.duration_s == 3600
     assert recorded_scenario["service_end_s"] > 86400
+
+
+def test_changed_run_times_only_the_new_settings(recorded_scenario):
+    """The priming request is sent but its simulation is not reported."""
+    result = measure("no_control", changed=True)
+    assert result["settings"]["max_hold_time"] == 120
+    assert len(result["simulation_runs_s"]) == 1
+    assert recorded_scenario["run"].operating_rules.max_hold_time == 120
+
+
+def test_capture_inside_the_repository_keeps_logs_and_response(
+    recorded_scenario, tmp_path, monkeypatch
+):
+    """A capture holds both run logs and the exact response bytes."""
+    monkeypatch.chdir(tmp_path)
+    capture = tmp_path / "capture"
+    result = measure("no_control", capture=capture)
+    names = sorted(path.name for path in capture.iterdir())
+    assert names == ["decisions.jsonl", "events.jsonl", "response.json"]
+    saved = (capture / "response.json").read_bytes()
+    assert hashlib.sha256(saved).hexdigest() == result["response_sha256"]
+
+
+def test_profiler_wraps_the_endpoint_worker(recorded_scenario):
+    """The profiler must run the service call itself, in the worker thread."""
+    calls = []
+
+    def runcall(function, *args):
+        calls.append(function)
+        return function(*args)
+
+    measure("no_control", profiler=SimpleNamespace(runcall=runcall))
+    assert [function.__name__ for function in calls] == ["run"]
+
+
+def test_adaptive_strategy_sends_its_threshold(recorded_scenario):
+    """Only the adaptive request carries an irregularity threshold."""
+    assert measure("adaptive")["settings"]["irregularity_threshold"] == 0.2
 
 
 def test_capture_cannot_escape_the_repository_root(tmp_path, monkeypatch):
