@@ -32,7 +32,7 @@ const VALID_PHASES = new Set<PassengerPhase>([
     "missed",
 ]);
 
-const TRAIN_EVENT_TYPES = ["train_arrival", "train_departure"];
+const TRAIN_EVENT_TYPES: ReadonlySet<string> = new Set(["train_arrival", "train_departure"]);
 
 function isPoint(value: unknown): value is Point {
     if (typeof value !== "object" || value === null) {
@@ -306,7 +306,7 @@ function checkTrainEvents(
     for (const event of events) {
         const platform = platformsById.get(event.platform_id);
         if (
-            !TRAIN_EVENT_TYPES.includes(event.event_type) ||
+            !TRAIN_EVENT_TYPES.has(event.event_type) ||
             typeof event.train_id !== "string" ||
             !platform ||
             !isNonNegativeNumber(event.time_s) ||

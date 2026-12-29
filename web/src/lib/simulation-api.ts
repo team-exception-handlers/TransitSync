@@ -51,7 +51,7 @@ export interface ConnectionSummary {
 /** Loads the backend's full connection catalog; the store accepts any function of this shape. */
 export type ConnectionCatalogLoader = (signal?: AbortSignal) => Promise<ConnectionSummary[]>;
 
-const KNOWN_LINE_IDS: readonly LineId[] = ["rem", "orange", "green", "blue"];
+const KNOWN_LINE_IDS: ReadonlySet<LineId> = new Set<LineId>(["rem", "orange", "green", "blue"]);
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -66,7 +66,7 @@ function isConnectionSummary(value: unknown): value is ConnectionSummary {
   return (
     isNonEmptyString(item.id) &&
     isNonEmptyString(item.label) &&
-    KNOWN_LINE_IDS.includes(item.metro_line_id as LineId) &&
+    KNOWN_LINE_IDS.has(item.metro_line_id as LineId) &&
     isNonEmptyString(interchangeFields.id) &&
     isNonEmptyString(interchangeFields.name)
   );
