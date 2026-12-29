@@ -20,6 +20,7 @@ from simulator.control.prediction_error import (
     PredictionErrorModel,
     PredictionErrorSettings,
     _decision_draw,
+    _same_number,
 )
 from simulator.engine.random_streams import StreamManager
 from tests.simulator.control.test_prediction_error import snapshot
@@ -30,6 +31,29 @@ class AnnotatedTrain(TrainState):
     """An extended state must keep its extra immutable metadata."""
 
     annotation: str = "retained"
+
+
+_NAN = float("nan")
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        (None, None, True),
+        (float("1.5"), float("1.5"), True),
+        (0.0, float("-0.0"), False),
+        (float("-0.0"), float("-0.0"), True),
+        (0, 0.0, False),
+        (0, 0, True),
+        (1.0, None, False),
+        (None, 0.0, False),
+        (_NAN, _NAN, True),
+        (float("nan"), float("nan"), False),
+    ],
+)
+def test_same_number_compares_type_value_and_zero_sign(first, second, same):
+    """A frozen value is reused only when the new one is indistinguishable."""
+    assert _same_number(first, second) is same
 
 
 def keyed(seed):

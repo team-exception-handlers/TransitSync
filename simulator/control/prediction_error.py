@@ -447,11 +447,14 @@ def _copy_train(train: TrainState, arrival_s: float | None, load: int) -> TrainS
 
 def _same_number(first: float | None, second: float | None) -> bool:
     """Reuse frozen values only when type and signed-zero representation match."""
-    return first is second or (
-        type(first) is type(second)
-        and first == second
-        and (first != 0 or math.copysign(1, first) == math.copysign(1, second))
-    )
+    if first is second:
+        return True
+    if first is None or second is None:
+        return False
+    if type(first) is not type(second) or first != second:
+        return False
+    # 0.0 == -0.0, so a zero must also match its sign
+    return math.copysign(1, first) == math.copysign(1, second)
 
 
 def _copy_visit(

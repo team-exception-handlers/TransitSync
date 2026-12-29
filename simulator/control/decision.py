@@ -49,8 +49,11 @@ class ConstraintEnforcer(Protocol):
     ) -> HoldDecision: ...
 
 
-class PassThroughEnforcer:
+class PassThroughEnforcer(ConstraintEnforcer):
     """Approves every hold unchanged until the rule checking layer (#57) exists."""
+
+    # Subclasses the protocol so `observation` reads as part of the fixed
+    # `validate` interface; the real rule checker uses it.
 
     def validate(
         self, action: HoldAction, observation: ObservationSnapshot
