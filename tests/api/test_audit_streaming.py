@@ -6,6 +6,8 @@ second record kind, changing stable sorting, or swallowing corrupt JSON.
 """
 
 import json
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -72,12 +74,15 @@ def test_single_pass_audit_retains_explicit_timeline_holds():
     st.integers(min_value=-(2**100), max_value=2**100),
 )
 @settings(max_examples=50)
-def test_native_log_decoding_matches_stdlib_json(tmp_path_factory, value, text, count):
+def test_native_log_decoding_matches_stdlib_json(value, text, count):
     """Keep float signs, large integers and escaped Unicode exactly equivalent."""
     record = {"time_s": value, "train_id": text, "count": count, "other": None}
-    path = tmp_path_factory.mktemp("audit-json") / "decisions.jsonl"
-    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-    [decoded] = _iter_json_lines(path)
+    # One fresh folder per Hypothesis example, since a function-scoped tmp_path
+    # would be shared across examples
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "decisions.jsonl"
+        path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        [decoded] = _iter_json_lines(path)
     assert json.dumps(decoded) == json.dumps(record)
 
 
