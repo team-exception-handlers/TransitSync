@@ -108,11 +108,15 @@ def test_window_cannot_end_before_it_starts(profile):
         profile.expected_count(90, 60)
 
 
-def test_unrepresentable_numbers_and_expected_counts_are_rejected():
+def test_unrepresentable_rate_is_rejected():
     with pytest.raises(ValueError, match="passengers_per_minute"):
         DemandPeriod(0, 60, 10**400)
+
+
+def test_unrepresentable_expected_count_is_rejected():
+    profile = DemandProfile((DemandPeriod(0, 1e308, 1e308),))
     with pytest.raises(ValueError, match="expected passenger count"):
-        DemandProfile((DemandPeriod(0, 1e308, 1e308),)).expected_count(0, 1e308)
+        profile.expected_count(0, 1e308)
 
 
 @given(split_s=st.floats(min_value=0, max_value=120, allow_nan=False))
