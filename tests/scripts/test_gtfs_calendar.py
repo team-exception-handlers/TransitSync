@@ -117,14 +117,17 @@ def test_exception_only_service_and_feed_isolation():
     ],
 )
 def test_invalid_calendar_fields_name_the_field(field, value):
+    rows = [calendar(**{field: value})]
     with pytest.raises(ValueError, match=field):
-        select([calendar(**{field: value})])
+        select(rows)
 
 
 def test_duplicate_exceptions_are_rejected():
     row = dict(feed_id="a", service_id="regular", date="20261005", exception_type="1")
+    calendars = [calendar()]
+    exceptions = [row, row | {"exception_type": "2"}]
     with pytest.raises(ValueError, match="duplicate"):
-        select([calendar()], [row, row | {"exception_type": "2"}])
+        select(calendars, exceptions)
 
 
 def test_invalid_exception_type_is_rejected():
@@ -134,8 +137,9 @@ def test_invalid_exception_type_is_rejected():
 
 
 def test_duplicate_calendars_are_rejected():
+    rows = [calendar(), calendar()]
     with pytest.raises(ValueError, match="duplicate"):
-        select([calendar(), calendar()])
+        select(rows)
 
 
 def test_missing_field_is_rejected():
