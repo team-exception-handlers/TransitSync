@@ -232,11 +232,10 @@ def test_invalid_suspensions_are_rejected(start, end):
 
 
 def test_suspension_requires_explicit_line_membership():
+    trains = [service("one", 100, line="")]
+    suspensions = [LineSuspension("green", 0, 200)]
     with pytest.raises(ValueError, match="line IDs"):
-        TrainComponent(
-            [service("one", 100, line="")],
-            suspensions=[LineSuspension("green", 0, 200)],
-        )
+        TrainComponent(trains, suspensions=suspensions)
 
 
 def test_same_time_departures_reserve_the_gap_immediately():

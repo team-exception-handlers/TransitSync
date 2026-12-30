@@ -55,14 +55,16 @@ def test_empty_and_single_dispatch_have_no_headway_to_perturb(times):
 
 @pytest.mark.parametrize("level", [-1, float("nan"), float("inf"), True, "0.5"])
 def test_invalid_level_is_rejected(level):
+    rng = stream()
     with pytest.raises(ValueError, match="Irregularity"):
-        perturb_dispatch_times([0, 100], level, stream())
+        perturb_dispatch_times([0, 100], level, rng)
 
 
 @pytest.mark.parametrize("times", [[10, 10], [10, 0], [-1, 10], [0, float("nan")]])
 def test_invalid_dispatch_times_are_rejected(times):
+    rng = stream()
     with pytest.raises(ValueError, match="times"):
-        perturb_dispatch_times(times, 0.2, stream())
+        perturb_dispatch_times(times, 0.2, rng)
 
 
 def test_nonzero_irregularity_requires_explicit_seeded_stream():
