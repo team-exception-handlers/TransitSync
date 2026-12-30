@@ -25,6 +25,10 @@ from simulator.engine.events import (
     TrainDeparture,
 )
 
+# For tests/scripts/test_performance_reporting.py. Pytest only supports this
+# variable in the top-level conftest
+pytest_plugins = ["pytester"]
+
 MASTER_SEED = 20261017
 
 
