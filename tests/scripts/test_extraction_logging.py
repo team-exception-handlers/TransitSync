@@ -5,6 +5,7 @@ import json
 import logging
 import subprocess
 import sys
+from functools import partial
 
 import psycopg
 import pytest
@@ -29,7 +30,8 @@ def test_success_logs_context_and_keeps_stdout_json(kind, monkeypatch, caplog, c
     monkeypatch.setattr(cli, "_load_local_connection_settings", lambda: None)
     assert cli.main(arguments) == 0
     assert json.loads(capsys.readouterr().out)["service_date"] == DAY.isoformat()
-    assert "rem" in caplog.text and DAY.isoformat() in caplog.text
+    assert "rem" in caplog.text
+    assert DAY.isoformat() in caplog.text
     assert any("completed" in record.message for record in caplog.records)
 
 
@@ -45,11 +47,13 @@ def test_database_failure_logs_context_without_secrets(kind, monkeypatch, caplog
     if kind != "schedule-query":
         connect.side_effect = psycopg.OperationalError("private-diagnostic")
     monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://user:private-password@host/db")
+    if kind == "calendar":
+        read = partial(supabase_calendar.read_active_services, "rem", DAY)
+    else:
+        mapping = {"rem": (PLATFORM,)}
+        read = partial(supabase_schedule.read_daily_schedule, mapping, DAY)
     with pytest.raises(supabase_calendar.SupabaseReadError):
-        if kind == "calendar":
-            supabase_calendar.read_active_services("rem", DAY)
-        else:
-            supabase_schedule.read_daily_schedule({"rem": (PLATFORM,)}, DAY)
+        read()
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert any("rem" in r.message and DAY.isoformat() in r.message for r in errors)
     assert "private-password" not in caplog.text
@@ -83,6 +87,8 @@ def test_cli_routes_progress_and_errors_to_stderr():
     )
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "INFO" in result.stderr and "Starting reference extraction" in result.stderr
-    assert "ERROR" in result.stderr and "reference dates must match" in result.stderr
+    assert "INFO" in result.stderr
+    assert "Starting reference extraction" in result.stderr
+    assert "ERROR" in result.stderr
+    assert "reference dates must match" in result.stderr
     assert "Traceback" not in result.stderr
