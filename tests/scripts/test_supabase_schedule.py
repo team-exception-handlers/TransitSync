@@ -120,8 +120,10 @@ def test_reader_flows_native_rows_through_calendar_and_complete_trip_extraction(
     assert result["feeds"][0]["feed_version"] == "v1"
     assert result["feeds"][0]["service_ids"] == ["daily"]
     visit = result["trips"][0]["visits"][0]
-    assert visit["has_earlier_boarding"] and visit["has_later_alighting"]
-    assert visit["boarding_allowed"] and visit["alighting_allowed"]
+    assert visit["has_earlier_boarding"]
+    assert visit["has_later_alighting"]
+    assert visit["boarding_allowed"]
+    assert visit["alighting_allowed"]
     assert (visit["arrival_s"], visit["departure_s"]) == (200, 230)
     assert connect.call_count == 1
     assert connection.read_only is True
@@ -235,7 +237,8 @@ def test_repeated_daily_extraction_is_identical_and_source_settings_are_not_save
     second = reader.read_daily_schedule({"rem": (PLATFORM,)}, DAY)
     encoded = json.dumps(first, sort_keys=True)
     assert encoded == json.dumps(second, sort_keys=True)
-    assert "postgresql" not in encoded and "SUPABASE_DB_URL" not in encoded
+    assert "postgresql" not in encoded
+    assert "SUPABASE_DB_URL" not in encoded
 
 
 @pytest.mark.parametrize(
