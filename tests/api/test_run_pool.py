@@ -98,8 +98,9 @@ def test_worker_stops_its_own_run_at_the_time_limit(monkeypatch):
     monkeypatch.setattr(run_pool, "_worker_service", None)
     run_pool._start_worker()
     request = SimulationRunRequest.model_validate(SETTINGS)
+    deadline = time.monotonic() - 1.0
     with pytest.raises(RunTimeoutError):
-        run_pool._run_in_worker(request, time.monotonic() - 1.0)
+        run_pool._run_in_worker(request, deadline)
     # The limit belongs to one run, so the worker's next run starts fresh
     assert run_pool._worker_deadline is None
 
@@ -191,8 +192,10 @@ def test_worker_skips_a_run_whose_request_timed_out_in_the_queue(monkeypatch):
             started.append(request)
 
     monkeypatch.setattr(run_pool, "_worker_service", Service())
+    request = object()
+    deadline = time.monotonic() - 1.0
     with pytest.raises(RunTimeoutError):
-        run_pool._run_in_worker(object(), time.monotonic() - 1.0)
+        run_pool._run_in_worker(request, deadline)
     assert started == []
     assert run_pool._worker_deadline is None
 
@@ -229,8 +232,9 @@ def test_a_worker_dying_during_a_run_fails_that_run_only(monkeypatch):
     dying = FakeExecutor(outcome=BrokenProcessPool("a worker died"))
     fresh = FakeExecutor(outcome="response")
     pool = pool_with(monkeypatch, dying, fresh)
+    run = pool.runner(None)
     with pytest.raises(BrokenProcessPool):
-        pool.runner(None)("first")
+        run("first")
     # Not retried (the run may be what killed the worker), but the next is fine
     assert dying.submitted == [("first", None)]
     assert pool.runner(None)("second") == "response"
@@ -240,7 +244,8 @@ def test_a_comparison_works_after_a_real_worker_dies():
     # Kills a real spawned worker, as an out-of-memory kill would
     with pooled_client(Settings(run_workers=1)) as client:
         pool = client.app.state.run_pool
+        future = pool._executor.submit(os._exit, 1)
         with pytest.raises(BrokenProcessPool):
-            pool._executor.submit(os._exit, 1).result(timeout=120)
+            future.result(timeout=120)
         response = client.post("/simulation/comparison", json=SETTINGS)
     assert response.status_code == 200
