@@ -146,9 +146,10 @@ def test_existing_manifest_rejects_run(tmp_path: Path) -> None:
     original_manifest = '{"existing": true}\n'
     manifest_path.write_text(original_manifest, encoding="utf-8")
 
+    scenario = DummyScenario(duration_s=300.0, master_seed=123)
     with pytest.raises(RunError):
         run_scenario(
-            DummyScenario(duration_s=300.0, master_seed=123),
+            scenario,
             StreamManager,
             build_components,
             output_dir,

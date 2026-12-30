@@ -182,8 +182,9 @@ def test_departure_scheduled_ahead_of_time_is_rejected():
     scheduler = Scheduler()
     scheduler.schedule(make_event(EventType.DEPARTURE_DUE, 150.0))
     run_all(scheduler)
+    event = make_event(EventType.TRAIN_DEPARTURE, 180.0)
     with pytest.raises(SchedulingError, match="must be created when it happens"):
-        scheduler.schedule(make_event(EventType.TRAIN_DEPARTURE, 180.0))
+        scheduler.schedule(event)
     assert scheduler.pending == 0
 
 
@@ -200,8 +201,9 @@ def test_scheduling_before_the_clock_is_rejected():
     scheduler = Scheduler()
     scheduler.schedule(make_event(EventType.PASSENGER_ARRIVAL, 100.0))
     run_all(scheduler)
+    event = make_event(EventType.PASSENGER_ARRIVAL, 50.0)
     with pytest.raises(SchedulingError, match="clock is already at 100.0"):
-        scheduler.schedule(make_event(EventType.PASSENGER_ARRIVAL, 50.0))
+        scheduler.schedule(event)
 
 
 def test_scheduling_earlier_in_tie_order_at_current_time_is_rejected():
@@ -209,8 +211,9 @@ def test_scheduling_earlier_in_tie_order_at_current_time_is_rejected():
     scheduler = Scheduler()
     scheduler.schedule(make_event(EventType.HOLD_END, 100.0))
     run_all(scheduler)
+    event = make_event(EventType.BOARDING, 100.0)
     with pytest.raises(SchedulingError, match="tie order"):
-        scheduler.schedule(make_event(EventType.BOARDING, 100.0))
+        scheduler.schedule(event)
 
 
 def test_scheduling_same_type_at_current_time_is_allowed():
