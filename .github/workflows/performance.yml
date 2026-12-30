@@ -34,7 +34,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
-      # same install as ci.yml: pinned tools, wheels only
+      # same install as ci.yml: pinned tools, wheels only. Sonar S8544 is accepted
+      # here as in ci.yml, since only the image's requirements.txt is hash-locked
       - name: Install pinned dependencies
         run: |
           python -m pip install --only-binary :all: -r requirements-dev.txt
