@@ -41,19 +41,28 @@ def test_writer_renames_the_log_only_when_finished(tmp_path):
     assert b"\r" not in path.read_bytes()
 
 
+def _fail_while_writing(writer, event):
+    """Write one event, then fail inside the writer's context."""
+    with writer:
+        writer.write(event)
+        raise KeyError("component failed")
+
+
 def test_writer_keeps_only_a_partial_log_when_the_run_fails(tmp_path):
     path = tmp_path / "events.jsonl"
-    with pytest.raises(KeyError), EventLogWriter(path) as writer:
-        writer.write(_arrival(1.0))
-        raise KeyError("component failed")
+    writer = EventLogWriter(path)
+    event = _arrival(1.0)
+    with pytest.raises(KeyError):
+        _fail_while_writing(writer, event)
     assert not path.exists()
     assert (tmp_path / "events.jsonl.partial").exists()
 
 
 def test_writing_outside_the_context_is_rejected(tmp_path):
     writer = EventLogWriter(tmp_path / "events.jsonl")
+    event = _arrival(1.0)
     with pytest.raises(RuntimeError, match="outside its context"):
-        writer.write(_arrival(1.0))
+        writer.write(event)
 
 
 def test_summary_counts_events_and_lists_every_type():

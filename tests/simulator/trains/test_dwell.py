@@ -69,14 +69,16 @@ def test_invalid_coefficient_names_the_field(field, value):
 def test_invalid_passenger_count_names_the_field(field, value):
     counts = dict(boarded_count=0, alighted_count=0)
     counts[field] = value
+    model = DwellModel(20.0, 1.5, 0.75)
     with pytest.raises(ValueError, match=field):
-        DwellModel(20.0, 1.5, 0.75).compute(**counts)
+        model.compute(**counts)
 
 
 @pytest.mark.parametrize("count", [2, 10**400])
 def test_overflow_is_rejected(count):
+    model = DwellModel(20.0, 1e308, 0.75)
     with pytest.raises(ValueError, match="finite"):
-        DwellModel(20.0, 1e308, 0.75).compute(boarded_count=count, alighted_count=0)
+        model.compute(boarded_count=count, alighted_count=0)
 
 
 @pytest.mark.parametrize(
@@ -152,20 +154,23 @@ def test_crowding_scales_only_passenger_service(boarded, alighted):
     ],
 )
 def test_invalid_load_and_capacity(strength, load, capacity, field):
+    model = DwellModel(20, 1.5, 0.75, strength)
     with pytest.raises(ValueError, match=field):
-        DwellModel(20, 1.5, 0.75, strength).compute(
+        model.compute(
             boarded_count=0, alighted_count=0, onboard_load=load, capacity=capacity
         )
 
 
 def test_enabled_crowding_requires_load_and_capacity():
+    model = DwellModel(20, 1.5, 0.75, 2)
     with pytest.raises(ValueError, match="onboard_load"):
-        DwellModel(20, 1.5, 0.75, 2).compute(boarded_count=0, alighted_count=0)
+        model.compute(boarded_count=0, alighted_count=0)
 
 
 def test_crowding_overflow_is_rejected():
+    model = DwellModel(20, 1.5, 0.75, 1e308)
     with pytest.raises(ValueError, match="finite"):
-        DwellModel(20, 1.5, 0.75, 1e308).compute(
+        model.compute(
             boarded_count=10, alighted_count=0, onboard_load=100, capacity=100
         )
 
@@ -187,12 +192,12 @@ def test_large_numpy_counts_match_python_integers(count_type, flow):
 
 
 def test_large_mixed_integer_load_above_capacity_is_rejected():
+    model = DwellModel(20, 1.5, 0.75, 2)
+    load = np.uint64(2**63)
+    capacity = np.int64(2**63 - 1)
     with pytest.raises(ValueError, match="onboard_load"):
-        DwellModel(20, 1.5, 0.75, 2).compute(
-            boarded_count=0,
-            alighted_count=0,
-            onboard_load=np.uint64(2**63),
-            capacity=np.int64(2**63 - 1),
+        model.compute(
+            boarded_count=0, alighted_count=0, onboard_load=load, capacity=capacity
         )
 
 
@@ -318,8 +323,9 @@ def test_crowding_uses_busiest_load_during_stop(
 def test_impossible_passenger_movements_are_rejected(
     strength, boarded, alighted, load, message
 ):
+    model = DwellModel(20, 1.5, 0.75, strength)
     with pytest.raises(ValueError, match=message):
-        DwellModel(20, 1.5, 0.75, strength).compute(
+        model.compute(
             boarded_count=boarded,
             alighted_count=alighted,
             onboard_load=load,

@@ -109,11 +109,12 @@ def test_recovery_never_exceeds_slack_or_advances_before_ready(delay):
     [(), (ScheduledStop("C", "C", 180, 180),), (ScheduledStop("B", "B", 150, 150),)],
 )
 def test_invalid_return_trip_is_rejected(trip):
+    stops = (ScheduledStop("B", "B", 100, 100),)
     with pytest.raises(ValueError):
         Train(
             "t",
             100,
-            (ScheduledStop("B", "B", 100, 100),),
+            stops,
             layover_slack=60,
             return_trips=(trip,),
         )

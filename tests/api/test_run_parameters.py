@@ -197,8 +197,9 @@ def test_presets_endpoint_fails_loudly_on_a_bad_preset(monkeypatch):
         },
     }
     monkeypatch.setattr("api.scenario_presets.PRESET_SETTINGS", broken)
+    client = TestClient(create_app())
     with pytest.raises(ValueError, match=r"parameters\.onboard_load"):
-        TestClient(create_app()).get("/scenario/presets")
+        client.get("/scenario/presets")
 
 
 @pytest.mark.parametrize("max_hold_time", [7, 999])
@@ -214,5 +215,6 @@ def test_presets_endpoint_rejects_a_preset_max_hold_off_the_range(
         },
     }
     monkeypatch.setattr("api.scenario_presets.PRESET_SETTINGS", broken)
+    client = TestClient(create_app())
     with pytest.raises(ValueError, match=r"operating_rules\.max_hold_time"):
-        TestClient(create_app()).get("/scenario/presets")
+        client.get("/scenario/presets")

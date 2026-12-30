@@ -431,8 +431,10 @@ def test_route_normalizes_ids_before_matching_arrivals(monkeypatch):
     assert means == [100]
     assert reached[0].platform_id == "green"
     assert next(iter(component.passengers.values())).origin == "mcgill"
+    routes = [configured, route()]
+    streams = StreamManager(42)
     with pytest.raises(ValueError, match="unique"):
-        TransferComponent([configured, route()], StreamManager(42))
+        TransferComponent(routes, streams)
 
 
 @pytest.mark.parametrize("transfers_first", [False, True])

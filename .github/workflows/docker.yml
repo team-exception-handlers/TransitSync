@@ -63,10 +63,12 @@ jobs:
       - name: Check simulation logs reach the container output
         run: |
           post() {
+            local endpoint="$1"
+            local strategy="$2"
             curl --fail --silent --show-error --output /dev/null \
               --header "Content-Type: application/json" \
-              --data "{\"connection_id\": \"mcgill-rem-green\", \"strategy\": \"$2\"}" \
-              "http://localhost:8000/simulation/$1"
+              --data "{\"connection_id\": \"mcgill-rem-green\", \"strategy\": \"$strategy\"}" \
+              "http://localhost:8000/simulation/$endpoint"
           }
           post run no_control
           post comparison schedule_based

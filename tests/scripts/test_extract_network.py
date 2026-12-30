@@ -56,7 +56,8 @@ def test_build_and_publish_then_load_without_database(tmp_path, config):
         == "2026-10-05"
     )
     report = (folder / "report.md").read_text()
-    assert "2026-10-05" in report and "Boarding-eligible" in report
+    assert "2026-10-05" in report
+    assert "Boarding-eligible" in report
     assert "representative" in report.lower()
     before = {p.name: p.read_bytes() for p in folder.iterdir()}
     write_config(built, folder)
@@ -125,7 +126,8 @@ def test_no_active_services_prevent_publication(
     before = {p.name: p.read_bytes() for p in output.iterdir()} if existing else {}
     assert cli.main(["--output-dir", str(output)]) == 1
     assert "feed 'rem'" in caplog.text
-    assert "2026-10-05" in caplog.text and "no active services" in caplog.text
+    assert "2026-10-05" in caplog.text
+    assert "no active services" in caplog.text
     if existing:
         assert before == {p.name: p.read_bytes() for p in output.iterdir()}
     else:

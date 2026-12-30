@@ -61,13 +61,15 @@ def test_a_template_after_the_run_end_is_still_kept():
 
 @pytest.mark.parametrize("headway", [0, -60, float("nan")])
 def test_rejects_a_headway_that_is_not_positive(headway):
+    trains = [_train("t", "green_0", 0, 30)]
     with pytest.raises(ValueError, match="headway_s must be a positive"):
-        retime_line([_train("t", "green_0", 0, 30)], "green_0", headway, 1000)
+        retime_line(trains, "green_0", headway, 1000)
 
 
 def test_rejects_a_platform_no_train_serves():
+    trains = [_train("t", "green_0", 0, 30)]
     with pytest.raises(ValueError, match="No train serves platform blue_0"):
-        retime_line([_train("t", "green_0", 0, 30)], "blue_0", 180, 1000)
+        retime_line(trains, "blue_0", 180, 1000)
 
 
 @given(

@@ -39,8 +39,9 @@ def test_int_and_float_keys_give_the_same_draw():
 
 
 def test_unknown_stream_is_rejected():
+    streams = StreamManager(7)
     with pytest.raises(ValueError, match="unknown stream"):
-        StreamManager(7).keyed_normal("weather", *KEY)
+        streams.keyed_normal("weather", *KEY)
 
 
 @given(

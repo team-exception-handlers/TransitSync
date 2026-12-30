@@ -11,6 +11,8 @@ Snapshot on 2026-10-31: 68 open issues. 49 are S5778 and 13 are S9073, all in te
 
 Release 1 high issues (2026-11): all 13 fixed. S8495 (5), S1192 (1), S3776 in Python (4) and S3776 in TypeScript (3).
 
+Snapshot in 2026-12: 82 open issues (1 blocker, 5 high, 76 medium), cleaned up in four PRs.
+
 **Scope:** apply these rules to code you write or change. Do not fix existing issues in untouched code as part of an unrelated task; existing issues are cleaned up in dedicated refactoring work. If a task touches a function that already has an issue, mention it at the end instead of fixing it, unless the task is that refactoring.
 
 ## Run before every commit
@@ -85,6 +87,15 @@ module.OUTPUT_ROOT = tmp_path                        # flagged
 monkeypatch.setattr(module, "OUTPUT_ROOT", tmp_path)  # clean
 monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://test")
 ```
+
+### S9002: a Hypothesis test makes its own temporary folder
+Use `with tempfile.TemporaryDirectory()` inside the test, so each example gets a fresh folder. A function-scoped `tmp_path` would be shared across examples.
+
+### S8999: `pytest_plugins` only in the top-level conftest
+Declare it in `tests/conftest.py`, never in a test module or a nested conftest.
+
+### S3415: name the actual value and put it first
+`assert (baseline, held) == expected` is flagged; write `actual = (baseline, held)`, then `assert actual == expected`.
 
 ## Python source code
 
@@ -182,12 +193,22 @@ raise ValueError(_INVALID_DWELL)
 ```
 Better still, when several checks reject the same field with the same message, combine them into one condition or one helper so the message appears once naturally. Dictionary keys and event field names repeated across a file count too; use the constants that already exist (for example in `simulator/control/decision_audit.py`) instead of retyping them.
 
+### Type hints, conditions and parameters
+- S5655 / S5890: pydantic `Field` helpers return `Any`, so `cast` or annotate the result; `dataclasses.replace` results too (S5886 above)
+- S2583: write chained identity or equality conditions as guard clauses
+- S1172: delete a truly unused parameter; when a protocol requires it, subclass or declare that protocol instead of dropping it
+
 ## CI and dependencies
 
 ### S8544: install only locked versions
 - Python: every package pinned with `==` in `requirements.in` / `requirements-dev.txt`
 - Front end: commit `package-lock.json` and install with `npm ci`, never `npm install`, in CI
 - Pin GitHub Actions to a release tag (`actions/setup-node@v4`), never a branch
+
+The `requirements-dev.txt` installs in workflows are **Accepted**: every tool is pinned with `==` and installed as wheels only. Only `requirements.txt` is hash-locked. Say so in a comment above the install.
+
+### S7679: name positional parameters in shell functions
+Start the function with `local endpoint="$1"` (one line per argument) and use the names.
 
 ### S6505: `npm ci --ignore-scripts` everywhere
 A plain `npm ci` runs every dependency's `preinstall`/`postinstall` script, so one compromised package can run code in CI or the image build. Flagged in both `.github/workflows/web.yml` and `web/Dockerfile`.
@@ -234,6 +255,17 @@ The same cognitive complexity rule applies to `.ts` and `.tsx`, and callbacks co
 - **Data builders and adapters:** same rule as the Python mapping code. The loop collects and checks what needs shared state (duplicates); one helper checks and builds a single item; header checks and "every X is used" checks get their own functions. `web/src/lib/build-station-view-data.ts` went from 28 to a four-line entry function this way (`checkMockHeader`, `collectPlatforms`, `toPlatform`, `checkEveryLayoutIsMapped`)
 - **Validators with one loop per collection:** when several loops repeat "check the item, reject a duplicate ID, collect the IDs for the next step", write that once as a generic helper (`collectUniqueIds` in `web/src/lib/validate-station-view.ts`, which was at 41) and give each item type a small `isValidX` predicate. A long `a && b && c` chain inside a predicate is cheap; nesting it inside loops and `if`s is what costs
 - Keep the existing canvas tests that mock the 2D context; they check every draw call, so a refactor that changes the picture fails them
+
+### Other rules from the 2026-12 cleanup
+
+| Rule | Avoid | Write instead |
+|---|---|---|
+| S3516 function always returns the same value | a helper with several `return value` paths that are all equal | make it return `void` |
+| S8786 slow regular expression | trimming with `-+$` after a replace that already collapses repeats | trim a single `-` |
+| S6772 ambiguous JSX spacing | bare text next to an inline element on its own line | put the text in `{"..."}` |
+| S7776 membership-only array | `const IDS = [...]` used only with `includes` | a `ReadonlySet` and `has` |
+
+S6819 (above): `<output>` replaces `role="status"`.
 
 ## Fixing an existing issue (refactoring work)
 

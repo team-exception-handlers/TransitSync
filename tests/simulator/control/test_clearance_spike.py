@@ -174,11 +174,14 @@ def test_departure_estimate_matches_dispatch_outcome(
     baseline = dispatch_ready_s("green", 0, suspensions)
     projected = dispatch_ready_s("green", hold_s, suspensions)
     # Suspended: D0=30 and D(h)=max(h,30); otherwise D0=0 and D(h)=h.
-    assert (baseline, projected) == departures
+    estimated = (baseline, projected)
+    assert estimated == departures
     unheld, boards_unheld = run_departure(0, walker_s, suspensions)
     held, boards_held = run_departure(hold_s, walker_s, suspensions)
-    assert (unheld, held) == departures
-    assert (boards_unheld, boards_held) == boarding
+    dispatched = (unheld, held)
+    assert dispatched == departures
+    boarded = (boards_unheld, boards_held)
+    assert boarded == boarding
     # Saved connections are the difference in paired boarding outcomes;
     # each original onboard passenger experiences held minus unheld departure.
     assert int(boards_held) - int(boards_unheld) == saved
@@ -229,7 +232,8 @@ def test_boarding_at_projected_departure_boundaries(walker_s, boarding):
     baseline = run_departure(0, walker_s, closure, ready_s=100)
     held = run_departure(60, walker_s, closure, ready_s=100)
     assert (baseline[0], held[0]) == (140, 160)
-    assert (baseline[1], held[1]) == boarding
+    boarded = (baseline[1], held[1])
+    assert boarded == boarding
 
 
 @pytest.mark.parametrize(("hold_s", "departure"), [(40, 142.5), (45, 145)])

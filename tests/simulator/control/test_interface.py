@@ -105,8 +105,9 @@ def test_snapshot_collections_cannot_grow():
 @pytest.mark.parametrize("mutable_type", [list, deque])
 def test_snapshot_rejects_mutable_collections(field_name, mutable_type):
     original = getattr(make_snapshot(), field_name)
+    mutable = mutable_type(original)
     with pytest.raises(ValueError, match=field_name):
-        make_snapshot(**{field_name: mutable_type(original)})
+        make_snapshot(**{field_name: mutable})
 
 
 def test_strategy_returns_requested_hold():

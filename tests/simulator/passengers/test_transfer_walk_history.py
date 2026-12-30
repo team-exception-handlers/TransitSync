@@ -62,6 +62,7 @@ def test_walk_records_preserve_all_walks_in_an_immutable_snapshot() -> None:
         "passenger-group-mcgill-rem-100-1"
     }
     assert component.incoming_transfers() == ()
+    value = next(iter(snapshot.values()))
     with pytest.raises(TypeError):
-        snapshot["extra"] = next(iter(snapshot.values()))
+        snapshot["extra"] = value
     assert component.walk_records() == snapshot

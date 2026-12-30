@@ -137,10 +137,11 @@ def test_invalid_capacity_is_rejected():
             CorridorQueue(capacity)
 
 
-def test_invalid_arrival_time_is_rejected():
-    for arrival in (-1, math.nan, math.inf, True, "10"):
-        with pytest.raises(ValueError, match="arrival_s"):
-            CorridorQueue(30).admit("p-1", arrival)
+@pytest.mark.parametrize("arrival", [-1, math.nan, math.inf, True, "10"])
+def test_invalid_arrival_time_is_rejected(arrival):
+    queue = CorridorQueue(30)
+    with pytest.raises(ValueError, match="arrival_s"):
+        queue.admit("p-1", arrival)
 
 
 def test_out_of_order_arrival_is_rejected_without_changing_the_queue():

@@ -74,8 +74,9 @@ def test_conflicting_departures_are_projected_before_valuing_connections():
 
 def test_missing_forecast_fails_clearly():
     seen = replace(snapshot(), future_visits=())
+    policy = planner()
     with pytest.raises(ValueError, match="deciding train's future visit"):
-        planner().plan(seen)
+        policy.plan(seen)
 
 
 def test_exact_search_budget_does_not_silently_drop_stations():

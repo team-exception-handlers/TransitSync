@@ -45,6 +45,8 @@ jobs:
       # pip-audit is pinned in requirements-dev.txt like every other tool, and
       # installed wheels only, the same way ci.yml installs it
       # A block, because YAML reads ":all: " on one line as a key
+      # Sonar S8544 is accepted here as in ci.yml, since only the image's
+      # requirements.txt is hash-locked
       - name: Install pinned tools
         run: |
           python -m pip install --only-binary :all: -r requirements-dev.txt
