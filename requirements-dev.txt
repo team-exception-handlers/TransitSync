@@ -1,7 +1,7 @@
 # AI contribution: Below 50% AI-generated
 -r requirements.in
-hypothesis==6.177.1
-httpx2==2.18.1
+hypothesis==6.179.0
+httpx2==2.18.2
 pytest==9.2.0
 ruff==0.17.8
 pytest-cov==7.1.0
